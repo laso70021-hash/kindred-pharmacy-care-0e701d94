@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Tag, CircleDollarSign, ShoppingBag, AlertTriangle, CalendarClock, CalendarX, Search, ArrowUpDown, Pill, Eye, MoreVertical, Building2, LayoutGrid, Layers, CalendarDays, Download, ArrowUp, Check } from 'lucide-react';
+import { Tag, CircleDollarSign, ShoppingBag, AlertTriangle, CalendarClock, CalendarX, Search, ArrowUpDown, Pill, Eye, MoreVertical, Building2, LayoutGrid, Layers, CalendarDays, Download, ArrowUp, Check, Trash2 } from 'lucide-react';
 import type { WsBatch, WsProduct } from '@/lib/pharmacy-types';
 import { canvasKpis, canvasRows, type CanvasFilter, type CanvasRow } from '@/lib/product-canvas';
 import { filterByRange, type DateRange } from '@/lib/date-range';
@@ -11,9 +11,10 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 const TONES = ['bg-blue-50 text-blue-600', 'bg-purple-50 text-purple-600', 'bg-emerald-50 text-emerald-600', 'bg-sky-50 text-sky-600', 'bg-rose-50 text-rose-600', 'bg-amber-50 text-amber-600'];
 const pillCls = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30';
 
-export function ProductsCanvas({ products, batches, branches, onEdit, onStock, editable }: {
+export function ProductsCanvas({ products, batches, branches, onEdit, onStock, editable, onDeleteOutOfStock }: {
   products: WsProduct[]; batches: WsBatch[]; branches: { id: string; name: string }[];
   onEdit: (p: WsProduct) => void; onStock: (p: WsProduct) => void; editable: boolean;
+  onDeleteOutOfStock?: (products: WsProduct[]) => void;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>('all');
   const [q, setQ] = useState('');
@@ -94,6 +95,7 @@ export function ProductsCanvas({ products, batches, branches, onEdit, onStock, e
         <div className={`${pillCls} flex items-center gap-2 font-normal`}><CalendarDays className="w-4 h-4 text-slate-500" />
           <span className="font-semibold">From:</span><input aria-label="From date" type="date" className="bg-transparent outline-none text-sm" value={from} onChange={(e) => { setFrom(e.target.value); reset(); }} />
           <span className="font-semibold">To:</span><input aria-label="To date" type="date" className="bg-transparent outline-none text-sm" value={to} onChange={(e) => { setTo(e.target.value); reset(); }} /></div>
+        {editable && onDeleteOutOfStock && filter === 'out' && <button onClick={() => { const ps = [...new Map(rows.filter((r) => r.quantity <= 0).map((r) => [r.product.id, r.product])).values()]; if (ps.length) onDeleteOutOfStock(ps); }} disabled={!rows.some((r) => r.quantity <= 0)} className={`${pillCls} inline-flex items-center gap-1.5 text-rose-700 border-rose-200 disabled:opacity-50`}><Trash2 className="w-4 h-4" /> Delete out of stock ({formatNumber(new Set(rows.filter((r) => r.quantity <= 0).map((r) => r.product.id)).size)})</button>}
         <button onClick={download} disabled={!rows.length} title="Download CSV" className={`${pillCls} inline-flex items-center gap-1.5 text-blue-700 border-blue-200 disabled:opacity-50`}><Download className="w-4 h-4" /> CSV</button>
       </div>
 

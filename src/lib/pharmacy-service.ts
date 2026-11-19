@@ -1442,6 +1442,26 @@ export class WorkspaceService {
     fail(error);
   }
 
+  /** Deletes products permanently (batches/movements cascade). Products with sales or purchase history are kept to protect records. */
+  static async deleteProducts(pharmacyId: string, ids: string[]): Promise<{ deleted: number; kept: number }> {
+    const used = new Set<string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const [a, b] = await Promise.all([
+        supabase.from('sale_items').select('product_id').in('product_id', chunk),
+        supabase.from('purchase_order_items').select('product_id').in('product_id', chunk),
+      ]);
+      fail(a.error); fail(b.error);
+      for (const r of [...(a.data ?? []), ...(b.data ?? [])]) if (r.product_id) used.add(r.product_id as string);
+    }
+    const free = ids.filter((id) => !used.has(id));
+    for (let i = 0; i < free.length; i += 200) {
+      const { error } = await supabase.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200));
+      fail(error);
+    }
+    return { deleted: free.length, kept: ids.length - free.length };
+  }
+
   static async deleteExpense(id: string): Promise<void> {
     const { error } = await supabase.from('expenses').delete().eq('id', id);
     fail(error);
