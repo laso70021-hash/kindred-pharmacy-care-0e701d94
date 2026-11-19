@@ -8,7 +8,7 @@ export const getRestockAdvice = createServerFn({ method: 'POST' })
   .inputValidator((i: unknown) => z.object({ pharmacyId: z.string().uuid(), branchId: z.string().uuid().nullable() }).parse(i))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
-    const { data: member } = await sb.rpc('user_belongs_to_pharmacy', { _pharmacy_id: data.pharmacyId });
+    const { data: member } = await sb.rpc('user_belongs_to_pharmacy', { pharmacy_uuid: data.pharmacyId });
     if (!member) throw new Error('You do not have access to this business.');
     const { requirePlanFeature } = await import('./plan-access.server');
     await requirePlanFeature(sb, data.pharmacyId, 'ai');
