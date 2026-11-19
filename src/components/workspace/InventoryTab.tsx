@@ -99,7 +99,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
               <tbody className="divide-y divide-slate-100">
                 {batches.filter((b) => !branch || b.branch_id === branch).map((b) => (
                   <tr key={b.id}>
-                    <td className="py-2.5 font-bold text-slate-900">{b.product_name}</td><td>{b.batch_number}</td><td>{branchName(b.branch_id)}</td>
+                    <td className="py-2.5 font-bold text-slate-900"><div className="flex items-center gap-2"><div className="w-8 h-8 rounded-md overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">{(s=>s?<img src={s} alt={b.product_name} className="w-full h-full object-cover" loading="lazy"/>:<Pill className="w-4 h-4 text-slate-300"/>)(products.find(p=>p.id===b.product_id)?.image_src)}</div>{b.product_name}</div></td><td>{b.batch_number}</td><td>{branchName(b.branch_id)}</td>
                     <td className="font-bold">{b.quantity}</td><td>TZS {formatNumber(b.cost_per_unit)}</td>
                     <td className={b.days_to_expiry <= EXPIRY_WARNING_DAYS ? 'text-orange-600 font-bold' : ''}>{formatDateDeterministic(b.expiry_date)}</td>
                     {editable && <td className="text-right"><button className={ghostBtn} disabled={busy} onClick={() => {
