@@ -21,7 +21,9 @@ Reference: 19 uploaded designs + "COMPLETE SUPPLIER MARKETPLACE" brief. Keep the
 - [x] 15. AI Prescription Assistant: scan/type/browser speech → catalogue matches, written dosage, unexpired branch stock; explicit review into existing queue (authenticated live verification unavailable on external Supabase)
 - [x] 16. Plan feature gating: assigned Supabase flags checked for Covlo, prescription AI, AI imports, scheduled reports, demand forecasts and delivery updates; upgrade prompts; existing branch/staff limits retained. Tests passed; authenticated end-to-end check unavailable on external Supabase.
 - [ ] 17. Landing-page audit: implement features promised but missing
-- [x] 18. AI runs on OpenRouter (openai/gpt-5.6-terra)
+- [x] 18. AI runs on OpenRouter (openai/gpt-6.1-terra); no canned answers; floating Covlo bubble
+- [x] 21. Rebrand to Afyadawa: logos (white on dashboards), favicon, storefront and laptop photos, afyadawa.co.tz
+- [ ] 22. Push to GitHub — user connects GitHub in Lovable (automatic sync)
 - [ ] 19. Demo test accounts with emails/passwords for Paman and Novea — blocked: user to confirm test email addresses
 - [x] 20. Invite link shareable via WhatsApp in addition to email
 
