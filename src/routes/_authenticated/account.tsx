@@ -17,10 +17,10 @@ import type { BusinessRegistration } from "@/lib/pharmacy-types";
 export const Route = createFileRoute("/_authenticated/account")({
   head: () => ({
     meta: [
-      { title: "My Account | Swahivo" },
-      { name: "description", content: "Your Swahivo registration, plan, approval status and yearly payments." },
-      { property: "og:title", content: "My Account | Swahivo" },
-      { property: "og:description", content: "Your Swahivo registration, plan, approval status and yearly payments." },
+      { title: "My Account | Afyadawa" },
+      { name: "description", content: "Your Afyadawa registration, plan, approval status and yearly payments." },
+      { property: "og:title", content: "My Account | Afyadawa" },
+      { property: "og:description", content: "Your Afyadawa registration, plan, approval status and yearly payments." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -74,7 +74,7 @@ function AccountPage() {
       <header className="bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center">
-            <img src={BRAND.logoUrl} alt="Swahivo" className="h-10 w-auto" />
+            <img src={BRAND.logoUrl} alt="Afyadawa" className="h-10 w-auto" />
           </Link>
           <div className="flex items-center gap-3 text-xs">
             <NotificationBell />
@@ -216,10 +216,10 @@ function BusinessStatus({
       message = `Paid until ${formatDateDeterministic(business.subscription_ends_at || "")} (${daysLeft(business.subscription_ends_at)} days left).`;
       break;
     case "expired":
-      message = "Your account has expired. Pay the yearly fee to continue using Swahivo.";
+      message = "Your account has expired. Pay the yearly fee to continue using Afyadawa.";
       break;
     case "suspended":
-      message = "Your account is suspended. Please contact Swahivo support.";
+      message = "Your account is suspended. Please contact Afyadawa support.";
       break;
     case "rejected":
       message = business.review_note ? `Your registration was not approved: ${business.review_note}` : "Your registration was not approved.";

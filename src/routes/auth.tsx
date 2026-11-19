@@ -12,10 +12,10 @@ import { landingWorkspace } from "@/lib/workspace";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign In | Swahivo" },
-      { name: "description", content: "Sign in or create your Swahivo account." },
-      { property: "og:title", content: "Sign In | Swahivo" },
-      { property: "og:description", content: "Sign in or create your Swahivo account." },
+      { title: "Sign In | Afyadawa" },
+      { name: "description", content: "Sign in or create your Afyadawa account." },
+      { property: "og:title", content: "Sign In | Afyadawa" },
+      { property: "og:description", content: "Sign in or create your Afyadawa account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -147,13 +147,13 @@ export function AuthPage() {
     }
   };
 
-  const heading = mode === "signin" ? "Sign In to Swahivo" : mode === "signup" ? "Register your business" : mode === "staff" ? "Join your pharmacy team" : "Reset your password";
+  const heading = mode === "signin" ? "Sign In to Afyadawa" : mode === "signup" ? "Register your business" : mode === "staff" ? "Join your pharmacy team" : "Reset your password";
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50/60 via-white to-slate-50 flex items-center justify-center p-4 font-sans">
       <div className={`bg-white rounded-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-5 ${mode === "signup" ? "max-w-2xl" : "max-w-md"}`}>
         <Link to="/" className="flex items-center">
-          <img src={BRAND.logoUrl} alt="Swahivo" className="h-11 w-auto" />
+          <img src={BRAND.logoUrl} alt="Afyadawa" className="h-11 w-auto" />
         </Link>
 
         <h1 className="font-bold text-slate-900 text-lg pt-1">{heading}</h1>
@@ -222,7 +222,7 @@ export function AuthPage() {
         <div className="text-center text-xs text-slate-500">
           {mode === "signin" ? (
             <>
-              New to Swahivo?{" "}
+              New to Afyadawa?{" "}
               <button onClick={() => setMode("signup")} className="text-blue-600 font-semibold hover:underline">Register your pharmacy or supplier business</button>
             </>
           ) : mode === "signup" || mode === "staff" ? (

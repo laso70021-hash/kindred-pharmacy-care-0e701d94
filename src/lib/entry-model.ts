@@ -47,7 +47,7 @@ export function validateEntries(module: EntryModule, rows: EntryRow[], existing:
  if(rows.length>5000)errors.push({row:0,column:'file',reason:'Import no more than 5000 rows at a time'});
  return errors;
 }
-/** Swahivo system barcode: EAN-13 with Swahivo prefix 2 (in-store range) + valid check digit. */
+/** Afyadawa system barcode: EAN-13 with Afyadawa prefix 2 (in-store range) + valid check digit. */
 export function swahivoBarcode(random: () => number = Math.random): string {
  const body='29'+Array.from({length:10},()=>Math.floor(random()*10)).join('');
  const sum=body.split('').reduce((a,d,i)=>a+Number(d)*(i%2?3:1),0);

@@ -68,7 +68,7 @@ export function CovloTab({ ws, userId }: { ws: Workspace; userId: string }) {
       <section className={`${cardCls} flex flex-col overflow-hidden`}>
         <header className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
           <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center"><Bot className="w-5 h-5" /></div>
-          <div><div className="font-black text-slate-900">Covlo</div><div className="text-[11px] text-slate-500">Say "Kovlo" · your Swahivo assistant for {ws.name}</div></div>
+          <div><div className="font-black text-slate-900">Covlo</div><div className="text-[11px] text-slate-500">Say "Kovlo" · your Afyadawa assistant for {ws.name}</div></div>
         </header>
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {shown.length === 0 && (

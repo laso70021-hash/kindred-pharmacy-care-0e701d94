@@ -22,7 +22,7 @@ export function inviteLink(email: string): string {
 export function whatsappInviteUrl(business: string, email: string, phone?: string | null): string {
   let digits = (phone || '').replace(/\D/g, '');
   if (digits.startsWith('0')) digits = `255${digits.slice(1)}`;
-  const text = `You've been invited to join ${business} on Swahivo. Sign up with ${email} here: ${inviteLink(email)}`;
+  const text = `You've been invited to join ${business} on Afyadawa. Sign up with ${email} here: ${inviteLink(email)}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -129,7 +129,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
           <div className="space-y-2 text-sm">
             <p>Give these sign-in details to the employee. The password is shown only once.</p>
             <div className="bg-slate-50 rounded-xl p-3 font-mono text-xs">User: {made.email}<br />Password: {made.password}</div>
-            <button className={primaryBtn} onClick={() => void navigator.clipboard.writeText(`Swahivo sign-in: ${typeof window === 'undefined' ? '' : window.location.origin}/auth\nUser: ${made.email}\nPassword: ${made.password}`).then(() => toast.success('Copied'))}><Copy className="w-3.5 h-3.5" /> Copy details</button>
+            <button className={primaryBtn} onClick={() => void navigator.clipboard.writeText(`Afyadawa sign-in: ${typeof window === 'undefined' ? '' : window.location.origin}/auth\nUser: ${made.email}\nPassword: ${made.password}`).then(() => toast.success('Copied'))}><Copy className="w-3.5 h-3.5" /> Copy details</button>
           </div>
         </Modal>
       )}
