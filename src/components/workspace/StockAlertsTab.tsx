@@ -7,6 +7,8 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { stockState } from '@/lib/workspace';
 import { toCsv } from '@/lib/analytics';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
+import { RestockAdvisor } from './RestockAdvisor';
+import { PlanFeatureGate } from './PlanFeatureGate';
 import { expiryTier, reorderQty, TIER_ADVICE, TIER_LABEL, type ExpiryTier } from '@/lib/stock-alerts';
 
 const card = 'bg-white rounded-2xl border border-slate-200/70 shadow-sm';
@@ -62,6 +64,7 @@ export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: W
 
   return (
     <div className="space-y-3">
+      {view === 'restock' && <PlanFeatureGate ws={ws} feature="ai"><RestockAdvisor pharmacyId={pid} branchId={branchId} /></PlanFeatureGate>}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-xl font-black text-slate-900 tracking-tight">Stock Alerts</h1>
           <p className="text-sm text-slate-500">Products to restock and batches expiring within 1 year, with selling advice.</p></div>
