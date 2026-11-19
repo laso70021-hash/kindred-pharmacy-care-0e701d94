@@ -64,7 +64,11 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       </div>}
 
       {isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} />
+        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => {
+          if (!confirm(`Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)) return;
+          setBusy(true);
+          WorkspaceService.deleteProducts(pid, ps.map((p) => p.id)).then(({ deleted, kept }) => { toast.success(`Deleted ${deleted} product(s)${kept ? ` · ${kept} kept (have sales history)` : ''}`); refresh(); void qc.invalidateQueries({ queryKey: ['entry', pid] }); }).catch((err) => toast.error(errorText(err))).finally(() => setBusy(false));
+        }} />
       ) : view === 'grid' ? (
         shown.length === 0 ? <Empty>No products yet.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
