@@ -761,7 +761,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-8">
             <div className="col-span-2">
-              <img src={BRAND.logoUrl} alt="Afyadawa" className="h-10 w-auto mb-3 bg-white rounded-full px-1" />
+              <img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-9 w-auto mb-3" />
               <p className="text-slate-400 text-xs max-w-sm mb-4">
                 The premier digital pharmacy operating system in East Africa and across the globe.
                 Multi-branch POS, AI inventory forecasting, and real-time supply chain integration.
