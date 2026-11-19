@@ -9,7 +9,8 @@ import managerImg from '@/assets/swahivo/manager.webp';
 import accountantImg from '@/assets/swahivo/accountant.webp';
 import supplierImg from '@/assets/swahivo/supplier.webp';
 import deliveryriderImg from '@/assets/swahivo/delivery_rider.webp';
-import herosectionphotoImg from '@/assets/swahivo/hero_section_photo.webp';
+import heroStorefrontAsset from '@/assets/afyadawa/hero_storefront.png.asset.json';
+const herosectionphotoImg = heroStorefrontAsset.url;
 import storefrontAsset from '@/assets/afyadawa/storefront.png.asset.json';
 const aboutsectionImg = storefrontAsset.url;
 import laptopAsset from '@/assets/afyadawa/laptop_dashboard.png.asset.json';
@@ -280,7 +281,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
 
             {/* Right: photo is the section background; AI card floats top-right */}
             <div className="md:col-span-6 relative min-w-0 xl:min-h-[420px]">
-              <img src={herosectionphotoImg} alt="Afyadawa Pharmacist" className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/5]" referrerPolicy="no-referrer" />
+              <img src={herosectionphotoImg} alt="Afyadawa Pharmacist" className="xl:hidden w-full rounded-3xl object-cover object-center aspect-[4/3]" referrerPolicy="no-referrer" />
               <div>
                 {/* Floating AI Assistant Card */}
                 <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-xl border border-white w-[270px] max-w-[calc(100%-2rem)] z-10 animate-fade-in">
