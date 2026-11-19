@@ -5,20 +5,27 @@ import { ImportsTab } from '@/components/workspace/ImportsTab';
 import type { Workspace } from '@/lib/pharmacy-types';
 const suggest=vi.hoisted(()=>vi.fn(async()=>({category:{id:'category-1',name:'Analgesics'},reason:'Matches pain relief products.',error:null})));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
-vi.mock('@/lib/import-suggestions.functions',()=>({suggestImportCategory:suggest,resolveImportReferences:vi.fn()}));
+vi.mock('@/lib/import-suggestions.functions',()=>({suggestImportCategory:suggest,resolveImportReferences:vi.fn(),aiMapImportColumns:vi.fn()}));
+vi.mock('@/lib/import-photos.functions',()=>({aiMatchProductPhoto:vi.fn()}));
 
 const service=vi.hoisted(()=>({
  references:vi.fn(async()=>({category_name:[{value:'Analgesics',label:'Analgesics'}],supplier_name:[]})),
  list:vi.fn(async()=>[]),history:vi.fn(async()=>[]),
  import:vi.fn(async()=>({status:'completed',successful_count:2,failed_count:0})),
 }));
-vi.mock('@/lib/pharmacy-service',()=>({EntryService:service}));
+vi.mock('@/lib/pharmacy-service',()=>({EntryService:service,WorkspaceService:{getBranches:vi.fn(async()=>[
+ {id:'branch-1',name:'Main branch',code:'001',is_active:true},
+ {id:'branch-2',name:'Second branch',code:'002',is_active:true},
+ {id:'branch-3',name:'Inactive branch',code:'003',is_active:false},
+])}}));
 const ws:Workspace={id:'test-pharmacy',name:'Test pharmacy',business_type:'pharmacy',city:null,role:'admin',status:'active',plan_name:'Essential',plan_slug:'essential',limits:{max_branches:1,max_employees:3},trial_ends_at:null,subscription_ends_at:null};
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 describe('import category resolution',()=>{
  it('only applies AI category matches after explicit approval',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
   const file=new File([''],'products.csv',{type:'text/csv'});
   Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,category_name\nParacetamol,PCM500,tablet,100,Pain Relief'});
   fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
@@ -38,6 +45,8 @@ describe('import category resolution',()=>{
  it('unblocks validation and submits all corrected rows through the import service',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
   const file=new File([''], 'products.csv',{type:'text/csv'});
   Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,category_name\nParacetamol,PCM500,tablet,100,Pain Relief\nIbuprofen,IBU200,tablet,200,Pain Relief'});
   fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
@@ -52,5 +61,23 @@ describe('import category resolution',()=>{
    expect.objectContaining({sku:'PCM500',category_name:'Analgesics'}),
    expect.objectContaining({sku:'IBU200',category_name:'Analgesics'}),
   ],'products.csv');
+ });
+ it('blocks product upload until an active branch is selected and uses it in the transactional import',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Second branch (002)'})).toBeInTheDocument());
+  expect(screen.getByLabelText('Upload import file')).toBeDisabled();
+  expect(screen.queryByRole('option',{name:'Inactive branch (003)'})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-2'}});
+  expect(screen.getByLabelText('Upload import file')).toBeEnabled();
+  const file=new File([''],'products.csv',{type:'text/csv'});
+  Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,quantity,branch_code,batch_number,expiry_date\nParacetamol,PCM500,tablet,100,5,001,BATCH1,2030-11-30'});
+  fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
+  fireEvent.click(await screen.findByRole('button',{name:'Preview and validate'}));
+  expect(screen.getByLabelText('Row 2 branch_code')).toHaveValue('002');
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Import 1 records'})).toBeEnabled());
+  fireEvent.click(screen.getByRole('button',{name:'Import 1 records'}));
+  fireEvent.click(screen.getByRole('button',{name:'Confirm import'}));
+  await waitFor(()=>expect(service.import).toHaveBeenCalledWith('test-pharmacy','products',[expect.objectContaining({branch_code:'002',quantity:'5',batch_number:'BATCH1'})],'products.csv'));
  });
 });
