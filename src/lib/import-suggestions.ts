@@ -26,3 +26,16 @@ export function checkedReferenceResolution(value:unknown,asked:{column:string;va
   return match?{...r,name:match,isNew:false}:{...r,name:r.name.trim(),isNew:true};
  });
 }
+export const columnMapInput=z.object({
+ pharmacyId:z.string().uuid(),
+ headers:z.array(z.string().max(200)).min(1).max(80),
+ sample:z.array(z.array(z.string().max(300)).max(80)).max(8),
+ fields:z.array(z.object({key:z.string().max(60),label:z.string().max(120)})).min(1).max(60),
+});
+/** Keep only mappings to real fields and real headers; each header used at most once. */
+export function checkedColumnMap(value:unknown,fields:string[],headers:string[]):Record<string,string>{
+ const parsed=z.object({mappings:z.array(z.object({field:z.string(),header:z.string().nullable()}))}).parse(value);
+ const used=new Set<string>();const out:Record<string,string>={};
+ for(const m of parsed.mappings){if(!fields.includes(m.field)||!m.header||!headers.includes(m.header)||used.has(m.header))continue;used.add(m.header);out[m.field]=m.header;}
+ return out;
+}
