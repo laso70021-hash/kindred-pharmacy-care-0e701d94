@@ -28,7 +28,7 @@ export const askPharmacyAssistant = createServerFn({ method: "POST" })
       businesses: rows.length,
       pharmacies: rows.filter((r) => r.business_type === "pharmacy").length,
       suppliers: rows.filter((r) => r.business_type === "supplier").length,
-      byStatus: rows.reduce<Record<string, number>>((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {}),
+      byStatus: rows.reduce<Record<string, number>>((a, r) => { const k = r.status ?? "unknown"; return { ...a, [k]: (a[k] ?? 0) + 1 }; }, {}),
       sales30Days: { count: sales.data?.length ?? 0, total: (sales.data ?? []).reduce((a, s) => a + Number(s.total), 0) },
       products: products.count ?? 0,
       batchesExpiringWithin90Days: (batches.data ?? []).filter((b) => new Date(b.expiry_date).getTime() < soon).length,
