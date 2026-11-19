@@ -635,11 +635,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
         {/* Brand Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src={BRAND.markUrl} alt="" className="w-9 h-9 rounded-full" />
             <div>
-              <div className="font-extrabold text-white text-sm tracking-tight leading-tight">
-                Afyadawa
-              </div>
+              <img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-6 w-auto mb-1" />
               <div className="text-xs text-blue-400 font-bold tracking-wider leading-none">
                 Pharmacy AI
               </div>
