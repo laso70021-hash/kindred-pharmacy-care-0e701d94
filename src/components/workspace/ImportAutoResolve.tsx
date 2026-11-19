@@ -17,8 +17,8 @@ export function ImportAutoResolve({pharmacyId,unresolved,rows,disabled,onApply}:
   const items=unresolved.slice(0,40).map(u=>({column:u.column as Result['column'],value:u.value,details:rows.filter(r=>(r[u.column]??'').trim().toLowerCase()===u.value.trim().toLowerCase()).slice(0,5).map(r=>[r['name'],r['generic_name'],r['brand_name'],r['dosage_form'],r['strength']].filter(Boolean).join(' / ')).join('; ').slice(0,1500)}));
   const res=await resolve({data:{pharmacyId,items}});setResults(res.results);if(res.error)setError(res.error);
  }catch{setError('AI could not resolve these names. Your rows have not changed.');}finally{setBusy(false);}};
- return <><Button disabled={disabled||!unresolved.length} onClick={()=>void run()}><Sparkles/>Auto-resolve with Swahivo AI</Button>
- {open&&<Modal title="Swahivo AI suggestions" onClose={()=>{if(!busy)setOpen(false);}}>
+ return <><Button disabled={disabled||!unresolved.length} onClick={()=>void run()}><Sparkles/>Auto-resolve with Afyadawa AI</Button>
+ {open&&<Modal title="Afyadawa AI suggestions" onClose={()=>{if(!busy)setOpen(false);}}>
   {busy&&<p role="status" className="text-sm">Reading medicine details…</p>}
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {results.length>0&&<><ul className="space-y-2 text-sm max-h-80 overflow-auto">{results.map(r=><li key={r.column+r.value} className="border border-border rounded p-2"><b>{r.value}</b> → {r.name} <span className="text-xs text-muted-foreground">({r.column==='category_name'?'category':'supplier'}{r.isNew?', will be created':''})</span><p className="text-xs text-muted-foreground">{r.reason}</p></li>)}</ul>

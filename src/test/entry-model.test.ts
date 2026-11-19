@@ -29,7 +29,7 @@ describe('real-world entry validation',()=>{
  it('detects duplicate product batches in the same branch',()=>{const batch={product_sku:'PCM500',branch_code:'MAIN',batch_number:'B1',quantity:'2',cost_per_unit:'50',expiry_date:'2028-01-01'};expect(validateEntries('batches',[batch,{...batch}])).toEqual(expect.arrayContaining([expect.objectContaining({row:3,reason:'Duplicate record'})]));});
 });
 import { swahivoBarcode, fillBarcodes } from '@/lib/entry-model';
-describe('Swahivo barcodes', () => {
+describe('Afyadawa barcodes', () => {
  it('generates a valid 13-digit EAN starting with 29', () => {
   const code = swahivoBarcode(() => 0);
   expect(code).toBe('2900000000001');

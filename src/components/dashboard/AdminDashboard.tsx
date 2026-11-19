@@ -638,7 +638,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
             <img src={BRAND.markUrl} alt="" className="w-9 h-9 rounded-full" />
             <div>
               <div className="font-extrabold text-white text-sm tracking-tight leading-tight">
-                Swahivo
+                Afyadawa
               </div>
               <div className="text-xs text-blue-400 font-bold tracking-wider leading-none">
                 Pharmacy AI
@@ -742,7 +742,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               </button>
             </div>
             <p className="text-[11px] text-slate-400 mb-2 truncate font-mono">
-              {profile?.email || user?.email || 'admin@swahivo.com'}
+              {profile?.email || user?.email || 'admin@afyadawa.co.tz'}
             </p>
             <button
               onClick={onBackToLanding}
@@ -1243,7 +1243,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           }`}
                         >
                           <div className="flex items-center justify-between mb-1 text-[10px] font-bold text-slate-400">
-                            <span>{msg.sender === 'user' ? 'You' : 'Swahivo AI'}</span>
+                            <span>{msg.sender === 'user' ? 'You' : 'Afyadawa AI'}</span>
                             <span>{msg.time}</span>
                           </div>
                           <div className="whitespace-pre-wrap leading-relaxed text-[11px]">{msg.text}</div>
@@ -2184,7 +2184,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   <h3 className="font-bold text-sm text-slate-900">Brand & Localization</h3>
                   <div>
                     <label className="block text-slate-500 font-bold mb-1">Platform Name</label>
-                    <input type="text" readOnly value="Swahivo" className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 font-semibold" />
+                    <input type="text" readOnly value="Afyadawa" className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 font-semibold" />
                   </div>
                   <div>
                     <label className="block text-slate-500 font-bold mb-1">Currency</label>

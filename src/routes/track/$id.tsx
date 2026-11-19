@@ -10,9 +10,9 @@ const STAGES = [['pending', 'Order received'], ['accepted', 'Rider assigned'], [
 export const Route = createFileRoute('/track/$id')({
   head: () => ({
     meta: [
-      { title: 'Track Your Delivery | Swahivo' },
+      { title: 'Track Your Delivery | Afyadawa' },
       { name: 'description', content: 'Follow your pharmacy delivery live, from pickup to your door.' },
-      { property: 'og:title', content: 'Track Your Delivery | Swahivo' },
+      { property: 'og:title', content: 'Track Your Delivery | Afyadawa' },
       { property: 'og:description', content: 'Follow your pharmacy delivery live, from pickup to your door.' },
       { property: 'og:type', content: 'website' },
       { name: 'twitter:card', content: 'summary' },
@@ -37,8 +37,8 @@ function TrackPage() {
     <div className="min-h-screen bg-slate-50 flex items-start justify-center p-4 sm:p-10">
       <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
         <div className="flex items-center gap-3">
-          <img src={BRAND.markUrl} alt="Swahivo" className="w-9 h-9 rounded-full" />
-          <div><div className="font-extrabold text-slate-900">Swahivo</div><div className="text-xs text-blue-600 font-bold">Delivery tracking</div></div>
+          <img src={BRAND.markUrl} alt="Afyadawa" className="w-9 h-9 rounded-full" />
+          <div><div className="font-extrabold text-slate-900">Afyadawa</div><div className="text-xs text-blue-600 font-bold">Delivery tracking</div></div>
         </div>
         {isLoading ? <p className="text-sm text-slate-500">Loading your delivery…</p> : !data ? <p className="text-sm text-slate-500">We couldn't find this delivery. Check the link you received.</p> : (
           <>
