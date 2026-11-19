@@ -129,7 +129,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <n.Icon className="w-4 h-4" /> {n.label}
             </button></div>))}
         </nav>
-        <div className="p-3 border-t border-slate-800"><button onClick={onSignOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800"><LogOut className="w-3.5 h-3.5" /> Sign out</button></div>
+        <div className="p-3 border-t border-slate-800"><Link to="/account" className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800">Account &amp; password</Link><button onClick={onSignOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800"><LogOut className="w-3.5 h-3.5" /> Sign out</button></div>
       </aside>
   );
 
