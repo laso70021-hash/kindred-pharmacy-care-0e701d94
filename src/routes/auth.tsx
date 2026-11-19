@@ -119,8 +119,16 @@ export function AuthPage() {
           setMode("signin");
         }
       } else if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        if (error) {
+          if (/invalid login credentials/i.test(error.message)) {
+            throw new Error("Email or password is wrong. Check for typos, or click \"Forgot password\" to set a new one.");
+          }
+          if (/email not confirmed/i.test(error.message)) {
+            throw new Error("Please confirm your email first — open the link we sent you, then sign in.");
+          }
+          throw error;
+        }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,

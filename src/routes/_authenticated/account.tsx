@@ -10,6 +10,7 @@ import { PaymentProofForm } from "@/components/registration/PaymentProofForm";
 import { PharmacyService, WorkspaceService } from "@/lib/pharmacy-service";
 import { roleLabel } from "@/lib/workspace";
 import { useAuth } from "@/hooks/useAuth";
+import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
 import { STATUS_LABELS, TRIAL_DAYS, daysLeft, paymentMethodLabel, type AccountStatus } from "@/lib/billing";
 import type { BusinessRegistration } from "@/lib/pharmacy-types";
@@ -176,6 +177,7 @@ function AccountPage() {
         ) : (
           <BusinessStatus business={business} userId={userId} plans={plans} onChanged={refresh} onResubmit={() => setResubmit(true)} />
         )}
+        <ChangePasswordCard />
       </main>
     </div>
   );
