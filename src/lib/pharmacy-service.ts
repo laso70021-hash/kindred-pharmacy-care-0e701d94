@@ -1112,6 +1112,17 @@ export class EntryService {
 // ==========================================
 // PHARMACY WORKSPACE (owner + staff) — every call is scoped to one pharmacy id
 // ==========================================
+/** Supabase returns at most 1000 rows per request; read every page. */
+async function allRows<T = any>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[]; error: { message: string } | null }> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build(from, from + 999);
+    if (error) return { data: out, error };
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return { data: out, error: null };
+  }
+}
+
 function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
@@ -1269,8 +1280,8 @@ export class WorkspaceService {
   // ---------- products & stock ----------
   static async getProducts(pharmacyId: string): Promise<WsProduct[]> {
     const [{ data: rows, error }, { data: batches, error: bErr }] = await Promise.all([
-      supabase.from('products').select('*, categories(name)').eq('pharmacy_id', pharmacyId).order('name', { ascending: true }),
-      supabase.from('inventory_batches').select('product_id, branch_id, quantity, expiry_date').eq('pharmacy_id', pharmacyId).gt('quantity', 0),
+      allRows((a, b) => supabase.from('products').select('*, categories(name)').eq('pharmacy_id', pharmacyId).order('name', { ascending: true }).order('id').range(a, b)),
+      allRows((a, b) => supabase.from('inventory_batches').select('product_id, branch_id, quantity, expiry_date').eq('pharmacy_id', pharmacyId).gt('quantity', 0).order('id').range(a, b)),
     ]);
     fail(error);
     fail(bErr);
@@ -1346,11 +1357,11 @@ export class WorkspaceService {
   }
 
   static async getBatches(pharmacyId: string): Promise<WsBatch[]> {
-    const { data, error } = await supabase
+    const { data, error } = await allRows((a, b) => supabase
       .from('inventory_batches')
       .select('*, products(name)')
       .eq('pharmacy_id', pharmacyId)
-      .order('expiry_date', { ascending: true });
+      .order('expiry_date', { ascending: true }).order('id').range(a, b));
     fail(error);
     return (data || []).map((b: any) => ({
       id: b.id,
