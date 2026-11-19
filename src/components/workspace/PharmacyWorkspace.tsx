@@ -32,6 +32,7 @@ import { DocumentsTab } from './DocumentsTab';
 import { StockAlertsTab } from './StockAlertsTab';
 import { RoleHome } from './RoleHome';
 import { CovloTab } from './CovloTab';
+import { CovloBubble } from './CovloBubble';
 import { MarketDemandTab } from './MarketDemandTab';
 import { DeliveriesTab } from './DeliveriesTab';
 import { Truck } from 'lucide-react';
@@ -200,6 +201,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'expenses' && <ExpensesTab ws={ws} userId={userId} range={range} />}
         </main>
       </div>
+      {tab !== 'covlo' && <CovloBubble ws={ws} />}
     </div>
   );
 }
