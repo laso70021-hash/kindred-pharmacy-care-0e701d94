@@ -8,6 +8,7 @@ import { ShiftService } from '@/lib/shift-service';
 import { breakSeconds, clock, hours, plannedMinutes, workedSeconds, type Shift } from '@/lib/shifts';
 import { can } from '@/lib/workspace';
 import { formatNumber } from '@/lib/utils';
+import { CloseShiftModal } from './ShiftControl';
 import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -31,6 +32,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const [branch, setBranch] = useState(''); const [planned, setPlanned] = useState(8);
   const [dialog, setDialog] = useState<null | 'extend' | 'transfer'>(null);
   const [mins, setMins] = useState(30); const [to, setTo] = useState(''); const [note, setNote] = useState('');
+  const [closing, setClosing] = useState<null | 'end' | 'transfer'>(null);
   const [busy, setBusy] = useState(false); const [report, setReport] = useState<string | null>(null);
   const name = (id: string | null) => staff.find((s) => s.user_id === id)?.full_name ?? (id === userId ? 'You' : 'Team member');
 
@@ -67,8 +69,8 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                 ? <button className={primaryBtn} disabled={busy} onClick={() => void act('resume', {}, 'Shift resumed')}><RotateCcw className="w-3.5 h-3.5" /> Resume shift</button>
                 : <button className={ghostBtn} disabled={busy} onClick={() => void act('break', {}, 'Break started')}><Coffee className="w-3.5 h-3.5" /> Take break</button>}
               <button className={ghostBtn} disabled={busy} onClick={() => setDialog('extend')}><Timer className="w-3.5 h-3.5" /> Extend shift</button>
-              <button className={ghostBtn} disabled={busy} onClick={() => setDialog('transfer')}><ArrowRightLeft className="w-3.5 h-3.5" /> Transfer shift</button>
-              <button className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={busy} onClick={() => confirm('End your shift now?') && void act('end', {}, 'Shift ended')}><Square className="w-3.5 h-3.5" /> End shift</button>
+              <button className={ghostBtn} disabled={busy} onClick={() => setClosing('transfer')}><ArrowRightLeft className="w-3.5 h-3.5" /> Transfer shift</button>
+              <button className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={busy} onClick={() => setClosing('end')}><Square className="w-3.5 h-3.5" /> End shift</button>
             </div>
           </div>)}
       </div>
@@ -107,6 +109,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           <p className="text-[11px] text-slate-500">Your shift ends now. Their cover starts from this moment; their own acceptance time is recorded when they start.</p>
           <button className={primaryBtn} disabled={busy || !to} onClick={() => void act('transfer', { to, note }, 'Shift handed over')}>Hand over</button>
         </div></Modal>}
+      {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
       {report && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} onClose={() => setReport(null)} />}
     </div>);
 }

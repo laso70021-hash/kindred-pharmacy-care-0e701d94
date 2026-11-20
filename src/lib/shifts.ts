@@ -21,3 +21,20 @@ export function clock(sec: number) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
 }
 export const hours = (sec: number) => (sec / 3600).toFixed(2);
+
+/** Grace period before a forgotten shift starts automatically. */
+export const AUTO_START_SECONDS = 120;
+export function autoStartRemaining(loginAt: number, now: number): number {
+  return Math.max(0, AUTO_START_SECONDS - Math.floor((now - loginAt) / 1000));
+}
+/** Roles that run a shift and get the automatic start; owners and admins do not. */
+export const shiftRequired = (role: string) => !['owner', 'admin'].includes(role);
+
+export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', mpesa: 'M-Pesa', tigopesa: 'Tigo Pesa', airtel: 'Airtel Money', card: 'Card' };
+export interface CloseSummary { sales: number; revenue: number; by_method: Record<string, number>; rx: number; stock: number; }
+/** Every payment type in a fixed order, zero when unused, plus any unknown methods. */
+export function paymentBreakdown(by: Record<string, number>): { key: string; label: string; amount: number }[] {
+  const keys = [...Object.keys(PAYMENT_LABELS), ...Object.keys(by).filter((k) => !(k in PAYMENT_LABELS))];
+  return keys.map((k) => ({ key: k, label: PAYMENT_LABELS[k] ?? k, amount: Number(by[k] ?? 0) }));
+}
+export const cashDifference = (counted: number, expected: number) => counted - expected;

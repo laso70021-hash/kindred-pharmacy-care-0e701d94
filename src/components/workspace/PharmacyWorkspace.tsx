@@ -29,6 +29,7 @@ import { OrdersTab } from './OrdersTab';
 import { PosTab } from './PosTab';
 import { DispenserTab } from './DispenserTab';
 import { ShiftsTab } from './ShiftsTab';
+import { ShiftAutoStartBanner, ShiftHeaderWidget } from './ShiftControl';
 import { DocumentsTab } from './DocumentsTab';
 import { StockAlertsTab } from './StockAlertsTab';
 import { RoleHome } from './RoleHome';
@@ -144,7 +145,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             ) : <span className="font-black text-slate-900 text-sm truncate">{ws.name}</span>}
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
           </div>
-          <div className="flex items-center gap-2 shrink-0"><NotificationBell extra={extra} />{canPreview ? (
+          <div className="flex items-center gap-2 shrink-0">{!viewAs && <ShiftHeaderWidget ws={ws} userId={userId} onOpen={() => setTab('shifts')} />}<NotificationBell extra={extra} />{canPreview ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
@@ -166,6 +167,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <span>Previewing what a {roleLabel(viewAs)} sees. Actions still use your own permissions.</span>
               <button onClick={() => { setViewAs(null); setTabRaw('overview'); }} className="px-3 py-1 rounded-lg bg-amber-600 text-white">Back to full view</button>
             </div>)}
+          <ShiftAutoStartBanner ws={realWs} userId={userId} disabled={!!viewAs || readOnly} />
           {readOnly && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-900">
               <div className="flex items-center gap-2 font-bold"><AlertTriangle className="w-4 h-4" />
