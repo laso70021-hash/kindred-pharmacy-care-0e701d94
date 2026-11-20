@@ -999,11 +999,13 @@ export type Database = {
       employee_shifts: {
         Row: {
           accepted_at: string | null
+          auto_started: boolean
           branch_id: string | null
           break_seconds: number
           break_started_at: string | null
           cash_difference: number | null
           close_note: string | null
+          close_summary: Json | null
           counted_cash: number | null
           created_at: string
           drawer_label: string | null
@@ -1034,11 +1036,13 @@ export type Database = {
         }
         Insert: {
           accepted_at?: string | null
+          auto_started?: boolean
           branch_id?: string | null
           break_seconds?: number
           break_started_at?: string | null
           cash_difference?: number | null
           close_note?: string | null
+          close_summary?: Json | null
           counted_cash?: number | null
           created_at?: string
           drawer_label?: string | null
@@ -1069,11 +1073,13 @@ export type Database = {
         }
         Update: {
           accepted_at?: string | null
+          auto_started?: boolean
           branch_id?: string | null
           break_seconds?: number
           break_started_at?: string | null
           cash_difference?: number | null
           close_note?: string | null
+          close_summary?: Json | null
           counted_cash?: number | null
           created_at?: string
           drawer_label?: string | null
@@ -2941,16 +2947,27 @@ export type Database = {
         }
         Returns: boolean
       }
-      close_shift: {
-        Args: {
-          _counted: number
-          _handover: Json
-          _handover_cash: number
-          _note: string
-          _to_user: string
-        }
-        Returns: string
-      }
+      close_shift:
+        | {
+            Args: {
+              _counted: number
+              _handover: Json
+              _handover_cash: number
+              _note: string
+              _to_user: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              _action: string
+              _counted: number
+              _note?: string
+              _pharmacy: string
+              _to_user?: string
+            }
+            Returns: Json
+          }
       correct_batch_stock: {
         Args: {
           _batch: string
@@ -3058,6 +3075,10 @@ export type Database = {
       }
       is_pharmacy_owner: { Args: { _pharmacy_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      mark_shift_auto_started: {
+        Args: { _pharmacy: string }
+        Returns: undefined
+      }
       my_invitations: {
         Args: never
         Returns: {
@@ -3230,6 +3251,7 @@ export type Database = {
         }
         Returns: string
       }
+      shift_close_summary: { Args: { _shift: string }; Returns: Json }
       shift_summary: { Args: { _shift: string }; Returns: Json }
       start_shift: {
         Args: {
