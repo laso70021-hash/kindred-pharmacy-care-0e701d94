@@ -11,10 +11,11 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 const TONES = ['bg-blue-50 text-blue-600', 'bg-purple-50 text-purple-600', 'bg-emerald-50 text-emerald-600', 'bg-sky-50 text-sky-600', 'bg-rose-50 text-rose-600', 'bg-amber-50 text-amber-600'];
 const pillCls = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30';
 
-export function ProductsCanvas({ products, batches, branches, onEdit, onStock, editable, onDeleteOutOfStock }: {
+export function ProductsCanvas({ products: allProducts, batches, branches, onEdit, onStock, editable, onDeleteOutOfStock, onDelete }: {
   products: WsProduct[]; batches: WsBatch[]; branches: { id: string; name: string }[];
   onEdit: (p: WsProduct) => void; onStock: (p: WsProduct) => void; editable: boolean;
   onDeleteOutOfStock?: (products: WsProduct[]) => void;
+  onDelete?: (product: WsProduct) => void;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>('all');
   const [q, setQ] = useState('');
@@ -26,6 +27,8 @@ export function ProductsCanvas({ products, batches, branches, onEdit, onStock, e
   const [menu, setMenu] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CanvasRow | null>(null);
 
+  // A branch view only shows products assigned to that branch, never other branches' items as out of stock.
+  const products = useMemo(() => branch ? allProducts.filter((p) => p.branch_ids.includes(branch)) : allProducts, [allProducts, branch]);
   const bBatches = useMemo(() => batches.filter((b) => !branch || b.branch_id === branch), [batches, branch]);
   const k = canvasKpis(products, bBatches);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean) as string[])].sort(), [products]);
@@ -124,6 +127,7 @@ export function ProductsCanvas({ products, batches, branches, onEdit, onStock, e
                       {editable && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { onEdit(r.product); setMenu(null); }}>Edit product</button>}
                       {editable && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { onStock(r.product); setMenu(null); }}>Receive stock</button>}
                       <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setViewing({ ...r }); setMenu(null); }}>Stock history</button>
+                      {editable && onDelete && <button className="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-700 inline-flex items-center gap-2" onClick={() => { onDelete(r.product); setMenu(null); }}><Trash2 className="w-3.5 h-3.5" /> Delete product</button>}
                     </div>}
                   </div></td>
                 </tr>))}

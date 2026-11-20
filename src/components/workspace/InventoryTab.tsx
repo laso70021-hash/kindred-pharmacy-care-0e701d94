@@ -34,8 +34,26 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
     setBusy(true);
     try { await fn(); toast.success(ok); refresh(); } catch (err) { toast.error(errorText(err)); } finally { setBusy(false); }
   };
+  const removeProducts = (ps: WsProduct[], question: string) => {
+    if (!confirm(question)) return;
+    setBusy(true);
+    WorkspaceService.deleteProducts(pid, ps.map((p) => p.id)).then(({ deleted, kept }) => {
+      if (deleted) toast.success(`Deleted ${deleted} product(s)${kept ? ` · ${kept} kept (have sales history)` : ''}`);
+      else toast.error('Not deleted: this product has sales or purchase history. Mark it inactive instead.');
+      refresh(); void qc.invalidateQueries({ queryKey: ['entry', pid] });
+    }).catch((err) => toast.error(errorText(err))).finally(() => setBusy(false));
+  };
+  /** Full saved record for the edit form, with its latest stock batch details. */
+  const editInitial = (id: string) => {
+    const base = entryProducts.find((p) => p.id === id);
+    if (!base) return undefined;
+    const today = new Date().toISOString().slice(0, 10);
+    const b = batches.filter((x) => x.product_id === id).sort((x, y) => (y.received_date || y.created_at || '').localeCompare(x.received_date || x.created_at || ''))[0];
+    const code = b ? branches.find((x) => x.id === b.branch_id)?.code ?? '' : '';
+    return { ...base, quantity: b && b.expiry_date >= today ? String(b.quantity) : '', branch_code: code, batch_number: b?.batch_number ?? '', expiry_date: b?.expiry_date ?? '' };
+  };
   const qty = (p: WsProduct) => (branch ? p.stock_by_branch[branch] || 0 : p.stock);
-  const shown = products.filter((p) => `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = products.filter((p) => (!branch || p.branch_ids.includes(branch)) && `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? '—';
 
   return (
@@ -64,11 +82,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       </div>}
 
       {isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => {
-          if (!confirm(`Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)) return;
-          setBusy(true);
-          WorkspaceService.deleteProducts(pid, ps.map((p) => p.id)).then(({ deleted, kept }) => { toast.success(`Deleted ${deleted} product(s)${kept ? ` · ${kept} kept (have sales history)` : ''}`); refresh(); void qc.invalidateQueries({ queryKey: ['entry', pid] }); }).catch((err) => toast.error(errorText(err))).finally(() => setBusy(false));
-        }} />
+        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)}} />
       ) : view === 'grid' ? (
         shown.length === 0 ? <Empty>No products yet.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -117,7 +131,8 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
         </div>
       )}
 
-      {editing && <EntryForm module="products" initial={editing.id ? entryProducts.find(p=>p.id===editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{await EntryService.save(pid,'products',row,editing.id);refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
+      {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
+      {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const prev=editing.id?editInitial(editing.id):undefined;const out=prev&&prev['batch_number']&&row['batch_number']===prev['batch_number']&&row['branch_code']===prev['branch_code']?{...row,quantity:''}:row;await EntryService.save(pid,'products',out,editing.id);toast.success(editing.id?'Product updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
       {receiving !== null && <EntryForm module="batches" references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{await EntryService.save(pid,'batches',row);refresh();}} />}
 
     </div>
