@@ -41,7 +41,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const readOnly = isReadOnly(ws.status, ws.role);
 
   const stockHere = (p: (typeof products)[number]) => p.stock_by_branch[branch] || 0;
-  const shown = products.filter((p) => p.is_active && `${p.name} ${p.generic_name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = products.filter((p) => p.is_active && stockHere(p) > 0 && `${p.name} ${p.generic_name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const subtotal = cart.reduce((a, l) => a + (byId.get(l.id)?.selling_price || 0) * l.qty, 0);
   const disc = Math.min(Number(discount) || 0, subtotal);
@@ -98,7 +98,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
       {drawer && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && recordDayKey(s.created_at) === recordDayKey(new Date().toISOString()))} />}
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-start">
-        {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No products found.</Empty> : (
+        {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No in-stock products in this branch.</Empty> : (
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
             {shown.map((p) => { const s = stockHere(p); return (
               <button key={p.id} disabled={s <= 0 || readOnly} onClick={() => add(p.id, 1)}
