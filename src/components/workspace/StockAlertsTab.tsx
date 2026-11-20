@@ -37,7 +37,7 @@ export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: W
   const categories = [...new Set(products.map((p) => p.category || 'Uncategorised'))].sort();
   const match = (name: string, cat: string) => (!q || name.toLowerCase().includes(q.toLowerCase())) && (!category || cat === category);
 
-  const restock = products.filter((p) => p.is_active)
+  const restock = products.filter((p) => p.is_active && (!branchId || p.branch_ids.includes(branchId)))
     .map((p) => { const qty = branchId ? p.stock_by_branch[branchId] ?? 0 : p.stock; return { ...p, qty, state: stockState(qty, p.min_stock_level) }; })
     .filter((p) => p.state !== 'ok' && match(`${p.name} ${p.generic_name}`, p.category || 'Uncategorised'))
     .filter((p) => stockFilter === 'all' || (stockFilter === 'out' ? p.qty <= 0 : p.qty > 0))

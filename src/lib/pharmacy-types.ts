@@ -375,6 +375,8 @@ export interface WsProduct {
   image_src: string | null;
   stock: number;
   stock_by_branch: Record<string, number>;
+  /** Branches this product is explicitly assigned to (has any stock batch there, even at 0). */
+  branch_ids: string[];
   nearest_expiry: string | null;
   created_at: string;
 }

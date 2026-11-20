@@ -5,6 +5,7 @@ import { AIReportsTab } from './AIReportsTab';
 import { SalesReportsTab } from './SalesReportsTab';
 import { ImportsTab } from './ImportsTab';
 import { BRAND } from '@/lib/brand';
+import { useAuth } from '@/hooks/useAuth';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from '@tanstack/react-router';
 import { LayoutDashboard, GitBranch, Users2, Boxes, DollarSign, LogOut, AlertTriangle, ShoppingCart, ClipboardList, Store, Pill, Clock, FileText, BarChart3 } from 'lucide-react';
@@ -58,6 +59,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   useEffect(() => setRange(presetRange('last30')), []);
   const readOnly = isReadOnly(ws.status, ws.role);
   const qc = useQueryClient();
+  const { profile } = useAuth();
   const { data: logo } = useQuery({ queryKey: ['logo', ws.id], queryFn: () => BrandingService.getLogoUrl(ws.id) });
   const uploadLogo = async (f: File | undefined) => {
     if (!f) return;
@@ -114,31 +116,25 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
 
   const navigation = (
-      <aside className="flex w-full bg-[#0F172A] text-slate-300 flex-col shrink-0">
-        <div className="p-4 border-b border-slate-800 flex items-center gap-3">
-          <label title={ws.role === 'owner' ? 'Upload logo' : ws.name} className={`w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-xl overflow-hidden shrink-0 ${ws.role === 'owner' ? 'cursor-pointer' : ''}`}>
-            {logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : <img src={BRAND.markUrl} alt="Afyadawa" className="w-full h-full object-cover" />}
-            {ws.role === 'owner' && <input type="file" accept="image/*" className="hidden" onChange={(e) => void uploadLogo(e.target.files?.[0])} />}
-          </label>
-          <div><img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-6 w-auto" /><div className="text-[11px] text-blue-400 font-bold">{ws.business_type === 'supplier' ? 'Supplier Dashboard' : 'Pharmacy Dashboard'}</div></div>
-        </div>
-        <nav className="p-3 space-y-1 flex-1">
+      <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">
+        <div className="px-4 h-16 border-b border-slate-800 flex items-center shrink-0"><img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-7 w-auto" /></div>
+        <nav className="p-3 space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {nav.map((n, i) => (<div key={n.id}>
             {n.s !== nav[i - 1]?.s && <div className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{n.s}</div>}
             <button onClick={() => setTab(n.id)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold ${tab === n.id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
               <n.Icon className="w-4 h-4" /> {n.label}
             </button></div>))}
         </nav>
-        <div className="p-3 border-t border-slate-800"><Link to="/account" className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800">Account &amp; password</Link><button onClick={onSignOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800"><LogOut className="w-3.5 h-3.5" /> Sign out</button></div>
+        <div className="p-3 border-t border-slate-800 shrink-0"><div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Account</div><Link to="/account" className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800">Account &amp; password</Link><button onClick={onSignOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800"><LogOut className="w-3.5 h-3.5" /> Sign out</button></div>
       </aside>
   );
 
   return (
     <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
-      <div className="hidden xl:flex w-60 shrink-0">{navigation}</div>
+      <div className="hidden xl:flex fixed inset-y-0 left-0 z-40 w-60 h-[100dvh]">{navigation}</div>
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div className="flex-1 min-w-0 flex flex-col xl:ml-60 overflow-x-hidden">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <MobileNavigation>{navigation}</MobileNavigation>
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
             {all.length > 1 ? (
@@ -153,7 +149,14 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
             </select>
-          ) : <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 whitespace-nowrap">{roleLabel(ws.role)}</span>}</div>
+          ) : null}
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <label title={ws.role === 'owner' ? 'Upload business logo' : ws.name} className={`w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0 ${ws.role === 'owner' ? 'cursor-pointer' : ''}`}>
+                {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
+                {ws.role === 'owner' && <input type="file" accept="image/*" className="hidden" onChange={(e) => void uploadLogo(e.target.files?.[0])} />}
+              </label>
+              <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{roleLabel(realWs.role)}</div></div>
+            </div></div>
         </header>
 
 

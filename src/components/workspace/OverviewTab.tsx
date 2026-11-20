@@ -107,7 +107,7 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
   const stock = batches.filter((b) => b.quantity > 0 && (!branchId || b.branch_id === branchId) && (!productIds || productIds.has(b.product_id)));
   const invByCat = sumBy(stock, (b) => catOf.get(b.product_id) || 'Uncategorised', (b) => b.quantity * b.cost_per_unit).sort((a, b) => b.value - a.value).slice(0, 8);
 
-  const scopedProducts = products.filter((p) => p.is_active && (!productIds || productIds.has(p.id)));
+  const scopedProducts = products.filter((p) => p.is_active && (!productIds || productIds.has(p.id)) && (!branchId || p.branch_ids.includes(branchId)));
   const lowStock = scopedProducts
     .map((p) => ({ ...p, qty: branchId ? p.stock_by_branch[branchId] ?? 0 : p.stock }))
     .filter((p) => stockState(p.qty, p.min_stock_level) !== 'ok')
