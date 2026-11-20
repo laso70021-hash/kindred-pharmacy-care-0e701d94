@@ -790,9 +790,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               </div>
               <div className="hidden sm:block text-left">
                 <div className="text-xs font-bold text-slate-900 leading-tight">
-                  {profile?.full_name || 'Dukadawa Admin'}
+                  {profile?.full_name || 'Afyadawa Admin'}
                 </div>
-                <div className="text-[10px] text-slate-500 font-medium">System Administrator</div>
+                <div className="text-[10px] text-blue-600 font-bold">{isSuperAdmin ? 'Super Admin' : (profile?.system_role || 'user').replace(/_/g, ' ')}</div>
               </div>
               <button
                 onClick={signOut}

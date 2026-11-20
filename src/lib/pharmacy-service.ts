@@ -1281,7 +1281,7 @@ export class WorkspaceService {
   static async getProducts(pharmacyId: string): Promise<WsProduct[]> {
     const [{ data: rows, error }, { data: batches, error: bErr }] = await Promise.all([
       allRows((a, b) => supabase.from('products').select('*, categories(name)').eq('pharmacy_id', pharmacyId).order('name', { ascending: true }).order('id').range(a, b)),
-      allRows((a, b) => supabase.from('inventory_batches').select('product_id, branch_id, quantity, expiry_date').eq('pharmacy_id', pharmacyId).gt('quantity', 0).order('id').range(a, b)),
+      allRows((a, b) => supabase.from('inventory_batches').select('product_id, branch_id, quantity, expiry_date').eq('pharmacy_id', pharmacyId).order('id').range(a, b)),
     ]);
     fail(error);
     fail(bErr);
@@ -1294,7 +1294,9 @@ export class WorkspaceService {
     }
 
     return (rows || []).map((p: any) => {
-      const own = (batches || []).filter((b: any) => b.product_id === p.id);
+      const assigned = (batches || []).filter((b: any) => b.product_id === p.id);
+      const branchIds = [...new Set(assigned.map((b: any) => b.branch_id).filter(Boolean))] as string[];
+      const own = assigned.filter((b: any) => (b.quantity || 0) > 0);
       const byBranch: Record<string, number> = {};
       for (const b of own) byBranch[b.branch_id || 'none'] = (byBranch[b.branch_id || 'none'] || 0) + (b.quantity || 0);
       const expiries = own.map((b: any) => b.expiry_date as string).sort();
@@ -1316,6 +1318,7 @@ export class WorkspaceService {
         image_src: p.image_url ? signed.get(p.image_url) ?? null : null,
         stock: own.reduce((a: number, b: any) => a + (b.quantity || 0), 0),
         stock_by_branch: byBranch,
+        branch_ids: branchIds,
         nearest_expiry: expiries[0] ?? null,
         created_at: p.created_at,
       };
