@@ -9,12 +9,9 @@ import managerImg from '@/assets/swahivo/manager.webp';
 import accountantImg from '@/assets/swahivo/accountant.webp';
 import supplierImg from '@/assets/swahivo/supplier.webp';
 import deliveryriderImg from '@/assets/swahivo/delivery_rider.webp';
-import heroStorefrontAsset from '@/assets/afyadawa/hero_storefront.png.asset.json';
-const herosectionphotoImg = heroStorefrontAsset.url;
-import storefrontAsset from '@/assets/afyadawa/storefront.png.asset.json';
-const aboutsectionImg = storefrontAsset.url;
-import laptopAsset from '@/assets/afyadawa/laptop_dashboard.png.asset.json';
-const laptopdashboardImg = laptopAsset.url;
+const herosectionphotoImg = '/brand/hero_storefront.png';
+const aboutsectionImg = '/brand/storefront.png';
+const laptopdashboardImg = '/brand/laptop_dashboard.png';
 import {
   Sparkles,
   CheckCircle2,
