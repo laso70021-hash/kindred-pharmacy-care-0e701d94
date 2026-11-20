@@ -1042,7 +1042,7 @@ export class EntryService {
   }
   static async list(pid: string, module: EntryModule): Promise<(EntryRow & { id: string })[]> {
     const tables = { products: 'products', batches: 'inventory_batches', branches: 'branches', categories: 'categories', suppliers: 'suppliers', staff: 'pharmacy_invites', settings: 'pharmacies' };
-    const { data, error } = await supabase.from(tables[module]).select('*').eq(module === 'settings' ? 'id' : 'pharmacy_id', pid);
+    const { data, error } = module === 'settings' ? await supabase.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => supabase.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
     fail(error);
     const refs = module === 'products' || module === 'batches' || module === 'staff' ? await this.referenceRows(pid) : null;
     return (data ?? []).map((row: Record<string, unknown>) => {
@@ -1113,6 +1113,15 @@ export class EntryService {
 // PHARMACY WORKSPACE (owner + staff) — every call is scoped to one pharmacy id
 // ==========================================
 /** Supabase returns at most 1000 rows per request; read every page. */
+/** Sign product photo paths in chunks so large catalogues all get photos. */
+async function signProductImages(paths: string[]): Promise<{ path: string; signedUrl: string }[]> {
+  const unique = [...new Set(paths)]; const out: { path: string; signedUrl: string }[] = [];
+  for (let i = 0; i < unique.length; i += 200) {
+    const { data } = await supabase.storage.from('product-images').createSignedUrls(unique.slice(i, i + 200), 3600);
+    for (const u of data || []) if (u.path && u.signedUrl) out.push({ path: u.path, signedUrl: u.signedUrl });
+  }
+  return out;
+}
 async function allRows<T = any>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[]; error: { message: string } | null }> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
@@ -1289,8 +1298,7 @@ export class WorkspaceService {
     const paths = (rows || []).map((p: any) => p.image_url).filter(Boolean) as string[];
     const signed = new Map<string, string>();
     if (paths.length) {
-      const { data: urls } = await supabase.storage.from('product-images').createSignedUrls(paths, 3600);
-      for (const u of urls || []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl);
+      for (const u of await signProductImages(paths)) signed.set(u.path, u.signedUrl);
     }
 
     return (rows || []).map((p: any) => {
@@ -1497,8 +1505,7 @@ export class WholesaleService {
     const paths = rows.map((r) => r.image_url).filter(Boolean) as string[];
     const signed = new Map<string, string>();
     if (paths.length) {
-      const { data: urls } = await supabase.storage.from('product-images').createSignedUrls(paths, 3600);
-      for (const u of urls || []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl);
+      for (const u of await signProductImages(paths)) signed.set(u.path, u.signedUrl);
     }
     return rows.map((r) => ({
       product_id: r.product_id, supplier_id: r.supplier_id, supplier_name: r.supplier_name, supplier_city: r.supplier_city || '',
