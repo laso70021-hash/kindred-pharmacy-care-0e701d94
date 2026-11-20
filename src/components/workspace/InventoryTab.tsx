@@ -82,7 +82,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       </div>}
 
       {isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)}} />
+        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
       ) : view === 'grid' ? (
         shown.length === 0 ? <Empty>No products yet.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
