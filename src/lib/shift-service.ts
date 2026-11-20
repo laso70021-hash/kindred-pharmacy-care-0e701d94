@@ -1,5 +1,5 @@
 import { supabase as typed } from '@/integrations/supabase/client';
-import type { Shift } from './shifts';
+import type { CloseSummary, Shift } from './shifts';
 // Tables are newer than the generated types; keep the cast local to this file.
 const db = typed as unknown as { from: (t: string) => any; rpc: (f: string, a: object) => any };
 const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data; };
@@ -20,6 +20,21 @@ export const ShiftService = {
   },
   async act(pid: string, action: 'start' | 'break' | 'resume' | 'extend' | 'end' | 'transfer', o: { branch?: string | null; minutes?: number; to?: string; note?: string } = {}) {
     return ok(await db.rpc('shift_action', { _pharmacy: pid, _action: action, _branch: o.branch || null, _minutes: o.minutes ?? null, _to_user: o.to || null, _note: o.note || null }));
+  },
+  async summary(shiftId: string): Promise<CloseSummary> {
+    return ok(await db.rpc('shift_close_summary', { _shift: shiftId }));
+  },
+  async close(pid: string, action: 'end' | 'transfer', counted: number, o: { to?: string; note?: string } = {}) {
+    return ok(await db.rpc('close_shift', { _pharmacy: pid, _action: action, _counted: counted, _to_user: o.to || null, _note: o.note || null }));
+  },
+  async markAutoStarted(pid: string) { ok(await db.rpc('mark_shift_auto_started', { _pharmacy: pid })); },
+  /** Branch the employee is assigned to (first of branch_ids, then branch_id, else main branch). */
+  async assignedBranch(pid: string, uid: string): Promise<string | null> {
+    const m = ok(await db.from('pharmacy_memberships').select('branch_id, branch_ids').eq('pharmacy_id', pid).eq('user_id', uid).maybeSingle()) as { branch_id: string | null; branch_ids: string[] | null } | null;
+    if (m?.branch_ids?.length) return m.branch_ids[0] ?? null;
+    if (m?.branch_id) return m.branch_id;
+    const b = ok(await db.from('branches').select('id').eq('pharmacy_id', pid).eq('is_main', true).limit(1).maybeSingle()) as { id: string } | null;
+    return b?.id ?? null;
   },
   /** Work done by one employee during a shift window, from real records. */
   async activity(pid: string, uid: string, from: string, to: string | null): Promise<ShiftActivity> {
