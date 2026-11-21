@@ -2315,6 +2315,234 @@ export type Database = {
           },
         ]
       }
+      stock_transfer_batches: {
+        Row: {
+          batch_number: string
+          cost_per_unit: number | null
+          created_at: string
+          expiry_date: string
+          id: string
+          item_id: string
+          quantity: number
+          source_batch_id: string | null
+        }
+        Insert: {
+          batch_number: string
+          cost_per_unit?: number | null
+          created_at?: string
+          expiry_date: string
+          id?: string
+          item_id: string
+          quantity: number
+          source_batch_id?: string | null
+        }
+        Update: {
+          batch_number?: string
+          cost_per_unit?: number | null
+          created_at?: string
+          expiry_date?: string
+          id?: string
+          item_id?: string
+          quantity?: number
+          source_batch_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfer_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "stock_transfer_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfer_batches_source_batch_id_fkey"
+            columns: ["source_batch_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_transfer_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          id: string
+          note: string | null
+          transfer_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          transfer_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          transfer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfer_events_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: false
+            referencedRelation: "stock_transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_transfer_items: {
+        Row: {
+          approved_qty: number | null
+          created_at: string
+          damaged_qty: number | null
+          dispatched_qty: number | null
+          id: string
+          note: string | null
+          product_id: string
+          received_qty: number | null
+          requested_qty: number
+          transfer_id: string
+        }
+        Insert: {
+          approved_qty?: number | null
+          created_at?: string
+          damaged_qty?: number | null
+          dispatched_qty?: number | null
+          id?: string
+          note?: string | null
+          product_id: string
+          received_qty?: number | null
+          requested_qty: number
+          transfer_id: string
+        }
+        Update: {
+          approved_qty?: number | null
+          created_at?: string
+          damaged_qty?: number | null
+          dispatched_qty?: number | null
+          id?: string
+          note?: string | null
+          product_id?: string
+          received_qty?: number | null
+          requested_qty?: number
+          transfer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfer_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfer_items_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: false
+            referencedRelation: "stock_transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_transfers: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          decision_note: string | null
+          dispatched_at: string | null
+          dispatched_by: string | null
+          from_branch_id: string | null
+          id: string
+          notes: string | null
+          pharmacy_id: string
+          priority: string
+          reason: string | null
+          receive_note: string | null
+          received_at: string | null
+          received_by: string | null
+          requested_by: string | null
+          status: string
+          to_branch_id: string
+          transfer_number: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          decision_note?: string | null
+          dispatched_at?: string | null
+          dispatched_by?: string | null
+          from_branch_id?: string | null
+          id?: string
+          notes?: string | null
+          pharmacy_id: string
+          priority?: string
+          reason?: string | null
+          receive_note?: string | null
+          received_at?: string | null
+          received_by?: string | null
+          requested_by?: string | null
+          status?: string
+          to_branch_id: string
+          transfer_number: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          decision_note?: string | null
+          dispatched_at?: string | null
+          dispatched_by?: string | null
+          from_branch_id?: string | null
+          id?: string
+          notes?: string | null
+          pharmacy_id?: string
+          priority?: string
+          reason?: string | null
+          receive_note?: string | null
+          received_at?: string | null
+          received_by?: string | null
+          requested_by?: string | null
+          status?: string
+          to_branch_id?: string
+          transfer_number?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfers_from_branch_id_fkey"
+            columns: ["from_branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfers_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfers_to_branch_id_fkey"
+            columns: ["to_branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscription_payments: {
         Row: {
           amount_tzs: number
@@ -2947,6 +3175,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      cancel_stock_transfer: {
+        Args: { _note?: string; _transfer: string }
+        Returns: undefined
+      }
       close_shift:
         | {
             Args: {
@@ -3040,6 +3272,10 @@ export type Database = {
         Returns: undefined
       }
       delivery_workflow_status: { Args: { _status: string }; Returns: string }
+      dispatch_stock_transfer: {
+        Args: { _note?: string; _transfer: string }
+        Returns: undefined
+      }
       extend_trial: {
         Args: { _days: number; _pharmacy_id: string }
         Returns: undefined
@@ -3165,12 +3401,28 @@ export type Database = {
           your_stock: number
         }[]
       }
+      receive_stock_transfer: {
+        Args: { _items: Json; _note?: string; _transfer: string }
+        Returns: string
+      }
       receive_wholesale_order: {
         Args: { _note: string; _order: string }
         Returns: undefined
       }
       record_shift_cash: {
         Args: { _amount: number; _kind: string; _note: string }
+        Returns: string
+      }
+      request_stock_transfer: {
+        Args: {
+          _from_branch: string
+          _items: Json
+          _notes?: string
+          _pharmacy: string
+          _priority?: string
+          _reason?: string
+          _to_branch: string
+        }
         Returns: string
       }
       request_wholesale_quote: {
@@ -3203,6 +3455,16 @@ export type Database = {
       }
       review_shift: {
         Args: { _decision: string; _note: string; _shift: string }
+        Returns: undefined
+      }
+      review_stock_transfer: {
+        Args: {
+          _decision: string
+          _from_branch: string
+          _items: Json
+          _note?: string
+          _transfer: string
+        }
         Returns: undefined
       }
       review_subscription_payment: {
@@ -3301,6 +3563,10 @@ export type Database = {
           name: string
           phone: string
         }[]
+      }
+      transfer_available_qty: {
+        Args: { _branch: string; _exclude?: string; _product: string }
+        Returns: number
       }
       try_uuid: { Args: { _value: string }; Returns: string }
       update_staff_details: {
