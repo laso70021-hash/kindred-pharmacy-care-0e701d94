@@ -37,6 +37,8 @@ import { CovloTab } from './CovloTab';
 import { CovloBubble } from './CovloBubble';
 import { MarketDemandTab } from './MarketDemandTab';
 import { DeliveriesTab } from './DeliveriesTab';
+import { TransfersTab } from './TransfersTab';
+import { ArrowRightLeft } from 'lucide-react';
 import { Truck } from 'lucide-react';
 import { TrendingUp } from 'lucide-react';
 import { Bot } from 'lucide-react';
@@ -100,6 +102,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Main', id: 'documents', label: 'Documents', Icon: FileText, show: true },
     { s: 'Inventory & Procurement', id: 'inventory', label: ws.business_type === 'supplier' ? 'Wholesale catalog' : 'Inventory', Icon: Boxes, show: true },
     { s: 'Inventory & Procurement', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
+    { s: 'Inventory & Procurement', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Inventory & Procurement', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws.role, 'manageStock', 'active') },
     { s: 'Inventory & Procurement', id: 'imports', label: 'Bulk Imports', Icon: ClipboardList, show: can(ws.role, 'manageStock', 'active') || can(ws.role, 'manageStaff', 'active') },
     { s: 'Inventory & Procurement', id: 'restock', label: 'Restock (Suppliers)', Icon: ShoppingCart, show: ws.business_type === 'pharmacy' && canOrderStock(ws.role) },
@@ -203,6 +206,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'staff' && <StaffTab ws={ws} />}
           {tab === 'documents' && <DocumentsTab ws={ws} />}
           {tab === 'shifts' && <ShiftsTab ws={ws} userId={userId} />}
+          {tab === 'transfers' && <TransfersTab ws={ws} userId={userId} />}
           {tab === 'expenses' && <ExpensesTab ws={ws} userId={userId} range={range} />}
         </main>
       </div>
