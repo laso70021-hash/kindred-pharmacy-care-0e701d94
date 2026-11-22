@@ -2,3 +2,4 @@
 - Shifts change only via `shift_action`/`close_shift` (server time, one open shift per user); close-out totals and expected cash are computed in SQL, never sent by the browser; timers derive from stored times.
 - Covlo chat (`askCovlo`) stores threads per user+business; figures are read with the caller's own permissions.
 - AI calls go through `src/lib/openrouter.server.ts` (one fixed model) with live caller-scoped data; no canned answers.
+- Internal branch stock transfers change stock only via request/review/dispatch/receive_stock_transfer SQL functions (reservation = approved-not-dispatched, FEFO dispatch, single receipt) so stock moves exactly once.

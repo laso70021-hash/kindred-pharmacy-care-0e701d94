@@ -89,6 +89,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Supplier Portal', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
     { s: 'Supplier Portal', id: 'messages', label: 'Messages', Icon: MessageCircle, show: true },
     { s: 'Team', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws.role, 'manageBranches', 'active') },
+    { s: 'Supplier Portal', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Team', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
     { s: 'Team', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
     { s: 'Team', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
