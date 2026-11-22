@@ -59,10 +59,10 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
     <div className="space-y-4">
       <SectionHeader title="Stock Transfers" subtitle="Request stock from another branch, approve, dispatch and receive it — every step is recorded."
         action={<div className="flex gap-2">
-          {canRequestTransfer(role) && <button className={primaryBtn} disabled={ro || branches.length < 2} onClick={() => setCreating(true)}><Plus className="w-3.5 h-3.5" /> Request stock</button>}
+          {canRequestTransfer(role) && <button className={primaryBtn} disabled={ro || branches.length < 1} onClick={() => setCreating(true)}><Plus className="w-3.5 h-3.5" /> Request stock</button>}
           <button className={ghostBtn} onClick={() => void refetch()}><RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>} />
-      {branches.length < 2 && <p className="text-xs text-slate-500">Add a second branch to transfer stock between branches.</p>}
+      {branches.length < 1 && <p className="text-xs text-slate-500">No branch is assigned to you yet.</p>}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {cards.map(({ l, v, I, cls }) => <div key={l} className={`${cardCls} p-4 flex items-start justify-between`}>
           <div><div className="text-[11px] font-semibold text-slate-500">{l}</div><div className={`text-2xl font-black mt-1 ${cls}`}>{v}</div></div><I className={`w-6 h-6 ${cls}`} /></div>)}
@@ -95,7 +95,7 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
               <td className="p-3"><div className="flex flex-wrap gap-1.5">
                 {t.status === 'pending' && canApproveTransfer(role) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'review' })}><Check className="w-3.5 h-3.5" /> Review</button>}
                 {t.status === 'approved' && canDispatchTransfer(role) && <button className={primaryBtn} disabled={ro} onClick={() => void dispatch(t)}><Truck className="w-3.5 h-3.5" /> Dispatch</button>}
-                {t.status === 'in_transit' && canReceiveTransfer(role) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'receive' })}><PackageCheck className="w-3.5 h-3.5" /> Receive</button>}
+                {t.status === 'in_transit' && (canReceiveTransfer(role) || t.requested_by === userId) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'receive' })}><PackageCheck className="w-3.5 h-3.5" /> Receive</button>}
                 {(t.status === 'pending' && (t.requested_by === userId || canApproveTransfer(role)) || t.status === 'approved' && canApproveTransfer(role)) &&
                   <button className={ghostBtn} disabled={ro} onClick={() => void cancel(t)}><X className="w-3.5 h-3.5" /> Cancel</button>}
                 <button className={ghostBtn} onClick={() => setOpen({ t, mode: 'view' })}>Details</button>
@@ -139,12 +139,13 @@ function RequestModal({ pid, branches, products, onClose, onDone }: { pid: strin
       <Field label="Reason"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Running low before weekend" /></Field>
       <div className="relative"><Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={`${inputCls} pl-9`} placeholder="Search name, generic, SKU or barcode…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="border border-slate-200 rounded-xl max-h-72 overflow-y-auto divide-y divide-slate-100">
+        <div className="flex items-center gap-3 p-2 text-[10px] font-bold uppercase text-slate-500 bg-slate-50 sticky top-0"><span className="w-4" /><span className="flex-1">Product</span><span className="w-28 text-right">In stock</span><span className="w-24">Qty needed</span></div>
         {found.map((p) => { const n = qty[p.id] ?? 0; const here = p.stock_by_branch[to] || 0; const src = from ? p.stock_by_branch[from] || 0 : null;
           return <label key={p.id} className="flex items-center gap-3 p-2 text-xs">
-            <input type="checkbox" checked={n > 0} onChange={(e) => setQty({ ...qty, [p.id]: e.target.checked ? 1 : 0 })} />
+            <input type="checkbox" className="shrink-0" checked={n > 0} onChange={(e) => setQty({ ...qty, [p.id]: e.target.checked ? 1 : 0 })} />
             <div className="flex-1 min-w-0"><div className="font-bold truncate">{p.name} {p.strength}</div><div className="text-slate-500 truncate">{[p.generic_name, p.dosage_form, p.sku].filter(Boolean).join(' · ')}</div></div>
-            <div className="text-right text-slate-500 whitespace-nowrap">Mine: <b className={here <= p.min_stock_level ? 'text-rose-600' : 'text-slate-800'}>{here}</b>{src != null && <div>Source: <b>{src}</b></div>}</div>
-            <input type="number" min={0} className={`${inputCls} w-20`} value={n || ''} onChange={(e) => setQty({ ...qty, [p.id]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+            <div className="w-28 shrink-0 text-right text-slate-500 whitespace-nowrap">My branch: <b className={here <= p.min_stock_level ? 'text-rose-600' : 'text-slate-800'}>{here}</b>{src != null && <div>Source: <b>{src}</b></div>}</div>
+            <input type="number" min={0} placeholder="Qty" aria-label={`Quantity of ${p.name}`} className={`${inputCls} !w-24 shrink-0`} value={n || ''} onChange={(e) => setQty({ ...qty, [p.id]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </label>; })}
         {found.length === 0 && <div className="p-3 text-xs text-slate-500">No products match.</div>}
       </div>
@@ -177,20 +178,21 @@ function TransferModal({ t, mode, bName, person, branches, products, onClose, on
       {mode === 'review' && <Field label="Source branch"><select className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Choose…</option>{branches.filter((b) => b.id !== t.to_branch_id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
       <table className="w-full">
         <thead><tr className="text-left text-slate-500 border-b"><th className="py-1.5">Product</th><th>Requested</th>
-          {mode === 'review' ? <><th>Source stock</th><th>After</th><th>Approve</th></> : mode === 'receive' ? <><th>Dispatched</th><th>Received</th><th>Damaged</th><th>Note</th></> : <><th>Approved</th><th>Dispatched</th><th>Received</th><th>Damaged</th></>}</tr></thead>
+          {mode === 'review' ? <><th>Requester stock</th><th>Source stock</th><th>After</th><th>Approve</th></> : mode === 'receive' ? <><th>Dispatched</th><th>Received</th><th>Damaged</th><th>Note</th></> : <><th>Approved</th><th>Dispatched</th><th>Received</th><th>Damaged</th></>}</tr></thead>
         <tbody>{t.items.map((i) => { const p = prod(i.product_id); const src = from && p ? p.stock_by_branch[from] || 0 : 0; const a = appr[i.id] ?? 0; const r = rec[i.id]!;
           return <tr key={i.id} className="border-b border-slate-50 align-top">
             <td className="py-1.5"><div className="font-bold">{i.product_name}</div><div className="text-slate-500">{i.sku}</div>
               {i.batches.map((b, k) => <div key={k} className="text-[10px] text-slate-500">Batch {b.batch_number} · exp {b.expiry_date} · {b.quantity}</div>)}</td>
             <td>{i.requested_qty}</td>
             {mode === 'review' ? <>
+              <td>{p ? p.stock_by_branch[t.to_branch_id] || 0 : '—'}</td>
               <td>{from ? src : '—'}</td>
               <td className={from && p && src - a < p.min_stock_level ? 'text-rose-600 font-bold' : ''}>{from ? src - a : '—'}{from && p && src - a < p.min_stock_level && <div className="text-[10px]">Below minimum ({p.min_stock_level})</div>}</td>
-              <td><input type="number" min={0} max={i.requested_qty} className={`${inputCls} w-20`} value={a} onChange={(e) => setAppr({ ...appr, [i.id]: Math.min(i.requested_qty, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} /></td>
+              <td><input type="number" min={0} max={i.requested_qty} className={`${inputCls} !w-20`} value={a} onChange={(e) => setAppr({ ...appr, [i.id]: Math.min(i.requested_qty, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} /></td>
             </> : mode === 'receive' ? <>
               <td>{i.dispatched_qty ?? 0}</td>
-              <td><input type="number" min={0} className={`${inputCls} w-20`} value={r.received} onChange={(e) => setRec({ ...rec, [i.id]: { ...r, received: Math.max(0, Math.floor(Number(e.target.value) || 0)) } })} /></td>
-              <td><input type="number" min={0} className={`${inputCls} w-20`} value={r.damaged} onChange={(e) => setRec({ ...rec, [i.id]: { ...r, damaged: Math.max(0, Math.floor(Number(e.target.value) || 0)) } })} />
+              <td><input type="number" min={0} className={`${inputCls} !w-20`} value={r.received} onChange={(e) => setRec({ ...rec, [i.id]: { ...r, received: Math.max(0, Math.floor(Number(e.target.value) || 0)) } })} /></td>
+              <td><input type="number" min={0} className={`${inputCls} !w-20`} value={r.damaged} onChange={(e) => setRec({ ...rec, [i.id]: { ...r, damaged: Math.max(0, Math.floor(Number(e.target.value) || 0)) } })} />
                 {shortfall(i.dispatched_qty ?? 0, r.received, r.damaged) > 0 && <div className="text-[10px] text-rose-600">{shortfall(i.dispatched_qty ?? 0, r.received, r.damaged)} missing</div>}</td>
               <td><input className={`${inputCls} w-32`} value={r.note} onChange={(e) => setRec({ ...rec, [i.id]: { ...r, note: e.target.value } })} /></td>
             </> : <><td>{i.approved_qty ?? '—'}</td><td>{i.dispatched_qty ?? '—'}</td><td>{i.received_qty ?? '—'}</td><td>{i.damaged_qty ?? '—'}{i.note && <div className="text-[10px] text-slate-500">{i.note}</div>}</td></>}
