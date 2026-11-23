@@ -308,6 +308,8 @@ export interface Workspace {
   business_type: BusinessType;
   city: string | null;
   role: import('./workspace').WorkspaceRole;
+  /** null = explicitly unrestricted; [] = no assigned access. */
+  assigned_branch_ids?: string[] | null;
   status: import('./billing').AccountStatus;
   plan_name: string;
   plan_slug: string;
@@ -375,6 +377,7 @@ export interface WsProduct {
   image_src: string | null;
   stock: number;
   stock_by_branch: Record<string, number>;
+  reserved_by_branch?: Record<string, number>;
   /** Branches this product is explicitly assigned to (has any stock batch there, even at 0). */
   branch_ids: string[];
   nearest_expiry: string | null;
