@@ -1,5 +1,10 @@
 # Roadmap — Role dashboards + Supplier Marketplace
 
+# Inventory isolation repair (Nov 23)
+- [ ] Central authorized branch scope and scoped inventory queries/selectors.
+- [ ] Consistent available-stock calculations and one product row per scope.
+- [ ] Verify database authorization, transfer safeguards and regression tests; document remaining verification limits.
+
 Reference: 19 uploaded designs + "COMPLETE SUPPLIER MARKETPLACE" brief. Keep the existing SWAHIVO look; add features, never rebuild.
 
 - [x] 1. Role-based home dashboards (owner, manager, pharmacist/dispenser, cashier, inventory manager, accountant, delivery rider, supplier) — invited staff already get automatic invitation emails
