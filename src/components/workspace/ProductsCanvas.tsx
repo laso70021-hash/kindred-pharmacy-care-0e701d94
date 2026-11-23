@@ -5,21 +5,22 @@ import { canvasKpis, canvasRows, type CanvasFilter, type CanvasRow } from '@/lib
 import { filterByRange, type DateRange } from '@/lib/date-range';
 import { formatNumber } from '@/lib/utils';
 import { cardCls } from './ws-ui';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 type SortKey = 'name' | 'quantity' | 'unit' | 'cost' | 'sell' | 'markup' | 'margin' | 'batch';
 const pct = (n: number) => `${n.toFixed(2)}%`;
 const TONES = ['bg-blue-50 text-blue-600', 'bg-purple-50 text-purple-600', 'bg-emerald-50 text-emerald-600', 'bg-sky-50 text-sky-600', 'bg-rose-50 text-rose-600', 'bg-amber-50 text-amber-600'];
 const pillCls = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30';
 
-export function ProductsCanvas({ products: allProducts, batches, branches, onEdit, onStock, editable, onDeleteOutOfStock, onDelete }: {
+export function ProductsCanvas({ products, batches, branches, branch, onBranchChange, allowAll, onEdit, onStock, editable, onDeleteOutOfStock, onDelete }: {
   products: WsProduct[]; batches: WsBatch[]; branches: { id: string; name: string }[];
+  branch: string; onBranchChange: (id: string) => void; allowAll: boolean;
   onEdit: (p: WsProduct) => void; onStock: (p: WsProduct) => void; editable: boolean;
   onDeleteOutOfStock?: (products: WsProduct[]) => void;
   onDelete?: (product: WsProduct) => void;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>('all');
   const [q, setQ] = useState('');
-  const [branch, setBranch] = useState('');
   const [category, setCategory] = useState('');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({ k: 'name', asc: true });
@@ -27,20 +28,13 @@ export function ProductsCanvas({ products: allProducts, batches, branches, onEdi
   const [menu, setMenu] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CanvasRow | null>(null);
 
-  // A branch view only shows products assigned to that branch, never other branches' items as out of stock.
-  const products = useMemo(() => branch ? allProducts.filter((p) => p.branch_ids.includes(branch)) : allProducts, [allProducts, branch]);
   const bBatches = useMemo(() => batches.filter((b) => !branch || b.branch_id === branch), [batches, branch]);
   const k = canvasKpis(products, bBatches);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean) as string[])].sort(), [products]);
   const now = new Date(); const thisMonth = products.filter((p) => { const d = new Date(p.created_at); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
 
   const rows = useMemo(() => {
-    let r = canvasRows(products, bBatches, filter).map((x) => {
-      if (x.batch) return x;
-      const qty = branch ? (x.product.stock_by_branch[branch] || 0) : x.quantity;
-      const latest = bBatches.filter((b) => b.product_id === x.product.id && b.quantity > 0).sort((a, b) => a.expiry_date.localeCompare(b.expiry_date))[0] ?? null;
-      return { ...x, quantity: qty, batch: latest };
-    });
+    let r = canvasRows(products, bBatches, filter);
     if (category) r = r.filter((x) => x.product.category === category);
     r = r.filter((x) => `${x.product.name} ${x.product.generic_name} ${x.product.sku} ${x.product.barcode ?? ''} ${x.batch?.batch_number ?? ''}`.toLowerCase().includes(q.toLowerCase()));
     if (from || to) {
@@ -91,7 +85,7 @@ export function ProductsCanvas({ products: allProducts, batches, branches, onEdi
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]"><Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" /><input className={`${pillCls} w-full pl-9 font-normal`} placeholder="Search products by name, SKU or barcode..." value={q} onChange={(e) => { setQ(e.target.value); reset(); }} /></div>
-        <label className="relative"><Building2 className="w-4 h-4 absolute left-3 top-3 text-slate-500" /><select aria-label="Branch" className={`${pillCls} pl-9 w-44`} value={branch} onChange={(e) => { setBranch(e.target.value); reset(); }}><option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="relative"><Building2 className="w-4 h-4 absolute left-3 top-3 text-slate-500" /><InventoryBranchSelect branches={branches} className={`${pillCls} pl-9 w-44`} value={branch} onChange={id => { onBranchChange(id); reset(); }} allowAll={allowAll} /></label>
         <label className="relative"><LayoutGrid className="w-4 h-4 absolute left-3 top-3 text-slate-500" /><select aria-label="Category" className={`${pillCls} pl-9 w-44`} value={category} onChange={(e) => { setCategory(e.target.value); reset(); }}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label className="relative"><Layers className="w-4 h-4 absolute left-3 top-3 text-slate-500" /><select aria-label="Stock status" className={`${pillCls} pl-9 w-48`} value={filter} onChange={(e) => { setFilter(e.target.value as CanvasFilter); reset(); }}>
           <option value="all">All stock status</option><option value="instock">In stock</option><option value="out">Out of stock</option><option value="expiring">Expiring soon</option><option value="expired">Expired</option></select></label>
@@ -161,8 +155,8 @@ export function ProductsCanvas({ products: allProducts, batches, branches, onEdi
           </div>
           <div><div className="text-xs font-bold text-slate-500 uppercase mb-2">Batches</div>
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 text-sm">
-              {batches.filter((b) => b.product_id === viewing.product.id).map((b) => <div key={b.id} className="py-2 flex justify-between"><span className="font-semibold">{b.batch_number}</span><span>{formatNumber(b.quantity)} · exp {b.expiry_date}</span></div>)}
-              {!batches.some((b) => b.product_id === viewing.product.id) && <div className="py-2 text-slate-400">No stock received yet.</div>}
+              {bBatches.filter((b) => b.product_id === viewing.product.id).map((b) => <div key={b.id} className="py-2 flex justify-between"><span className="font-semibold">{b.batch_number}</span><span>{formatNumber(b.quantity)} · exp {b.expiry_date}</span></div>)}
+              {!bBatches.some((b) => b.product_id === viewing.product.id) && <div className="py-2 text-slate-400">No stock received yet.</div>}
             </div></div>
           <div className="text-right"><button className="h-10 px-4 rounded-xl bg-blue-600 text-white font-semibold" onClick={() => setViewing(null)}>Close</button></div>
         </div></div>}

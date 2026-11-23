@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Plus, PackagePlus, Pill, Search, Box, Upload } from 'lucide-react';
 import { EntryForm } from './EntryForm';
 import { ProductsCanvas } from './ProductsCanvas';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 import { EntryService, WorkspaceService } from '@/lib/pharmacy-service';
 import type { Workspace, WsProduct } from '@/lib/pharmacy-types';
 import { can, stockState, EXPIRY_WARNING_DAYS } from '@/lib/workspace';
@@ -14,14 +16,11 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   const pid = ws.id;
   const qc = useQueryClient();
   const editable = can(ws.role, 'manageStock', ws.status);
-  const { data: products = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: batches = [] } = useQuery({ queryKey: ['ws', pid, 'batches'], queryFn: () => WorkspaceService.getBatches(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
+  const { products, batches, branches, branch, setBranch, allowAll, isLoading, error } = useInventoryScope(ws);
   const { data: entryProducts = [] } = useQuery({ queryKey: ['entry', pid, 'products'], queryFn: () => EntryService.list(pid, 'products') });
   const { data: refs = {} } = useQuery({ queryKey: ['entry-refs', pid], queryFn: () => EntryService.references(pid) });
   const [view, setView] = useState<'table' | 'grid' | 'batches'>('grid');
   const [q, setQ] = useState('');
-  const [branch, setBranch] = useState('');
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +52,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
     return { ...base, quantity: b && b.expiry_date >= today ? String(b.quantity) : '', branch_code: code, batch_number: b?.batch_number ?? '', expiry_date: b?.expiry_date ?? '' };
   };
   const qty = (p: WsProduct) => (branch ? p.stock_by_branch[branch] || 0 : p.stock);
-  const shown = products.filter((p) => (!branch || p.branch_ids.includes(branch)) && `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = products.filter((p) => `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? '—';
 
   return (
@@ -76,13 +75,11 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       </div>
       {view !== 'table' && <div className="flex flex-wrap gap-2 items-center">
         <div className="relative"><Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" /><input className={`${inputCls.replace('w-full ', '')} pl-8 w-56`} placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <select className={`${inputCls.replace('w-full ', '')} w-44`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch">
-          <option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <InventoryBranchSelect className={`${inputCls.replace('w-full ', '')} w-44`} branches={branches} value={branch} onChange={setBranch} allowAll={allowAll} />
       </div>}
 
-      {isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas products={products} batches={batches} branches={branches} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
+      {error ? <Empty>{errorText(error)}</Empty> : isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
+        <ProductsCanvas products={products} batches={batches} branches={branches} branch={branch} onBranchChange={setBranch} allowAll={allowAll} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
       ) : view === 'grid' ? (
         shown.length === 0 ? <Empty>No products yet.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
