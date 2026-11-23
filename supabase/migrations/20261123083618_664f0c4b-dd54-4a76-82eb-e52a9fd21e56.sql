@@ -1,0 +1,1 @@
+ALTER FUNCTION public.inventory_reservations(uuid,uuid[]) SECURITY INVOKER;
