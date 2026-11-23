@@ -1,0 +1,30 @@
+import type { Workspace, WsBatch, WsProduct } from './pharmacy-types';
+
+/** null is explicitly business-wide; an empty array grants no branches. */
+export function workspaceBranchIds(ws: Workspace): string[] | null {
+  if (ws.role === 'owner' || ws.role === 'admin') return null;
+  return ws.assigned_branch_ids === null ? null : [...new Set(ws.assigned_branch_ids ?? [])].sort();
+}
+
+export function resolveInventoryBranch(ids: string[] | null, available: { id: string }[], selected: string): string {
+  const allowed = available.filter(b => ids === null || ids.includes(b.id));
+  if (selected && allowed.some(b => b.id === selected)) return selected;
+  return allowed.length === 1 ? allowed[0]?.id ?? '' : '';
+}
+
+export function inventoryProducts(products: WsProduct[], batches: WsBatch[], branch = ''): WsProduct[] {
+  const grouped = new Map<string, WsBatch[]>();
+  for (const b of batches) {
+    if (branch && b.branch_id !== branch) continue;
+    const list = grouped.get(b.product_id) ?? [];
+    list.push(b); grouped.set(b.product_id, list);
+  }
+  return products.map(p => {
+    const live = (grouped.get(p.id) ?? []).filter(b => b.quantity > 0 && b.days_to_expiry >= 0);
+    const physical = live.reduce((n,b) => n + b.quantity, 0);
+    const reserved = branch ? p.reserved_by_branch?.[branch] ?? 0 : Object.values(p.reserved_by_branch ?? {}).reduce((a,b) => a+b,0);
+    const stock = Math.max(0, physical - reserved);
+    const cost = physical > 0 ? live.reduce((n,b) => n + b.quantity*b.cost_per_unit,0)/physical : p.cost_price;
+    return { ...p, stock, cost_price: cost, nearest_expiry: live.map(b => b.expiry_date).sort()[0] ?? null };
+  });
+}
