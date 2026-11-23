@@ -3305,6 +3305,14 @@ export type Database = {
         }
         Returns: Json
       }
+      inventory_reservations: {
+        Args: { _branches?: string[]; _pharmacy: string }
+        Returns: {
+          branch_id: string
+          product_id: string
+          quantity: number
+        }[]
+      }
       is_active_delivery_rider: {
         Args: { _pharmacy: string; _user: string }
         Returns: boolean
