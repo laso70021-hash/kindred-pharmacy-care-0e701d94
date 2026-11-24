@@ -9,15 +9,15 @@ import { StockTransferService, type StockTransfer } from '@/lib/stock-transfer-s
 import { TRANSFER_STATUS, transferCounts, canApproveTransfer, canDispatchTransfer, canReceiveTransfer, canRequestTransfer, shortfall, type TransferRole, type TransferStatus } from '@/lib/stock-transfers';
 import { formatDateDeterministic } from '@/lib/utils';
 import { Modal, Field, Empty, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from './ws-ui';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
 
 export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const pid = ws.id;
   const role = ws.role as TransferRole;
   const ro = isReadOnly(ws.status, ws.role);
   const qc = useQueryClient();
-  const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: ['ws', pid, 'transfers'], queryFn: () => StockTransferService.list(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
+  const { products, branches, key } = useInventoryScope(ws);
+  const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: key('transfers'), queryFn: () => StockTransferService.list(pid) });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'all' | TransferStatus>('all');

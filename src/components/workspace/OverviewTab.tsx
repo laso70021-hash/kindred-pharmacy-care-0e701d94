@@ -9,6 +9,8 @@ import { filterSales, trend, sumBy, saleFigures, type Granularity } from '@/lib/
 import { can, stockState, EXPIRY_WARNING_DAYS } from '@/lib/workspace';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const card = 'bg-white rounded-2xl border border-slate-200/70 shadow-sm';
 const COLORS = ['#2563EB', '#14B8A6', '#22C55E', '#F59E0B', '#8B5CF6', '#0EA5E9', '#EF4444', '#64748B'];
@@ -70,15 +72,12 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
   const pid = ws.id;
   const showFinance = can(ws.role, 'viewFinance', ws.status);
   const canSeeStaff = can(ws.role, 'manageBranches', 'active');
-  const { data: allSales = [] } = useQuery({ queryKey: ['ws', pid, 'sales'], queryFn: () => WorkspaceService.getSales(pid), refetchInterval: 60000 });
+  const { products, batches, branches, branch: branchId, setBranch: setBranchId, allowAll, key } = useInventoryScope(ws);
+  const { data: allSales = [] } = useQuery({ queryKey: key('sales', branchId), queryFn: () => WorkspaceService.getSales(pid, branchId ? [branchId] : ws.assigned_branch_ids ?? null), refetchInterval: 60000 });
   const { data: allExpenses = [] } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: batches = [] } = useQuery({ queryKey: ['ws', pid, 'batches'], queryFn: () => WorkspaceService.getBatches(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid), enabled: canSeeStaff });
 
   const [g, setG] = useState<Granularity>('day');
-  const [branchId, setBranchId] = useState('');
   const [category, setCategory] = useState('');
   const openReports = () => onNavigate('sales-reports');
 
@@ -104,10 +103,10 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
   })).sort((a, b) => b.sales - a.sales);
   const payments = sumBy(cur.sales, (s) => s.payment_method || 'other', (s) => saleFigures(s, productIds).revenue).sort((a, b) => b.value - a.value);
   const payTotal = payments.reduce((a, p) => a + p.value, 0);
-  const stock = batches.filter((b) => b.quantity > 0 && (!branchId || b.branch_id === branchId) && (!productIds || productIds.has(b.product_id)));
+  const stock = batches.filter((b) => b.quantity > 0 && b.days_to_expiry >= 0 && (!branchId || b.branch_id === branchId) && (!productIds || productIds.has(b.product_id)));
   const invByCat = sumBy(stock, (b) => catOf.get(b.product_id) || 'Uncategorised', (b) => b.quantity * b.cost_per_unit).sort((a, b) => b.value - a.value).slice(0, 8);
 
-  const scopedProducts = products.filter((p) => p.is_active && (!productIds || productIds.has(p.id)) && (!branchId || p.branch_ids.includes(branchId)));
+  const scopedProducts = products.filter((p) => p.is_active && (!productIds || productIds.has(p.id)));
   const lowStock = scopedProducts
     .map((p) => ({ ...p, qty: branchId ? p.stock_by_branch[branchId] ?? 0 : p.stock }))
     .filter((p) => stockState(p.qty, p.min_stock_level) !== 'ok')
@@ -142,9 +141,7 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
               {x === 'day' ? 'Daily' : x === 'week' ? 'Weekly' : 'Monthly'}
             </button>))}
         </div>
-        <select aria-label="Branch" className={sel} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-          <option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <InventoryBranchSelect branches={branches} className={sel} value={branchId} onChange={setBranchId} allowAll={allowAll} />
         <select aria-label="Category" className={sel} value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}
         </select>

@@ -9,6 +9,7 @@ import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { Modal, Field, Empty, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from './ws-ui';
 import { PrescriptionAssistant } from './PrescriptionAssistant';
 import { PlanFeatureGate } from './PlanFeatureGate';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
 
 const STATUS = { pending: 'bg-amber-50 text-amber-700', dispensed: 'bg-emerald-50 text-emerald-700', rejected: 'bg-rose-50 text-rose-700' } as const;
 const LABEL = { pending: 'Waiting', dispensed: 'Dispensed', rejected: 'Rejected' } as const;
@@ -16,9 +17,8 @@ const LABEL = { pending: 'Waiting', dispensed: 'Dispensed', rejected: 'Rejected'
 export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const { data: list = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'rx'], queryFn: () => PrescriptionService.list(pid) });
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
+  const { products, branches, key } = useInventoryScope(ws);
+  const { data: list = [], isLoading } = useQuery({ queryKey: key('rx'), queryFn: () => PrescriptionService.list(pid) });
   const [filter, setFilter] = useState<'pending' | 'all'>('pending');
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

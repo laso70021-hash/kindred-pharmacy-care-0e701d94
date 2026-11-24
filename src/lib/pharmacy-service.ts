@@ -1311,7 +1311,8 @@ export class WorkspaceService {
       for (const u of await signProductImages(paths)) signed.set(u.path, u.signedUrl);
     }
 
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    // Supabase inventory RPCs use CURRENT_DATE (UTC); keep availability identical.
+    const today = new Date().toISOString().slice(0,10);
     return (rows || []).map((p: any) => {
       const assigned = (batches || []).filter((b: any) => b.product_id === p.id);
       const branchIds = [...new Set(assigned.map((b: any) => b.branch_id).filter(Boolean))] as string[];
@@ -1475,19 +1476,22 @@ export class WorkspaceService {
     const used = new Set<string>();
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
-      const [a, b] = await Promise.all([
+      const [a, b, stock] = await Promise.all([
         supabase.from('sale_items').select('product_id').in('product_id', chunk),
         supabase.from('purchase_order_items').select('product_id').in('product_id', chunk),
+        allRows((from,to) => supabase.from('inventory_batches').select('product_id').eq('pharmacy_id',pharmacyId).in('product_id',chunk).gt('quantity',0).order('id').range(from,to)),
       ]);
-      fail(a.error); fail(b.error);
-      for (const r of [...(a.data ?? []), ...(b.data ?? [])]) if (r.product_id) used.add(r.product_id as string);
+      fail(a.error); fail(b.error); fail(stock.error);
+      for (const r of [...(a.data ?? []), ...(b.data ?? []), ...stock.data]) if (r.product_id) used.add(r.product_id as string);
     }
     const free = ids.filter((id) => !used.has(id));
+    let deleted = 0;
     for (let i = 0; i < free.length; i += 200) {
-      const { error } = await supabase.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200));
+      const { data, error } = await supabase.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200)).select('id');
       fail(error);
+      deleted += data?.length ?? 0;
     }
-    return { deleted: free.length, kept: ids.length - free.length };
+    return { deleted, kept: ids.length - deleted };
   }
 
   static async deleteExpense(id: string): Promise<void> {
@@ -1773,19 +1777,13 @@ export class RoleHomeService {
       fail(e1); fail(e2); out["rxPending"] = pending ?? 0; out["rxDispensed"] = done ?? 0;
     }
     if (kind === 'pharmacist' || kind === 'inventory') {
-      const [{ data: batches, error: e1 }, { data: products, error: e2 }] = await Promise.all([
-        supabase.from('inventory_batches').select('product_id,quantity,expiry_date,batch_number,products(name)').eq('pharmacy_id', pid),
-        supabase.from('products').select('id,min_stock_level,is_active').eq('pharmacy_id', pid),
-      ]);
-      fail(e1); fail(e2);
-      const stock: Record<string, number> = {};
-      for (const b of batches ?? []) stock[b.product_id] = (stock[b.product_id] ?? 0) + (b.quantity || 0);
-      const active = (products ?? []).filter((p) => p.is_active !== false);
-      out["outOfStock"] = active.filter((p) => (stock[p.id] ?? 0) <= 0).length;
-      out["lowStock"] = active.filter((p) => (stock[p.id] ?? 0) > 0 && (stock[p.id] ?? 0) <= (p.min_stock_level ?? 0)).length;
-      const expiring = (batches ?? []).filter((b) => b.quantity > 0 && b.expiry_date <= soon).sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+      const [products,batches] = await Promise.all([WorkspaceService.getProducts(pid),WorkspaceService.getBatches(pid)]);
+      const active = products.filter(p => p.is_active);
+      out["outOfStock"] = active.filter(p => p.stock<=0).length;
+      out["lowStock"] = active.filter(p => p.stock>0 && p.min_stock_level>0 && p.stock<=p.min_stock_level).length;
+      const expiring = batches.filter(b => b.quantity>0 && b.days_to_expiry>=0 && b.expiry_date<=soon).sort((a,b) => a.expiry_date.localeCompare(b.expiry_date));
       out["expiring"] = expiring.length;
-      rows = expiring.slice(0, 6).map((b) => ({ label: (b.products as { name?: string } | null)?.name ?? 'Product', sub: `Batch ${b.batch_number} · ${b.quantity} units`, badge: b.expiry_date }));
+      rows = expiring.slice(0, 6).map((b) => ({ label: b.product_name, sub: `Batch ${b.batch_number} · ${b.quantity} units`, badge: b.expiry_date }));
     }
     if (kind === 'inventory') {
       const { count, error } = await supabase.from('wholesale_orders').select('id', { count: 'exact', head: true }).eq('buyer_pharmacy_id', pid).eq('status', 'pending');

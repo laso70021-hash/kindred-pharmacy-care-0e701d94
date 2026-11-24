@@ -1,8 +1,8 @@
 import type { RestockPrefill } from '@/lib/supplier-match';
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Download, Package, CalendarClock, AlertTriangle, Search } from 'lucide-react';
-import { WorkspaceService } from '@/lib/pharmacy-service';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { stockState } from '@/lib/workspace';
 import { toCsv } from '@/lib/analytics';
@@ -24,11 +24,9 @@ function download(name: string, rows: Record<string, string | number>[]) {
 
 export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: Workspace; initialView?: 'restock' | 'expiry'; onOrder?: ((prefill?: RestockPrefill) => void) | undefined }) {
   const pid = ws.id;
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: batches = [] } = useQuery({ queryKey: ['ws', pid, 'batches'], queryFn: () => WorkspaceService.getBatches(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
+  const { products, batches, branches, branch: branchId, setBranch: setBranchId, allowAll } = useInventoryScope(ws);
   const [view, setView] = useState(initialView);
-  const [q, setQ] = useState(''); const [branchId, setBranchId] = useState(''); const [category, setCategory] = useState('');
+  const [q, setQ] = useState(''); const [category, setCategory] = useState('');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'low'>('all');
   const [tierFilter, setTierFilter] = useState<'all' | ExpiryTier>('all');
 
@@ -37,7 +35,7 @@ export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: W
   const categories = [...new Set(products.map((p) => p.category || 'Uncategorised'))].sort();
   const match = (name: string, cat: string) => (!q || name.toLowerCase().includes(q.toLowerCase())) && (!category || cat === category);
 
-  const restock = products.filter((p) => p.is_active && (!branchId || p.branch_ids.includes(branchId)))
+  const restock = products.filter((p) => p.is_active)
     .map((p) => { const qty = branchId ? p.stock_by_branch[branchId] ?? 0 : p.stock; return { ...p, qty, state: stockState(qty, p.min_stock_level) }; })
     .filter((p) => p.state !== 'ok' && match(`${p.name} ${p.generic_name}`, p.category || 'Uncategorised'))
     .filter((p) => stockFilter === 'all' || (stockFilter === 'out' ? p.qty <= 0 : p.qty > 0))
@@ -86,7 +84,7 @@ export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: W
           {(['restock', 'expiry'] as const).map((v) => <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 rounded-lg text-sm font-bold ${view === v ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}>{v === 'restock' ? 'Restock needed' : 'Expiring / near expiry'}</button>)}
         </div>
         <label className="relative"><Search className="w-4 h-4 absolute left-2.5 top-2.5 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search product" className={`${sel} pl-8 w-48`} /></label>
-        <select aria-label="Branch" className={sel} value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+        <InventoryBranchSelect branches={branches} className={sel} value={branchId} onChange={setBranchId} allowAll={allowAll} />
         <select aria-label="Category" className={sel} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
         {view === 'restock'
           ? <select aria-label="Stock status" className={sel} value={stockFilter} onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}><option value="all">Out + low stock</option><option value="out">Out of stock</option><option value="low">Low stock</option></select>

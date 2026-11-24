@@ -24,7 +24,10 @@ export function inventoryProducts(products: WsProduct[], batches: WsBatch[], bra
     const physical = live.reduce((n,b) => n + b.quantity, 0);
     const reserved = branch ? p.reserved_by_branch?.[branch] ?? 0 : Object.values(p.reserved_by_branch ?? {}).reduce((a,b) => a+b,0);
     const stock = Math.max(0, physical - reserved);
+    const byBranch: Record<string,number> = {};
+    for (const b of live) { const id=b.branch_id ?? 'none'; byBranch[id]=(byBranch[id] ?? 0)+b.quantity; }
+    for (const id of Object.keys(byBranch)) byBranch[id]=Math.max(0,(byBranch[id] ?? 0)-(p.reserved_by_branch?.[id] ?? 0));
     const cost = physical > 0 ? live.reduce((n,b) => n + b.quantity*b.cost_per_unit,0)/physical : p.cost_price;
-    return { ...p, stock, cost_price: cost, nearest_expiry: live.map(b => b.expiry_date).sort()[0] ?? null };
+    return { ...p, stock, stock_by_branch: byBranch, cost_price: cost, nearest_expiry: live.map(b => b.expiry_date).sort()[0] ?? null };
   });
 }

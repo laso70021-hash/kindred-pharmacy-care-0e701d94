@@ -9,6 +9,7 @@ import { ShiftService } from '@/lib/shift-service';
 import { workedSeconds } from '@/lib/shifts';
 import { formatNumber } from '@/lib/utils';
 import { cardCls } from './ws-ui';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const COLORS = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#0EA5E9', '#64748B', '#EC4899'];
 const tzs = (v: unknown) => `TZS ${formatNumber(Number(v))}`;
@@ -32,12 +33,12 @@ function download(name: string, rows: Record<string, string | number>[]) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
 
-export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses, products, batches, branches, staff, showFinance, canSeeStaff }: {
+export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses, products, batches, branches, branchId, onBranchChange: setBranchId, allowAll, staff, showFinance, canSeeStaff }: {
   ws: Workspace; range: DateRange | null; isMounted: boolean; allSales: WsSale[]; allExpenses: WsExpense[]; products: WsProduct[];
   batches: WsBatch[]; branches: WsBranch[]; staff: WsStaff[]; showFinance: boolean; canSeeStaff: boolean;
+  branchId: string; onBranchChange: (id: string) => void; allowAll: boolean;
 }) {
   const [g, setG] = useState<Granularity>('day');
-  const [branchId, setBranchId] = useState('');
   const [category, setCategory] = useState('');
   const [productId, setProductId] = useState('');
   const { data: shifts = [] } = useQuery({ queryKey: ['shift', ws.id, 'list'], queryFn: () => ShiftService.list(ws.id), enabled: canSeeStaff });
@@ -52,7 +53,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
   const ranged = filterByRange(allSales, (s) => s.created_at, range);
   const sales = filterSales(ranged, { branchId: branchId || null, productIds });
   // Expenses are not tied to products, so they apply only when no product/category slice is chosen.
-  const expenses = productIds ? [] : filterByRange(allExpenses, (e) => e.expense_date, range);
+  const expenses = productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, range);
   const points = trend(sales, expenses, g, productIds).map((p) => ({ ...p, label: g === 'month' ? p.key : formatDayKey(p.key).slice(0, 6) }));
 
   const bName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? 'No branch';
@@ -67,7 +68,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
   const top = productSales(sales, productIds).slice(0, 8).map((p) => ({ ...p, name: pName.get(p.id) ?? 'Product' }));
   const stockBatches = batches.filter((b) => (!branchId || b.branch_id === branchId) && (!productIds || productIds.has(b.product_id)));
   const expiry = expiryAnalysis(stockBatches);
-  const stockByCat = sumBy(stockBatches.filter((b) => b.quantity > 0), (b) => products.find((p) => p.id === b.product_id)?.category || 'Uncategorised', (b) => b.quantity * b.cost_per_unit);
+  const stockByCat = sumBy(stockBatches.filter((b) => b.quantity > 0 && b.days_to_expiry >= 0), (b) => products.find((p) => p.id === b.product_id)?.category || 'Uncategorised', (b) => b.quantity * b.cost_per_unit);
   const staffName = (uid: string) => staff.find((s) => s.user_id === uid)?.full_name || 'Staff';
   const shiftRows = filterByRange(shifts, (s) => s.started_at, range).filter((s) => !branchId || s.branch_id === branchId);
   const staffPerf = sumBy(shiftRows, (s) => staffName(s.user_id), (s) => workedSeconds(s) / 3600).map((r) => ({ name: r.name, hours: Math.round(r.value * 10) / 10 }));
@@ -84,9 +85,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
             {x === 'day' ? 'Daily' : x === 'week' ? 'Weekly' : 'Monthly'}
           </button>
         ))}
-        <select aria-label="Branch" className={sel} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-          <option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <InventoryBranchSelect branches={branches} className={sel} value={branchId} onChange={setBranchId} allowAll={allowAll} />
         <select aria-label="Category" className={sel} value={category} onChange={(e) => { setCategory(e.target.value); setProductId(''); }}>
           <option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}
         </select>
