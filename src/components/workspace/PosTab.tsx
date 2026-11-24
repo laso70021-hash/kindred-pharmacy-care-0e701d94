@@ -11,6 +11,8 @@ import { formatNumber } from '@/lib/utils';
 import { ReceiptModal, type ReceiptData } from './ReceiptModal';
 import { useAuth } from '@/hooks/useAuth';
 import { Empty, Field, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from './ws-ui';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const METHODS = [
   { v: 'cash', l: 'Cash' }, { v: 'mpesa', l: 'M-Pesa' }, { v: 'tigopesa', l: 'Tigo Pesa' }, { v: 'airtel', l: 'Airtel' }, { v: 'card', l: 'Card' },
@@ -20,12 +22,9 @@ type Line = { id: string; qty: number };
 export function PosTab({ ws }: { ws: Workspace }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
-  const { data: sales = [] } = useQuery({ queryKey: ['ws', pid, 'sales'], queryFn: () => WorkspaceService.getSales(pid) });
+  const { products, branches, branch, setBranch, key } = useInventoryScope(ws, true);
+  const { data: sales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : []), enabled: !!branch });
   const open = branches.filter((b) => b.is_active);
-  const [branch, setBranch] = useState('');
-  useEffect(() => { if (!branch && open.length) setBranch(open.find((b) => b.is_main)?.id || open[0]!.id); }, [open, branch]);
   const [q, setQ] = useState('');
   const [cart, setCart] = useState<Line[]>([]);
   const [method, setMethod] = useState('cash');
@@ -90,9 +89,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1"><Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
           <input autoFocus className={`${inputCls} pl-9`} placeholder="Search name or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <select aria-label="Branch" className={`${inputCls} sm:w-52`} value={branch} onChange={(e) => setBranch(e.target.value)}>
-          {open.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <InventoryBranchSelect branches={open} className={`${inputCls} sm:w-52`} value={branch} onChange={setBranch} allowAll={false} />
         <button className={ghostBtn} onClick={() => setDrawer((v) => !v)}><Wallet className="w-3.5 h-3.5" /> Cash drawer</button>
       </div>
       {drawer && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && recordDayKey(s.created_at) === recordDayKey(new Date().toISOString()))} />}
@@ -117,7 +114,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
         <div className={`${cardCls} p-4 space-y-3 lg:sticky lg:top-4`}>
           <div className="font-black text-sm flex items-center gap-2"><ShoppingBag className="w-4 h-4" /> Current sale</div>
           {cart.length === 0 ? <p className="text-xs text-slate-400">Tap products to add them.</p> : (
-            <ul className="space-y-2">{cart.map((l) => { const p = byId.get(l.id)!; return (
+            <ul className="space-y-2">{cart.map((l) => { const p = byId.get(l.id); if (!p) return null; return (
               <li key={l.id} className="flex items-center gap-2 text-xs">
                 <span className="flex-1 font-semibold">{p.name}</span>
                 <button aria-label="Less" onClick={() => add(l.id, -1)}><Minus className="w-3.5 h-3.5" /></button>

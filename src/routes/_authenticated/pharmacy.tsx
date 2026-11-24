@@ -55,7 +55,7 @@ function PharmacyPage() {
         </div>)}
       {isSuperAdmin&&!adminView&&<div className="absolute bottom-16 left-3 z-20"><Button size="sm" onClick={()=>setRegistering(true)}>Register pharmacy</Button></div>}
       {registering&&<AdminBusinessForm onClose={()=>setRegistering(false)} onCreated={()=>{setRegistering(false);void navigate({to:'/admin'});}}/>}
-      <PharmacyWorkspace key={ws.id} ws={ws} all={adminView ? [ws] : pharmacies.filter((w) => w.role !== "admin")} userId={userId} onSwitch={(nid) => navigate({ to: "/pharmacy", search: { id: nid } })} onSignOut={() => void signOut()} />
+      <PharmacyWorkspace key={`${userId}:${ws.id}:${ws.role}:${ws.assigned_branch_ids?.join(',') ?? 'all'}`} ws={ws} all={adminView ? [ws] : pharmacies.filter((w) => w.role !== "admin")} userId={userId} onSwitch={(nid) => navigate({ to: "/pharmacy", search: { id: nid } })} onSignOut={() => void signOut()} />
     </div>
   );
 }

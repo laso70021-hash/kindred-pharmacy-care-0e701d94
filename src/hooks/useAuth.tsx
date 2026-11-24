@@ -69,6 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
+      if (event === "SIGNED_OUT") {
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {

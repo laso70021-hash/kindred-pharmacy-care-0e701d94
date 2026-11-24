@@ -5,6 +5,7 @@ import type { DateRange } from '@/lib/date-range';
 import { can } from '@/lib/workspace';
 import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter';
 import { OverviewAnalytics } from './OverviewAnalytics';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
 
 export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }: {
   ws: Workspace; range: DateRange | null; onRangeChange: (r: DateRange | null) => void; isMounted: boolean; actions?: React.ReactNode;
@@ -12,11 +13,9 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
   const pid = ws.id;
   const showFinance = can(ws.role, 'viewFinance', ws.status);
   const canSeeStaff = can(ws.role, 'manageBranches', 'active');
-  const { data: allSales = [] } = useQuery({ queryKey: ['ws', pid, 'sales'], queryFn: () => WorkspaceService.getSales(pid), refetchInterval: 60000 });
+  const { products, batches, branches, branch, setBranch, allowAll, key } = useInventoryScope(ws);
+  const { data: allSales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : ws.assigned_branch_ids ?? null), refetchInterval: 60000 });
   const { data: allExpenses = [] } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
-  const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: batches = [] } = useQuery({ queryKey: ['ws', pid, 'batches'], queryFn: () => WorkspaceService.getBatches(pid) });
-  const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid), enabled: canSeeStaff });
   return (
     <div className="space-y-3">
@@ -30,7 +29,7 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
           {actions}
         </div>
       </div>
-      <OverviewAnalytics ws={ws} range={range} isMounted={isMounted} allSales={allSales} allExpenses={allExpenses} products={products} batches={batches} branches={branches} staff={staff} showFinance={showFinance} canSeeStaff={canSeeStaff} />
+      <OverviewAnalytics ws={ws} range={range} isMounted={isMounted} allSales={allSales} allExpenses={allExpenses} products={products} batches={batches} branches={branches} branchId={branch} onBranchChange={setBranch} allowAll={allowAll} staff={staff} showFinance={showFinance} canSeeStaff={canSeeStaff} />
     </div>
   );
 }
