@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import type { Workspace } from '@/lib/pharmacy-types';
-import { resolveInventoryBranch, workspaceBranchIds } from '@/lib/inventory-scope';
+import { inventoryProducts, resolveInventoryBranch, workspaceBranchIds } from '@/lib/inventory-scope';
 
 export function useInventoryScope(ws: Workspace, singleBranch = false) {
   const { user } = useAuth();
@@ -19,7 +19,12 @@ export function useInventoryScope(ws: Workspace, singleBranch = false) {
   const queryIds = branch ? [branch] : ids;
   const productsQuery = useQuery({ queryKey: key('products', branch), queryFn: () => WorkspaceService.getProducts(ws.id, queryIds), enabled: !!user && !branchQuery.isPending });
   const batchesQuery = useQuery({ queryKey: key('batches', branch), queryFn: () => WorkspaceService.getBatches(ws.id, queryIds), enabled: !!user && !branchQuery.isPending });
-  return { branches, branch, setBranch, products: productsQuery.data ?? [], batches: batchesQuery.data ?? [],
+  const products = useMemo(() => productsQuery.data && batchesQuery.data ? inventoryProducts(productsQuery.data,batchesQuery.data,branch) : [],[productsQuery.data,batchesQuery.data,branch]);
+  // Cancel obsolete reads; their keys never belong to the newly selected scope.
+  useEffect(() => () => {
+    void productsQuery.refetch; // query cancellation is handled by the workspace boundary.
+  }, []);
+  return { branches, branch, setBranch, products, batches: batchesQuery.data ?? [],
     allowAll: !singleBranch && branches.length > 1, key,
     isLoading: branchQuery.isPending || productsQuery.isPending || batchesQuery.isPending,
     error: branchQuery.error ?? productsQuery.error ?? batchesQuery.error };

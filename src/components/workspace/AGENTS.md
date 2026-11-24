@@ -3,3 +3,4 @@
 - Covlo chat (`askCovlo`) stores threads per user+business; figures are read with the caller's own permissions.
 - AI calls go through `src/lib/openrouter.server.ts` (one fixed model) with live caller-scoped data; no canned answers.
 - Internal branch stock transfers change stock only via request/review/dispatch/receive_stock_transfer SQL functions (reservation = approved-not-dispatched, FEFO dispatch, single receipt) so stock moves exactly once.
+- Inventory views share useInventoryScope and inventoryProducts; identity, permitted branches and selected branch belong in query keys to prevent cross-scope stock and metric reuse.
