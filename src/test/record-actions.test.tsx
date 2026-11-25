@@ -49,6 +49,38 @@ describe("record action approval", () => {
       }),
     );
   });
+  it("requires the exact DELETE word before deleting a pharmacy", async () => {
+    const pharmacyId = "a1798b6c-cc7a-4f4e-9f18-8cfdd8f22a10";
+    render(
+      <RecordActions
+        kind="pharmacies"
+        record={{ id: pharmacyId, name: "Pongwe Pharmacy" }}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete Pongwe Pharmacy" }));
+    const deleteButton = screen.getByRole("button", { name: /^Delete$/ });
+    expect(deleteButton).toBeDisabled();
+    const confirmation = screen.getByRole("textbox", {
+      name: "Type DELETE to confirm pharmacy deletion",
+    });
+    fireEvent.change(confirmation, { target: { value: "delete" } });
+    expect(deleteButton).toBeDisabled();
+    fireEvent.change(confirmation, { target: { value: "DELETE" } });
+    expect(deleteButton).toBeEnabled();
+    fireEvent.click(deleteButton);
+    await waitFor(() =>
+      expect(actions.manage).toHaveBeenCalledWith({
+        data: {
+          kind: "pharmacies",
+          id: pharmacyId,
+          action: "delete",
+          values: {},
+          confirmation: "DELETE",
+        },
+      }),
+    );
+  });
   it("lets an admin set a temporary password for a registered pharmacy owner only", async () => {
     const pharmacyId = "a1798b6c-cc7a-4f4e-9f18-8cfdd8f22a10";
     render(

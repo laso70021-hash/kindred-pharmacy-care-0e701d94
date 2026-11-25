@@ -2,13 +2,16 @@ import { z } from 'zod';
 
 export const recordKind = z.enum(['customers','suppliers','profiles','pharmacies']);
 export type RecordKind = z.infer<typeof recordKind>;
+export const pharmacyDeleteConfirmation = 'DELETE';
 export const recordFields: Record<RecordKind, string[]> = {
  customers:['full_name','email','phone','address','allergies','chronic_conditions'],
  suppliers:['name','contact_name','email','phone','address','tax_id'],
  profiles:['full_name','phone'],
  pharmacies:['name','owner_name','email','phone','address','city','registration_number','tax_number'],
 };
-export const recordInput=z.object({kind:recordKind,id:z.string().uuid(),action:z.enum(['edit','delete','deactivate']),values:z.record(z.string().max(5000)).default({})});
+export const recordInput=z.object({kind:recordKind,id:z.string().uuid(),action:z.enum(['edit','delete','deactivate']),values:z.record(z.string().max(5000)).default({}),confirmation:z.string().optional()}).superRefine((data,ctx)=>{
+ if(data.kind==='pharmacies'&&data.action==='delete'&&data.confirmation!==pharmacyDeleteConfirmation)ctx.addIssue({code:'custom',path:['confirmation'],message:`Type ${pharmacyDeleteConfirmation} to confirm pharmacy deletion.`});
+});
 export function safeRecordValues(kind:RecordKind, values:Record<string,string>) {
  const clean=Object.fromEntries(recordFields[kind].filter(k=>k in values).map(k=>[k,values[k]?.trim()||null]));
  if('email' in clean&&clean['email'])z.string().email().max(200).parse(clean['email']);

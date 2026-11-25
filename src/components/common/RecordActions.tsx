@@ -9,7 +9,7 @@ import {
   sendRecordEmail,
   setPharmacyOwnerTemporaryPassword,
 } from "@/lib/management.functions";
-import { recordFields, type RecordKind } from "@/lib/management";
+import { pharmacyDeleteConfirmation, recordFields, type RecordKind } from "@/lib/management";
 
 type DialogMode = "edit" | "delete" | "password" | null;
 
@@ -31,6 +31,7 @@ export function RecordActions({
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [confirmTemporaryPassword, setConfirmTemporaryPassword] = useState("");
   const [passwordSet, setPasswordSet] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const name = String(record["name"] || record["full_name"] || "record");
 
   const run = async (action: () => Promise<unknown>, message: string) => {
@@ -52,6 +53,7 @@ export function RecordActions({
     setTemporaryPassword("");
     setConfirmTemporaryPassword("");
     setPasswordSet(false);
+    setDeleteConfirmation("");
   };
 
   const saveTemporaryPassword = async (event: FormEvent) => {
@@ -108,7 +110,10 @@ export function RecordActions({
         variant="ghost"
         title="Delete"
         aria-label={`Delete ${name}`}
-        onClick={() => setMode("delete")}
+        onClick={() => {
+          setDeleteConfirmation("");
+          setMode("delete");
+        }}
       >
         <Trash2 className="size-4" />
       </Button>
@@ -279,19 +284,45 @@ export function RecordActions({
           {mode === "delete" && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Permanent deletion cannot be undone. Records with linked business history cannot be
-                deleted.
+                {kind === "pharmacies"
+                  ? "Permanent deletion cannot be undone. Records with linked business history cannot be deleted. Type DELETE below to confirm."
+                  : "Permanent deletion cannot be undone. Records with linked business history cannot be deleted."}
               </p>
+              {kind === "pharmacies" && (
+                <label className="block text-sm">
+                  Type {pharmacyDeleteConfirmation} to confirm
+                  <input
+                    aria-label={`Type ${pharmacyDeleteConfirmation} to confirm pharmacy deletion`}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="mt-1 w-full rounded-md border border-input bg-background p-2"
+                    value={deleteConfirmation}
+                    onChange={(event) => setDeleteConfirmation(event.target.value)}
+                  />
+                </label>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={closeDialog}>
                   Cancel
                 </Button>
                 <Button
                   variant="destructive"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (kind === "pharmacies" && deleteConfirmation !== pharmacyDeleteConfirmation)
+                  }
                   onClick={() =>
                     void run(
-                      () => update({ data: { kind, id: record.id, action: "delete", values: {} } }),
+                      () =>
+                        update({
+                          data: {
+                            kind,
+                            id: record.id,
+                            action: "delete",
+                            values: {},
+                            ...(kind === "pharmacies" ? { confirmation: deleteConfirmation } : {}),
+                          },
+                        }),
                       "Record deleted",
                     )
                   }
