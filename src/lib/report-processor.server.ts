@@ -25,7 +25,7 @@ export async function processAIReports(now=new Date()){
     if(processed>=3)break;
     const {data:fresh}=await sb.from('ai_report_preferences').select('enabled,pause_reason').eq('id',pref.id).single();if(!fresh?.enabled||fresh.pause_reason)break;
     // Only verified owners and business-wide finance managers/accountants receive aggregates.
-    if(recipient!==business.owner_id){const {data:membership}=await sb.from('pharmacy_memberships').select('role,is_active,branch_id,branch_ids').eq('pharmacy_id',pref.pharmacy_id).eq('user_id',recipient).maybeSingle();if(!membership?.is_active||!['manager','accountant'].includes(membership.role)||membership.branch_id||membership.branch_ids?.length)continue;}
+    const {data:eligible,error:accessError}=await (sb.rpc as any)('can_receive_business_report',{_pharmacy:pref.pharmacy_id,_recipient:recipient});if(accessError)throw accessError;if(!eligible)continue;
     const {data:auth}=await sb.auth.admin.getUserById(recipient);if(!auth.user?.email_confirmed_at||!auth.user.email)continue;
     const {data:run,error:claimError}=await sb.from('ai_report_runs').insert({preference_id:pref.id,recipient_id:recipient,period_key:period.key,status:'processing'}).select('id').single();if(claimError?.code==='23505')continue;if(claimError||!run)throw claimError??new Error('Could not claim report');
     processed++;

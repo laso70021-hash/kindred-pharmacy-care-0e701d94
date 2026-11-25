@@ -10,6 +10,7 @@ import { Modal, Field, Empty, SectionHeader, inputCls, primaryBtn, ghostBtn, car
 import { PrescriptionAssistant } from './PrescriptionAssistant';
 import { PlanFeatureGate } from './PlanFeatureGate';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { hasPermission } from '@/lib/access';
 
 const STATUS = { pending: 'bg-amber-50 text-amber-700', dispensed: 'bg-emerald-50 text-emerald-700', rejected: 'bg-rose-50 text-rose-700' } as const;
 const LABEL = { pending: 'Waiting', dispensed: 'Dispensed', rejected: 'Rejected' } as const;
@@ -17,14 +18,14 @@ const LABEL = { pending: 'Waiting', dispensed: 'Dispensed', rejected: 'Rejected'
 export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const { products, branches, key } = useInventoryScope(ws);
-  const { data: list = [], isLoading } = useQuery({ queryKey: key('rx'), queryFn: () => PrescriptionService.list(pid) });
+  const { products, branches, branch, key, queryIds, ready } = useInventoryScope(ws);
+  const { data: list = [], isLoading } = useQuery({ queryKey: key('rx',branch), queryFn: () => PrescriptionService.list(pid,queryIds), enabled: ready });
   const [filter, setFilter] = useState<'pending' | 'all'>('pending');
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [method, setMethod] = useState<Record<string, string>>({});
   const readOnly = isReadOnly(ws.status, ws.role);
-  const canDispense = ['owner', 'admin', 'manager', 'pharmacist'].includes(ws.role);
+  const canDispense = ws.access?hasPermission(ws,'prescriptions.dispense',branch||null,true):['owner', 'admin', 'manager', 'pharmacist'].includes(ws.role);
   const price = new Map(products.map((p) => [p.id, p.selling_price]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
   const shown = filter === 'pending' ? list.filter((r) => r.status === 'pending') : list;
@@ -43,7 +44,7 @@ export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) 
       <SectionHeader title="Prescription queue" subtitle="Log prescriptions as patients arrive; a pharmacist checks and dispenses — stock and sales update automatically."
         action={<div className="flex gap-2">
           <button className={ghostBtn} onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}>{filter === 'pending' ? 'Show all' : 'Waiting only'}</button>
-          <button className={primaryBtn} disabled={readOnly || !can(ws.role, 'sell', ws.status)} onClick={() => setAdding(true)}><Plus className="w-3.5 h-3.5" /> New prescription</button>
+          <button className={primaryBtn} disabled={readOnly || !can(ws, 'sell', ws.status)} onClick={() => setAdding(true)}><Plus className="w-3.5 h-3.5" /> New prescription</button>
         </div>} />
       {isLoading ? <Empty>Loading…</Empty> : shown.length === 0 ? <Empty>{filter === 'pending' ? 'No patients waiting.' : 'No prescriptions yet.'}</Empty> : shown.map((rx) => {
         const total = rx.items.reduce((a, i) => a + (price.get(i.product_id) || 0) * i.quantity, 0);

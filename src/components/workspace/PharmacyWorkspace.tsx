@@ -1,3 +1,4 @@
+import { AccessService } from '@/lib/access-service';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
 import { PlanFeatureGate } from './PlanFeatureGate';
 import { RecordsTab } from './RecordsTab';
@@ -46,12 +47,18 @@ import { SupplierDashboard, InventoryAvailability, SupplierPayments, SupplierRep
 import { Bell, MessageCircle, Wallet, Layers, Upload, Settings as SettingsIcon } from 'lucide-react';
 import { homeFor } from '@/lib/role-home';
 import type { RestockPrefill } from '@/lib/supplier-match';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
+import { hasPermission } from '@/lib/access';
 
 const sub = () => () => {};
 
 export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut }: { ws: Workspace; all: Workspace[]; userId: string; onSwitch: (id: string) => void; onSignOut: () => void }) {
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
-  const ws: Workspace = viewAs ? { ...realWs, role: viewAs } : realWs;
+  const scope=useInventoryScope(realWs,false,false);
+  const {data: previewProfiles=[]}=useQuery({queryKey:['access-profiles',realWs.id],queryFn:()=>AccessService.profiles(realWs.id),enabled:realWs.role==='owner'||realWs.role==='admin'});
+  const previewProfile=previewProfiles.find(p=>p.is_default&&p.legacy_role===viewAs);
+  const ws: Workspace = { ...realWs, ...(viewAs?{role:viewAs,access:{permissions:previewProfile?.permissions??[],branch_permissions:{},organization_access:false,profile_name:previewProfile?.name??roleLabel(viewAs),revision:`preview-${viewAs}-${realWs.access?.revision??''}`}}:{}), active_branch_id:scope.branch||null };
   const canPreview = realWs.role === 'owner' || realWs.role === 'admin';
   const isMounted = useSyncExternalStore(sub, () => true, () => false);
   const [tab, setTabRaw] = useState('overview');
@@ -73,6 +80,12 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const extra: ExtraNotice[] = rem ? [{ id: 'expiry', kind: 'warning', link: '/account',
     title: rem.level === 'expired' ? 'Your account has expired' : `Your ${ws.status === 'trial' ? 'free trial' : 'yearly plan'} ends in ${rem.days} day${rem.days === 1 ? '' : 's'}`,
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
+  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
+  const permittedModule=(item:{id:string;show:boolean})=>{
+    if(!ws.access)return item.show;
+    const organization=['settings','expenses','ai-reports'].includes(item.id)||ws.business_type==='supplier'&&['orders','payments','reports','messages','invoices','demand'].includes(item.id);
+    return hasPermission(ws,modulePermissions[item.id]??'dashboard.view',organization?null:ws.active_branch_id??null);
+  };
 
   const supplierNav = [
     { s: 'Supplier Portal', id: 'overview', label: 'Dashboard', Icon: LayoutDashboard, show: true },
@@ -80,44 +93,44 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Supplier Portal', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
     { s: 'Supplier Portal', id: 'orders', label: 'Purchase Orders', Icon: ShoppingCart, show: true },
     { s: 'Supplier Portal', id: 'inventory', label: 'Product Catalogue', Icon: Boxes, show: true },
-    { s: 'Supplier Portal', id: 'imports', label: 'Bulk Import', Icon: Upload, show: can(ws.role, 'manageStock', 'active') },
+    { s: 'Supplier Portal', id: 'imports', label: 'Bulk Import', Icon: Upload, show: can(ws, 'manageStock', 'active') },
     { s: 'Supplier Portal', id: 'availability', label: 'Inventory Availability', Icon: Layers, show: true },
     { s: 'Supplier Portal', id: 'invoices', label: 'Invoices', Icon: FileText, show: true },
-    { s: 'Supplier Portal', id: 'payments', label: 'Payments', Icon: Wallet, show: can(ws.role, 'viewFinance', ws.status) },
+    { s: 'Supplier Portal', id: 'payments', label: 'Payments', Icon: Wallet, show: can(ws, 'viewFinance', ws.status) },
     { s: 'Supplier Portal', id: 'notifications', label: 'Notifications', Icon: Bell, show: true },
-    { s: 'Supplier Portal', id: 'reports', label: 'Reports', Icon: BarChart3, show: can(ws.role, 'viewFinance', ws.status) },
+    { s: 'Supplier Portal', id: 'reports', label: 'Reports', Icon: BarChart3, show: can(ws, 'viewFinance', ws.status) },
     { s: 'Supplier Portal', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
     { s: 'Supplier Portal', id: 'messages', label: 'Messages', Icon: MessageCircle, show: true },
-    { s: 'Team', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws.role, 'manageBranches', 'active') },
+    { s: 'Team', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws, 'manageBranches', 'active') },
     { s: 'Supplier Portal', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Team', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
     { s: 'Team', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
     { s: 'Team', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
-  ].filter((n) => n.show);
+  ].filter(permittedModule);
 
   const pharmacyNav = [
     { s: 'Main', id: 'overview', label: homeFor(ws.role) === 'business' ? 'Overview' : 'My Dashboard', Icon: LayoutDashboard, show: true },
     { s: 'Main', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
-    { s: 'Main', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: ws.business_type === 'pharmacy' && can(ws.role, 'sell', 'active') },
-    { s: 'Main', id: 'rx', label: 'Prescriptions', Icon: Pill, show: ws.business_type === 'pharmacy' && can(ws.role, 'sell', 'active') },
+    { s: 'Main', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: ws.business_type === 'pharmacy' && can(ws, 'sell', 'active') },
+    { s: 'Main', id: 'rx', label: 'Prescriptions', Icon: Pill, show: ws.business_type === 'pharmacy' && can(ws, 'sell', 'active') },
     { s: 'Main', id: 'documents', label: 'Documents', Icon: FileText, show: true },
     { s: 'Inventory & Procurement', id: 'inventory', label: ws.business_type === 'supplier' ? 'Wholesale catalog' : 'Inventory', Icon: Boxes, show: true },
     { s: 'Inventory & Procurement', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
     { s: 'Inventory & Procurement', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
-    { s: 'Inventory & Procurement', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws.role, 'manageStock', 'active') },
-    { s: 'Inventory & Procurement', id: 'imports', label: 'Bulk Imports', Icon: ClipboardList, show: can(ws.role, 'manageStock', 'active') || can(ws.role, 'manageStaff', 'active') },
-    { s: 'Inventory & Procurement', id: 'restock', label: 'Restock (Suppliers)', Icon: ShoppingCart, show: ws.business_type === 'pharmacy' && canOrderStock(ws.role) },
-    { s: 'Inventory & Procurement', id: 'orders', label: ws.business_type === 'supplier' ? 'Wholesale orders' : 'Supplier orders', Icon: ClipboardList, show: canOrderStock(ws.role) },
-    { s: 'Inventory & Procurement', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws.role, 'manageStock', 'active') },
+    { s: 'Inventory & Procurement', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws, 'manageStock', 'active') },
+    { s: 'Inventory & Procurement', id: 'imports', label: 'Bulk Imports', Icon: ClipboardList, show: can(ws, 'manageStock', 'active') || can(ws, 'manageStaff', 'active') },
+    { s: 'Inventory & Procurement', id: 'restock', label: 'Restock (Suppliers)', Icon: ShoppingCart, show: ws.business_type === 'pharmacy' && canOrderStock(ws) },
+    { s: 'Inventory & Procurement', id: 'orders', label: ws.business_type === 'supplier' ? 'Wholesale orders' : 'Supplier orders', Icon: ClipboardList, show: canOrderStock(ws) },
+    { s: 'Inventory & Procurement', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws, 'manageStock', 'active') },
     { s: 'Operations', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: ws.business_type === 'pharmacy' },
     { s: 'Operations', id: 'branches', label: 'Branches', Icon: GitBranch, show: true },
-    { s: 'Operations', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws.role, 'manageBranches', 'active') },
+    { s: 'Operations', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws, 'manageBranches', 'active') },
     { s: 'Operations', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
-    { s: 'Operations', id: 'expenses', label: 'Expenses', Icon: DollarSign, show: can(ws.role, 'viewFinance', ws.status) },
+    { s: 'Operations', id: 'expenses', label: 'Expenses', Icon: DollarSign, show: can(ws, 'viewFinance', ws.status) },
     { s: 'Insights & Reports', id: 'sales-reports', label: 'Sales Reports', Icon: BarChart3, show: true },
     { s: 'Insights & Reports', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role==='owner'||ws.role==='admin' },
     { s: 'System', id: 'settings', label: 'Settings', Icon: GitBranch, show: ws.role === 'owner' || ws.role === 'admin' },
-  ].filter((n) => n.show);
+  ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
 
   const navigation = (
@@ -148,6 +161,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               </select>
             ) : <span className="font-black text-slate-900 text-sm truncate">{ws.name}</span>}
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
+            <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
           </div>
           <div className="flex items-center gap-2 shrink-0">{!viewAs && <ShiftHeaderWidget ws={ws} userId={userId} onOpen={() => setTab('shifts')} />}<NotificationBell extra={extra} />{canPreview ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
@@ -160,7 +174,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
                 {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
                 {ws.role === 'owner' && <input type="file" accept="image/*" className="hidden" onChange={(e) => void uploadLogo(e.target.files?.[0])} />}
               </label>
-              <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{roleLabel(realWs.role)}</div></div>
+              <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>
             </div></div>
         </header>
 
@@ -179,8 +193,9 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               </div>
               {ws.role === 'owner' && <Link to="/account" className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap">{ws.status === 'pending' ? 'View status' : 'Pay yearly'}</Link>}
             </div>)}
+          {!scope.ready ? <p className="text-sm text-slate-500">Checking branch access…</p> : !nav.some(item=>item.id===tab) ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Access denied. Your current workspace access does not include this module.</div> : <>
           {tab === 'expenses' && (
-            <div className="flex justify-end gap-2">{can(ws.role, 'viewFinance', 'active') && <ReportButton ws={ws} range={range} />}<DateRangeFilter value={range} onChange={setRange} /></div>)}
+            <div className="flex justify-end gap-2">{can(ws, 'viewFinance', 'active') && <ReportButton ws={ws} range={range} />}<DateRangeFilter value={range} onChange={setRange} /></div>)}
           {tab === 'overview' && ws.business_type === 'supplier' && <SupplierDashboard ws={ws} onNavigate={setTab} />}
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
@@ -189,13 +204,13 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'messages' && <SupplierMessages ws={ws} />}
           {tab === 'invoices' && <DocumentsTab ws={ws} />}
           {tab === 'overview' && homeFor(ws.role) !== 'business' && ws.business_type === 'pharmacy' && <RoleHome ws={ws} userId={userId} kind={homeFor(ws.role) as Exclude<ReturnType<typeof homeFor>, 'business'>} onNavigate={setTab} />}
-          {tab === 'overview' && homeFor(ws.role) === 'business' && ws.business_type === 'pharmacy' && <OverviewTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} onNavigate={setTab} actions={can(ws.role, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
-          {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws.role, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
+          {tab === 'overview' && homeFor(ws.role) === 'business' && ws.business_type === 'pharmacy' && <OverviewTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} onNavigate={setTab} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
+          {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}
           {tab === 'imports' && <ImportsTab ws={ws} />}
           {(['suppliers','categories','settings'] as const).map(module => tab === module && <RecordsTab key={module} ws={ws} module={module} />)}
-          {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws.role, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
-          {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws.role) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
+          {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
+          {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
           {tab === 'pos' && <PosTab ws={ws} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
           {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="ai"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
@@ -209,9 +224,10 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'shifts' && <ShiftsTab ws={ws} userId={userId} />}
           {tab === 'transfers' && <TransfersTab ws={ws} userId={userId} />}
           {tab === 'expenses' && <ExpensesTab ws={ws} userId={userId} range={range} />}
+          </>}
         </main>
       </div>
-      {tab !== 'covlo' && <CovloBubble ws={ws} />}
+      {tab !== 'covlo' && hasPermission(ws,'ai.use') && <CovloBubble key={scope.branch} ws={ws} />}
     </div>
   );
 }

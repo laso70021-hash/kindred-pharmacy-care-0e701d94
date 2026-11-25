@@ -33,15 +33,16 @@ function PharmacyPage() {
     queryKey: ["workspaces", userId, isSuperAdmin],
     queryFn: () => WorkspaceService.listWorkspaces(userId, isSuperAdmin),
     enabled: Boolean(userId) && !isLoading,
+    refetchInterval: 30000,
   });
   const pharmacies = list ?? [];
-  const ws = pharmacies.find((w) => w.id === id) ?? pharmacies.find((w) => w.role !== "admin") ?? pharmacies[0];
+  const ws = id ? pharmacies.find((w) => w.id === id) : pharmacies.find((w) => w.role !== "admin") ?? pharmacies[0];
 
   if (isLoading || wsLoading) return <div className="min-h-screen flex items-center justify-center text-sm font-semibold text-slate-500">Loading pharmacy…</div>;
   if (!ws)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-sm text-slate-600 p-6 text-center">
-        <p>You don&apos;t belong to a pharmacy yet. Register one, or accept a staff invitation from your account page.</p>
+        <p>{id ? 'Access denied. This business is not available to your account.' : 'You don’t belong to a pharmacy yet. Register one, or accept a staff invitation from your account page.'}</p>
         <Link to="/account" className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Go to My Account</Link>
       </div>
     );
@@ -55,7 +56,7 @@ function PharmacyPage() {
         </div>)}
       {isSuperAdmin&&!adminView&&<div className="absolute bottom-16 left-3 z-20"><Button size="sm" onClick={()=>setRegistering(true)}>Register pharmacy</Button></div>}
       {registering&&<AdminBusinessForm onClose={()=>setRegistering(false)} onCreated={()=>{setRegistering(false);void navigate({to:'/admin'});}}/>}
-      <PharmacyWorkspace key={`${userId}:${ws.id}:${ws.role}:${ws.assigned_branch_ids?.join(',') ?? 'all'}`} ws={ws} all={adminView ? [ws] : pharmacies.filter((w) => w.role !== "admin")} userId={userId} onSwitch={(nid) => navigate({ to: "/pharmacy", search: { id: nid } })} onSignOut={() => void signOut()} />
+      <PharmacyWorkspace key={`${userId}:${ws.id}:${ws.role}:${ws.assigned_branch_ids?.join(',') ?? 'all'}:${ws.access?.revision??''}`} ws={ws} all={adminView ? [ws] : pharmacies.filter((w) => w.role !== "admin")} userId={userId} onSwitch={(nid) => navigate({ to: "/pharmacy", search: { id: nid } })} onSignOut={() => void signOut()} />
     </div>
   );
 }

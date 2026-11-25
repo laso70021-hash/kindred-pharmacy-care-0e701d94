@@ -10,6 +10,7 @@ import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { RestockAdvisor } from './RestockAdvisor';
 import { PlanFeatureGate } from './PlanFeatureGate';
 import { expiryTier, reorderQty, TIER_ADVICE, TIER_LABEL, type ExpiryTier } from '@/lib/stock-alerts';
+import { Empty, errorText } from './ws-ui';
 
 const card = 'bg-white rounded-2xl border border-slate-200/70 shadow-sm';
 const sel = 'h-9 px-3 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700';
@@ -24,7 +25,7 @@ function download(name: string, rows: Record<string, string | number>[]) {
 
 export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: Workspace; initialView?: 'restock' | 'expiry'; onOrder?: ((prefill?: RestockPrefill) => void) | undefined }) {
   const pid = ws.id;
-  const { products, batches, branches, branch: branchId, setBranch: setBranchId, allowAll } = useInventoryScope(ws);
+  const { products, batches, branches, branch: branchId, setBranch: setBranchId, allowAll, isLoading, error } = useInventoryScope(ws);
   const [view, setView] = useState(initialView);
   const [q, setQ] = useState(''); const [category, setCategory] = useState('');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'low'>('all');
@@ -60,6 +61,8 @@ export function StockAlertsTab({ ws, initialView = 'restock', onOrder }: { ws: W
       <div className="mt-1.5 text-2xl font-black text-slate-900 tabular-nums">{value}</div>
     </button>);
 
+  if(error) return <Empty>{errorText(error)}</Empty>;
+  if(isLoading) return <Empty>Loading branch inventory…</Empty>;
   return (
     <div className="space-y-3">
       {view === 'restock' && <PlanFeatureGate ws={ws} feature="ai"><RestockAdvisor pharmacyId={pid} branchId={branchId} /></PlanFeatureGate>}

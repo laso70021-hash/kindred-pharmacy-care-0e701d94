@@ -1,3 +1,4 @@
+import { hasPermission } from '@/lib/access';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Download } from 'lucide-react';
@@ -14,7 +15,7 @@ export function ReportButton({ ws, range }: { ws: Workspace; range: DateRange | 
   const run = async () => {
     setBusy(true);
     try {
-      const [sales, expenses] = await Promise.all([WorkspaceService.getSales(ws.id), WorkspaceService.getExpenses(ws.id)]);
+      const [sales, expenses] = await Promise.all([WorkspaceService.getSales(ws.id, ws.active_branch_id ? [ws.active_branch_id] : ws.assigned_branch_ids), !ws.active_branch_id && hasPermission(ws,'finance.view',null) ? WorkspaceService.getExpenses(ws.id) : Promise.resolve([])]);
       const s = filterByRange(sales, (x) => x.created_at, range);
       const e = filterByRange(expenses, (x) => x.expense_date || x.created_at, range);
       const p = profitSummary(s, e.map((x) => x.amount));
@@ -29,5 +30,6 @@ export function ReportButton({ ws, range }: { ws: Workspace; range: DateRange | 
       URL.revokeObjectURL(url);
     } catch (err) { toast.error(errorText(err)); } finally { setBusy(false); }
   };
+  if (!hasPermission(ws,'reports.export') || !hasPermission(ws,'prices.buying.view')) return null;
   return <button className={ghostBtn} disabled={busy} onClick={run}><Download className="w-3.5 h-3.5" /> {busy ? 'Preparing…' : 'Download report'}</button>;
 }

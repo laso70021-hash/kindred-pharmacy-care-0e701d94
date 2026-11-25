@@ -6,10 +6,12 @@ export function workspaceBranchIds(ws: Workspace): string[] | null {
   return ws.assigned_branch_ids === null ? null : [...new Set(ws.assigned_branch_ids ?? [])].sort();
 }
 
-export function resolveInventoryBranch(ids: string[] | null, available: { id: string }[], selected: string): string {
+export function resolveInventoryBranch(ids: string[] | null, available: { id: string; is_main?: boolean }[], selected: string | null): string {
   const allowed = available.filter(b => ids === null || ids.includes(b.id));
   if (selected && allowed.some(b => b.id === selected)) return selected;
-  return allowed.length === 1 ? allowed[0]?.id ?? '' : '';
+  // HQ/Main is a branch; aggregation requires an explicit selection.
+  if (selected === '' && ids === null) return '';
+  return allowed.find(b => b.is_main)?.id ?? allowed[0]?.id ?? '';
 }
 
 export function inventoryProducts(products: WsProduct[], batches: WsBatch[], branch = ''): WsProduct[] {
@@ -19,7 +21,9 @@ export function inventoryProducts(products: WsProduct[], batches: WsBatch[], bra
     const list = grouped.get(b.product_id) ?? [];
     list.push(b); grouped.set(b.product_id, list);
   }
-  return products.map(p => {
+  // Zero-quantity batches retain inventory membership. Catalogue-only products
+  // are not out-of-stock inventory in a branch that has never stocked them.
+  return products.filter(p => grouped.has(p.id)).map(p => {
     const live = (grouped.get(p.id) ?? []).filter(b => b.quantity > 0 && b.days_to_expiry >= 0);
     const physical = live.reduce((n,b) => n + b.quantity, 0);
     const reserved = branch ? p.reserved_by_branch?.[branch] ?? 0 : Object.values(p.reserved_by_branch ?? {}).reduce((a,b) => a+b,0);

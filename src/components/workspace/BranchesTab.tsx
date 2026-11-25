@@ -11,7 +11,7 @@ import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, input
 export function BranchesTab({ ws }: { ws: Workspace }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const editable = can(ws.role, 'manageBranches', ws.status);
+  const editable = can(ws, 'manageBranches', ws.status);
   const { data: branches = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
   const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
   const { data: entryRows = [] } = useQuery({ queryKey: ['entry', pid, 'branches'], queryFn: () => EntryService.list(pid, 'branches') });

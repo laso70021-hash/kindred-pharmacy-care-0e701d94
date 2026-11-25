@@ -18,12 +18,8 @@ export const createStaffAccount = createServerFn({ method: 'POST' })
   .inputValidator((v: unknown) => input.parse(v))
   .handler(async ({ data, context }) => {
     // Caller must be allowed to add employees before any account is created.
-    const [{ data: owner }, { data: admin }, { data: mgr }] = await Promise.all([
-      context.supabase.rpc('is_pharmacy_owner', { _pharmacy_id: data.pharmacyId }),
-      context.supabase.rpc('is_platform_admin'),
-      context.supabase.rpc('has_pharmacy_role', { _pharmacy_id: data.pharmacyId, _roles: ['manager'] }),
-    ]);
-    if (!owner && !admin && !mgr) throw new Error('Only the owner or a manager can add employees.');
+    const {data:allowed,error:accessError}=await (context.supabase.rpc as any)('has_business_permission',{_pharmacy:data.pharmacyId,_branch:null,_permission:'staff.invite',_write:true});
+    if(accessError||!allowed)throw new Error('Staff invitation permission and current write access are required.');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
       email: data.email, password: data.password, email_confirm: true, user_metadata: { full_name: data.fullName },

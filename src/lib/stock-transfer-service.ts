@@ -17,10 +17,15 @@ export interface StockTransfer {
 }
 
 export const StockTransferService = {
-  async list(pid: string): Promise<StockTransfer[]> {
-    const rows = ok(await db.from('stock_transfers')
+  async list(pid: string, branch: string | null = null): Promise<StockTransfer[]> {
+    let query = db.from('stock_transfers')
       .select('*, stock_transfer_items(*, products(name, sku), stock_transfer_batches(batch_number, expiry_date, quantity)), stock_transfer_events(action, actor_id, note, created_at)')
-      .eq('pharmacy_id', pid).order('created_at', { ascending: false }).limit(500)) as any[];
+      .eq('pharmacy_id', pid);
+    if (branch) {
+      if (!/^[0-9a-f-]{36}$/i.test(branch)) throw new Error('Invalid branch');
+      query=query.or(`from_branch_id.eq.${branch},to_branch_id.eq.${branch}`);
+    }
+    const rows = ok(await query.order('created_at', { ascending: false }).limit(500)) as any[];
     return rows.map((t) => ({
       ...t,
       items: (t.stock_transfer_items ?? []).map((i: any) => ({ ...i, product_name: i.products?.name ?? 'Product', sku: i.products?.sku ?? '', batches: i.stock_transfer_batches ?? [] })),

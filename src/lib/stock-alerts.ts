@@ -2,7 +2,7 @@
 export type ExpiryTier = 'expired' | 'critical' | 'six_months' | 'one_year' | 'ok';
 
 export function expiryTier(days: number): ExpiryTier {
-  if (days <= 0) return 'expired';
+  if (days < 0) return 'expired';
   if (days <= 90) return 'critical';
   if (days <= 182) return 'six_months';
   if (days <= 365) return 'one_year';

@@ -13,6 +13,10 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { STAFF_ROLES, can, limitLabel, limitReached, roleLabel, type StaffRole } from '@/lib/workspace';
 import { formatDateDeterministic } from '@/lib/utils';
 import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
+import { useAuth } from '@/hooks/useAuth';
+import { StaffAccessManagement } from './StaffAccessManagement';
+import { hasPermission } from '@/lib/access';
+import { AccessService } from '@/lib/access-service';
 
 export function inviteLink(email: string): string {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -30,11 +34,14 @@ export function StaffTab({ ws }: { ws: Workspace }) {
   const sendEmail=useServerFn(sendRecordEmail);
   const pid = ws.id;
   const qc = useQueryClient();
-  const editable = can(ws.role, 'manageStaff', ws.status);
-  const { data: staff = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
-  const { data: invites = [] } = useQuery({ queryKey: ['ws', pid, 'invites'], queryFn: () => WorkspaceService.getInvites(pid) });
+  const editable = can(ws, 'manageStaff', ws.status);
+  const canInvite=ws.access?hasPermission(ws,'staff.invite',null,true):editable;
+  const canSuspend=ws.access?hasPermission(ws,'staff.suspend',null,true):editable;
+  const {user}=useAuth();
+  const { data: staff = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'staff',user?.id,ws.role,ws.assigned_branch_ids], queryFn: () => WorkspaceService.getStaff(pid) });
+  const { data: invites = [] } = useQuery({ queryKey: ['ws', pid, 'invites',user?.id], queryFn: () => WorkspaceService.getInvites(pid),enabled:editable });
   const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
-  const { data: refs = {} } = useQuery({ queryKey: ['entry-refs', pid], queryFn: () => EntryService.references(pid) });
+  const { data: refs = {} } = useQuery({ queryKey: ['staff-entry-refs', pid], queryFn: () => EntryService.references(pid,'staff'),enabled:editable||canInvite });
   const [inviting, setInviting] = useState(false);
   const createAccount = useServerFn(createStaffAccount);
   const [creating, setCreating] = useState(false);
@@ -55,6 +62,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
   const full = ws.role !== 'admin' && limitReached(used, ws.limits.max_employees);
 
   const refresh = () => {
+    void qc.invalidateQueries({queryKey:['workspaces']});
     void qc.invalidateQueries({queryKey:['staff-details',pid]});
     void qc.invalidateQueries({ queryKey: ['ws', pid, 'staff'] });
     void qc.invalidateQueries({ queryKey: ['ws', pid, 'invites'] });
@@ -81,7 +89,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
         title="Staff & Roles"
         subtitle={`${limitLabel(used, ws.limits.max_employees)} staff seats used on the ${ws.plan_name} plan (pending invites count)`}
         action={
-          editable && (
+          canInvite && (
             <div className="flex gap-2">
               <button className={primaryBtn} disabled={full} onClick={() => setCreating(true)}>
                 <UserPlus className="w-3.5 h-3.5" /> Create account
@@ -157,7 +165,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
                   <td className="py-2.5">
                     <div className="font-bold text-slate-900">{s.full_name}</div>
                     <div className="text-slate-400">{s.email}</div>
-                    {editable&&<Button variant="link" size="sm" onClick={()=>{const d=details.find(x=>x.id===s.membership_id);const ids=d?.branch_ids?.length?d.branch_ids:d?.branch_id?[d.branch_id]:[];setEditing({id:s.membership_id,full_name:s.full_name,email:s.email,phone:d?.phone??'',staff_id:d?.staff_id??'',job_title:d?.job_title??'',role:s.role,employment_status:d?.employment_status??'active',branch_codes:ids.map((id:string)=>branches.find(b=>b.id===id)?.code??'').join(';')});}}>Edit staff details</Button>}
+                    {editable&&<Button variant="link" size="sm" onClick={()=>{const d=details.find(x=>x.id===s.membership_id);const ids=d?.branch_ids?.length?d.branch_ids:d?.branch_id?[d.branch_id]:[];setEditing({id:s.membership_id,full_name:s.full_name,email:s.email,phone:d?.phone??'',staff_id:d?.staff_id??'',job_title:d?.job_title??'',role:s.role,employment_status:d?.employment_status??'active',branch_codes:ids.map((id:string)=>branches.find(b=>b.id===id)?.code??'').join(';')});}}>Edit access &amp; details</Button>}
                   </td>
                   <td className="py-2.5">
                     {editable ? (
@@ -179,24 +187,25 @@ export function StaffTab({ ws }: { ws: Workspace }) {
                       <select
                         aria-label={`Branch for ${s.full_name}`}
                         className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
-                        value={s.branch_id ?? ''}
+                        value={s.branch_ids && s.branch_ids.length > 1 ? '__multiple__' : s.branch_ids?.[0] ?? s.branch_id ?? ''}
                         disabled={busy}
                         onChange={(e) => void run(() => WorkspaceService.updateMembership(s.membership_id, { branch_id: e.target.value || null }), 'Branch updated')}
                       >
                         <option value="">All branches</option>
+                        {s.branch_ids && s.branch_ids.length>1 && <option value="__multiple__" disabled>Multiple branches (edit access)</option>}
                         {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                       </select>
                     ) : (
-                      branches.find((b) => b.id === s.branch_id)?.name ?? 'All branches'
+                      s.branch_ids?.length ? s.branch_ids.map(id=>branches.find(b=>b.id===id)?.name ?? 'Assigned branch').join(', ') : 'All branches'
                     )}
                   </td>
                   <td className="py-2.5 text-slate-500">{formatDateDeterministic(s.created_at)}</td>
                   <td className="py-2.5 text-right">
-                    {editable ? (
+                    {canSuspend ? (
                       <button
                         className={ghostBtn}
                         disabled={busy}
-                        onClick={() => { if (s.is_active && !window.confirm(`Suspend ${s.full_name}? They will lose access until reactivated.`)) return; void run(() => WorkspaceService.updateMembership(s.membership_id, { is_active: !s.is_active }), s.is_active ? 'User suspended' : 'User reactivated'); }}
+                        onClick={() => { if (s.is_active && !window.confirm(`Suspend ${s.full_name}? They will lose access until reactivated.`)) return; void run(() => AccessService.suspend(pid,s.membership_id,s.is_active), s.is_active ? 'User suspended' : 'User reactivated'); }}
                       >
                         {s.is_active ? 'Suspend' : 'Reactivate'}
                       </button>
@@ -251,6 +260,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
         )}
       </div>
 
+      <StaffAccessManagement ws={ws} staff={staff} branches={branches} details={details} onChanged={refresh}/>
       {inviting && <EntryForm module="staff" references={refs} onClose={()=>setInviting(false)} onSave={async row=>{await EntryService.save(pid,'staff',row);refresh();toast.success('Invitation saved');}} />}
       {editing&&<EntryForm module="staff" initial={editing} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const id=editing['id'];if(!id)return;await EntryService.updateStaff(pid,id,row);refresh();toast.success('Staff updated');}}/>}
 

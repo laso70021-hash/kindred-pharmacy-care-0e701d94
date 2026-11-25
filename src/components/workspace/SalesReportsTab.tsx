@@ -11,11 +11,11 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
   ws: Workspace; range: DateRange | null; onRangeChange: (r: DateRange | null) => void; isMounted: boolean; actions?: React.ReactNode;
 }) {
   const pid = ws.id;
-  const showFinance = can(ws.role, 'viewFinance', ws.status);
-  const canSeeStaff = can(ws.role, 'manageBranches', 'active');
-  const { products, batches, branches, branch, setBranch, allowAll, key } = useInventoryScope(ws);
-  const { data: allSales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : ws.assigned_branch_ids ?? null), refetchInterval: 60000 });
-  const { data: allExpenses = [] } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
+  const showFinance = can(ws, 'viewFinance', ws.status);
+  const canSeeStaff = can(ws, 'manageBranches', 'active');
+  const { products, batches, branches, branch, setBranch, allowAll, key, queryIds, ready } = useInventoryScope(ws);
+  const { data: allSales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,queryIds), enabled: ready, refetchInterval: 60000 });
+  const { data: allExpenses = [] } = useQuery({ queryKey: key('expenses',branch), queryFn: () => WorkspaceService.getExpenses(pid), enabled: ready && !branch && showFinance && (ws.role === 'owner' || ws.role === 'admin') });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid), enabled: canSeeStaff });
   return (
     <div className="space-y-3">

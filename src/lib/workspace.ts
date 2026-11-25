@@ -1,6 +1,8 @@
 // Rules for the pharmacy workspace (owner + staff). The database enforces the same
 // rules (can_write_pharmacy, plan-limit triggers); these mirror them for the UI.
 import type { AccountStatus } from './billing';
+import type { Workspace } from './pharmacy-types';
+import { hasPermission } from './access';
 
 export type StaffRole = 'manager' | 'pharmacist' | 'cashier' | 'accountant' | 'inventory_manager' | 'delivery_rider';
 export type WorkspaceRole = 'owner' | 'admin' | StaffRole;
@@ -37,7 +39,13 @@ export function isReadOnly(status: AccountStatus, role: WorkspaceRole): boolean 
   return status !== 'trial' && status !== 'active';
 }
 
-export function can(role: WorkspaceRole, ability: Ability, status: AccountStatus): boolean {
+export function can(subject: WorkspaceRole | Workspace, ability: Ability, status: AccountStatus): boolean {
+  if(typeof subject!=='string' && subject.access){
+    const mapping:Record<Ability,[string,string|null|undefined]>={manageBranches:['branches.manage',subject.active_branch_id],manageStaff:['staff.roles',null],manageStock:['products.edit',null],sell:['sales.create',subject.active_branch_id],manageExpenses:['expenses.manage',null],viewFinance:['reports.finance',subject.active_branch_id]};
+    const [permission,branch]=mapping[ability];
+    return hasPermission(subject,permission,branch??null,ability!=='viewFinance') && (ability!=='viewFinance'||hasPermission(subject,'prices.buying',branch??null));
+  }
+  const role=typeof subject==='string'?subject:subject.role;
   if (!ABILITIES[ability].includes(role)) return false;
   if (ability === 'viewFinance') return true;
   return !isReadOnly(status, role);
@@ -118,7 +126,9 @@ export function cartTotal(cart: CartLine[]): number {
   return cart.reduce((a, l) => a + l.unit_price * l.quantity, 0);
 }
 
-export function canOrderStock(role: WorkspaceRole): boolean {
+export function canOrderStock(subject: WorkspaceRole | Workspace): boolean {
+  if(typeof subject!=='string' && subject.access)return hasPermission(subject,'procurement.view');
+  const role=typeof subject==='string'?subject:subject.role;
   return role === 'owner' || role === 'admin' || role === 'manager' || role === 'inventory_manager';
 }
 

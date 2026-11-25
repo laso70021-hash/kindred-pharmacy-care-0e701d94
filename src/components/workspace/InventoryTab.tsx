@@ -11,23 +11,32 @@ import type { Workspace, WsProduct } from '@/lib/pharmacy-types';
 import { can, stockState, EXPIRY_WARNING_DAYS } from '@/lib/workspace';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
+import { hasPermission } from '@/lib/access';
 
 export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: string; onImport?: (() => void) | undefined }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const editable = can(ws.role, 'manageStock', ws.status);
-  const { products, batches, branches, branch, setBranch, allowAll, isLoading, error } = useInventoryScope(ws);
-  const { data: entryProducts = [] } = useQuery({ queryKey: ['entry', pid, 'products'], queryFn: () => EntryService.list(pid, 'products') });
-  const { data: refs = {} } = useQuery({ queryKey: ['entry-refs', pid], queryFn: () => EntryService.references(pid) });
+  const editable = can(ws, 'manageStock', ws.status);
+  const canCreate=hasPermission(ws,'products.create',null,true);
+  const canReceive=hasPermission(ws,'inventory.receive',ws.active_branch_id??null,true);
+  const canAdjust=hasPermission(ws,'inventory.adjust',ws.active_branch_id??null,true);
+  const canDelete=hasPermission(ws,'products.delete',null,true);
+  const buying=hasPermission(ws,'prices.buying');
+  const selling=hasPermission(ws,'prices.selling');
+  const { products, batches, branches, branch, setBranch, allowAll, isLoading, error, key } = useInventoryScope(ws);
+  const { data: entryProducts = [] } = useQuery({ queryKey: key('entry-products'), queryFn: () => EntryService.list(pid, 'products'), enabled: editable||canCreate||canReceive });
+  const { data: refs = {} } = useQuery({ queryKey: key('entry-refs'), queryFn: () => EntryService.references(pid), enabled: editable||canCreate||canReceive });
   const [view, setView] = useState<'table' | 'grid' | 'batches'>('grid');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const changeBranch = (id: string) => { setEditing(null); setReceiving(null); setBranch(id); };
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['ws', pid, 'products'] });
     void qc.invalidateQueries({ queryKey: ['ws', pid, 'batches'] });
+    void qc.invalidateQueries({ queryKey: ['ws', pid, 'entry-products'] });
   };
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -63,10 +72,10 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
           <div><h2 className="text-2xl font-black text-slate-900 tracking-tight">{view === 'table' ? 'Pharmacy Products' : 'Inventory'}</h2>
             <p className="text-sm text-slate-500">{view === 'table' ? 'Manage your pharmacy catalogue and inventory across branches' : `${products.length} products · stock per branch`}</p></div>
         </div>
-        {editable && <div className="flex flex-wrap gap-2">
-          <button className="h-11 px-4 rounded-xl border border-blue-600 text-blue-700 bg-white font-bold text-sm inline-flex items-center gap-2 disabled:opacity-50" disabled={!products.length || !branches.length} onClick={() => setReceiving('')}><PackagePlus className="w-4 h-4" /> Receive Stock</button>
+        {(editable||canCreate||canReceive) && <div className="flex flex-wrap gap-2">
+          <button className="h-11 px-4 rounded-xl border border-blue-600 text-blue-700 bg-white font-bold text-sm inline-flex items-center gap-2 disabled:opacity-50" disabled={!canReceive || !refs['product_sku']?.length || !branches.length} onClick={() => setReceiving('')}><PackagePlus className="w-4 h-4" /> Receive Stock</button>
           {onImport && <button className="h-11 px-4 rounded-xl border border-blue-600 text-blue-700 bg-white font-bold text-sm inline-flex items-center gap-2" onClick={onImport}><Upload className="w-4 h-4" /> Bulk Import</button>}
-          <button className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm inline-flex items-center gap-2" onClick={() => setEditing({})}><Plus className="w-4 h-4" /> Add Product</button>
+          <button className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm inline-flex items-center gap-2" disabled={!canCreate} onClick={() => setEditing({})}><Plus className="w-4 h-4" /> Add Product</button>
         </div>}
       </div>
       {editable && branches.length === 0 && <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5 font-semibold">Add a branch first so you can receive stock into it.</div>}
@@ -75,13 +84,13 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       </div>
       {view !== 'table' && <div className="flex flex-wrap gap-2 items-center">
         <div className="relative"><Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" /><input className={`${inputCls.replace('w-full ', '')} pl-8 w-56`} placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <InventoryBranchSelect className={`${inputCls.replace('w-full ', '')} w-44`} branches={branches} value={branch} onChange={setBranch} allowAll={allowAll} />
+        <InventoryBranchSelect className={`${inputCls.replace('w-full ', '')} w-44`} branches={branches} value={branch} onChange={changeBranch} allowAll={allowAll} />
       </div>}
 
       {error ? <Empty>{errorText(error)}</Empty> : isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas products={products} batches={batches} branches={branches} branch={branch} onBranchChange={setBranch} allowAll={allowAll} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
+        <ProductsCanvas key={`${pid}:${branch}`} products={products} batches={batches} branches={branches} branch={branch} onBranchChange={changeBranch} allowAll={allowAll} canViewBuying={buying} canViewSelling={selling} canValue={hasPermission(ws,'inventory.valuation')} canReceive={canReceive} canDelete={canDelete} canExport={hasPermission(ws,'products.export')} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
       ) : view === 'grid' ? (
-        shown.length === 0 ? <Empty>No products yet.</Empty> : (
+        shown.length === 0 ? <Empty>No inventory recorded in this branch. Receive stock from the organization catalogue to get started.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
             {shown.map((p) => {
               const st = stockState(qty(p), p.min_stock_level);
@@ -93,7 +102,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
                   <div className="p-3 space-y-1.5 flex-1 flex flex-col">
                     <div className="font-black text-slate-900 text-sm leading-tight">{p.name}</div>
                     <div className="text-[11px] text-slate-400">{[p.strength, p.dosage_form].filter(Boolean).join(' ') || p.generic_name}</div>
-                    <div className="text-sm font-black text-blue-600">TZS {formatNumber(p.selling_price)}</div>
+                    <div className="text-sm font-black text-blue-600">{selling ? `TZS ${formatNumber(p.selling_price)}` : 'Price restricted'}</div>
                     <span className={`self-start text-[10px] font-bold px-2 py-0.5 rounded-md ${st === 'out' ? 'bg-rose-100 text-rose-700' : st === 'low' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
                       {st === 'out' ? 'Out of stock' : `${qty(p)} in stock`}
                     </span>
@@ -110,14 +119,14 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
         <div className={`${cardCls} p-5 overflow-x-auto`}>
           {batches.length === 0 ? <Empty>No stock received yet.</Empty> : (
             <table className="w-full text-left text-xs min-w-[640px]">
-              <thead><tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold"><th className="py-2">Product</th><th>Batch</th><th>Branch</th><th>Qty</th><th>Cost/unit</th><th>Expiry</th>{editable && <th />}</tr></thead>
+              <thead><tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold"><th className="py-2">Product</th><th>Batch</th><th>Branch</th><th>Qty</th><th>Cost/unit</th><th>Expiry</th>{canAdjust && <th />}</tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {batches.filter((b) => !branch || b.branch_id === branch).map((b) => (
                   <tr key={b.id}>
                     <td className="py-2.5 font-bold text-slate-900"><div className="flex items-center gap-2"><div className="w-8 h-8 rounded-md overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">{(s=>s?<img src={s} alt={b.product_name} className="w-full h-full object-cover" loading="lazy"/>:<Pill className="w-4 h-4 text-slate-300"/>)(products.find(p=>p.id===b.product_id)?.image_src)}</div>{b.product_name}</div></td><td>{b.batch_number}</td><td>{branchName(b.branch_id)}</td>
-                    <td className="font-bold">{b.quantity}</td><td>TZS {formatNumber(b.cost_per_unit)}</td>
+                    <td className="font-bold">{b.quantity}</td><td>{buying ? `TZS ${formatNumber(b.cost_per_unit)}` : 'Restricted'}</td>
                     <td className={b.days_to_expiry <= EXPIRY_WARNING_DAYS ? 'text-orange-600 font-bold' : ''}>{formatDateDeterministic(b.expiry_date)}</td>
-                    {editable && <td className="text-right"><button className={ghostBtn} disabled={busy} onClick={() => {
+                    {canAdjust && <td className="text-right"><button className={ghostBtn} disabled={busy} onClick={() => {
                       const v = prompt(`New counted quantity for ${b.product_name} (${b.batch_number})`, String(b.quantity));
                       if (v === null || isNaN(Number(v)) || Number(v) < 0) return;
                       void run(() => WorkspaceService.adjustBatch(pid, userId, b, Number(v), 'Stock count'), 'Stock adjusted');
@@ -130,7 +139,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
 
       {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
       {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const prev=editing.id?editInitial(editing.id):undefined;const out=prev&&prev['batch_number']&&row['batch_number']===prev['batch_number']&&row['branch_code']===prev['branch_code']?{...row,quantity:''}:row;await EntryService.save(pid,'products',out,editing.id);toast.success(editing.id?'Product updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
-      {receiving !== null && <EntryForm module="batches" references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{await EntryService.save(pid,'batches',row);refresh();}} />}
+      {receiving !== null && <EntryForm module="batches" initial={{product_sku:products.find(p=>p.id===receiving)?.sku??'',branch_code:branches.find(b=>b.id===branch)?.code??''}} references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{await EntryService.save(pid,'batches',row);refresh();}} />}
 
     </div>
   );

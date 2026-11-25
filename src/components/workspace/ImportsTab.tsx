@@ -53,7 +53,7 @@ export function ImportsTab({ws}:{ws:Workspace}) {
  const checking=refsQuery.isPending||existingQuery.isPending;
  const lookupError=refsQuery.error??existingQuery.error;
  const unresolved=Array.from(new Map(errors.filter(e=>e.reason.startsWith('Unknown or ambiguous reference:')&&['category_name','supplier_name'].includes(e.column)).map(e=>{const value=rows[e.row-2]?.[e.column]??'';return [`${e.column}:${value.trim().toLowerCase()}`,{column:e.column,value}];})).values());
- const editable=can(ws.role,module==='staff'?'manageStaff':module==='branches'?'manageBranches':'manageStock',ws.status);
+ const editable=can(ws,module==='staff'?'manageStaff':module==='branches'?'manageBranches':'manageStock',ws.status);
  const load=async(f:File,worksheet?:string)=>{if(branchBlocked){setNotice('Select an active branch before uploading products.');return;}setBusy(true);setNotice('');setRows([]);try{let data:string[][];
   if(f.size>10*1024*1024)throw new Error('Upload a file smaller than 10 MB');
   if(f.name.toLowerCase().endsWith('.csv')){const parsed=Papa.parse<string[]>(await f.text(),{skipEmptyLines:'greedy'});if(parsed.errors.length)throw new Error(parsed.errors[0]?.message??'Invalid CSV');data=parsed.data;setSheets([]);}

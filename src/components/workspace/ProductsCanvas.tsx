@@ -12,12 +12,13 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 const TONES = ['bg-blue-50 text-blue-600', 'bg-purple-50 text-purple-600', 'bg-emerald-50 text-emerald-600', 'bg-sky-50 text-sky-600', 'bg-rose-50 text-rose-600', 'bg-amber-50 text-amber-600'];
 const pillCls = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30';
 
-export function ProductsCanvas({ products, batches, branches, branch, onBranchChange, allowAll, onEdit, onStock, editable, onDeleteOutOfStock, onDelete }: {
+export function ProductsCanvas({ products, batches, branches, branch, onBranchChange, allowAll, onEdit, onStock, editable, onDeleteOutOfStock, onDelete, canViewBuying=true, canViewSelling=true, canExport=true, canReceive=editable, canDelete=editable, canValue=true }: {
   products: WsProduct[]; batches: WsBatch[]; branches: { id: string; name: string }[];
   branch: string; onBranchChange: (id: string) => void; allowAll: boolean;
   onEdit: (p: WsProduct) => void; onStock: (p: WsProduct) => void; editable: boolean;
   onDeleteOutOfStock?: (products: WsProduct[]) => void;
   onDelete?: (product: WsProduct) => void;
+  canViewBuying?:boolean;canViewSelling?:boolean;canExport?:boolean;canReceive?:boolean;canDelete?:boolean;canValue?:boolean;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>('all');
   const [q, setQ] = useState('');
@@ -53,9 +54,10 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
     <th className="py-3.5 px-3 font-bold whitespace-nowrap"><button onClick={() => setSort((s) => ({ k: key, asc: s.k === key ? !s.asc : true }))} className="inline-flex items-center gap-1">{label}<ArrowUpDown className="w-3 h-3 opacity-70" /></button></th>);
 
   const download = () => {
+    if(!canExport)return;
     const head = ['S/N', 'Product', 'Generic', 'Quantity', 'Selling Unit', 'Buying Price (TZS)', 'Selling Price (TZS)', 'Cost Markup %', 'Profit Margin %', 'Batch No'];
     const body = rows.map((r, i) => [i + 1, r.product.name, r.product.generic_name, r.quantity, r.product.dosage_form, r.cost, r.sell, r.markup.toFixed(2), r.margin.toFixed(2), r.batch?.batch_number ?? '']);
-    const csv = [head, ...body].map((l) => l.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = [head, ...body].map((l) => l.filter((_,i)=>(i!==5||canViewBuying)&&(i!==6||canViewSelling)&&(![7,8].includes(i)||canViewBuying&&canViewSelling)).map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'pharmacy-products.csv'; a.click(); URL.revokeObjectURL(a.href);
   };
 
@@ -75,12 +77,12 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        {card('Total Stock Value (Selling)', `TZS ${formatNumber(k.sellingValue)}`, <span className="text-slate-500">All Products</span>, Tag, 'bg-purple-50 text-purple-600')}
-        {card('Total Stock Value (Buying)', `TZS ${formatNumber(k.buyingValue)}`, <span className="text-slate-500">All Products</span>, CircleDollarSign, 'bg-emerald-50 text-emerald-600')}
+        {card('Total Stock Value (Selling)', canViewSelling&&canValue?`TZS ${formatNumber(k.sellingValue)}`:'Restricted', <span className="text-slate-500">Selected inventory</span>, Tag, 'bg-purple-50 text-purple-600')}
+        {card('Total Stock Value (Buying)', canViewBuying&&canValue?`TZS ${formatNumber(k.buyingValue)}`:'Restricted', <span className="text-slate-500">Selected inventory</span>, CircleDollarSign, 'bg-emerald-50 text-emerald-600')}
         {card('Total Products', formatNumber(products.length), up(`+${thisMonth} this month`, 'text-emerald-600'), ShoppingBag, 'bg-blue-50 text-blue-600', 'all')}
         {card('Out of Stock', formatNumber(k.outOfStock), <span className="text-rose-600 font-semibold">{k.outOfStock} items</span>, AlertTriangle, 'bg-amber-50 text-amber-600', 'out')}
-        {card('Expiring Soon (≤ 90 days)', formatNumber(k.expiringSoon), <span className="text-rose-600 font-semibold">{k.expiringSoon} batches</span>, CalendarClock, 'bg-rose-50 text-rose-600', 'expiring')}
-        {card('Expired Products', formatNumber(k.expired), k.expired ? <span className="text-rose-600 font-semibold">{k.expired} batches</span> : <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold"><Check className="w-3 h-3" />No expired items</span>, CalendarX, 'bg-slate-100 text-slate-700', 'expired')}
+        {card('Expiring Soon (≤ 90 days)', formatNumber(k.expiringSoon), <span className="text-rose-600 font-semibold">{k.expiringSoon} products</span>, CalendarClock, 'bg-rose-50 text-rose-600', 'expiring')}
+        {card('Expired Products', formatNumber(k.expired), k.expired ? <span className="text-rose-600 font-semibold">{k.expired} products</span> : <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold"><Check className="w-3 h-3" />No expired items</span>, CalendarX, 'bg-slate-100 text-slate-700', 'expired')}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -92,8 +94,8 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
         <div className={`${pillCls} flex items-center gap-2 font-normal`}><CalendarDays className="w-4 h-4 text-slate-500" />
           <span className="font-semibold">From:</span><input aria-label="From date" type="date" className="bg-transparent outline-none text-sm" value={from} onChange={(e) => { setFrom(e.target.value); reset(); }} />
           <span className="font-semibold">To:</span><input aria-label="To date" type="date" className="bg-transparent outline-none text-sm" value={to} onChange={(e) => { setTo(e.target.value); reset(); }} /></div>
-        {editable && onDeleteOutOfStock && filter === 'out' && <button onClick={() => { const ps = [...new Map(rows.filter((r) => r.quantity <= 0).map((r) => [r.product.id, r.product])).values()]; if (ps.length) onDeleteOutOfStock(ps); }} disabled={!rows.some((r) => r.quantity <= 0)} className={`${pillCls} inline-flex items-center gap-1.5 text-rose-700 border-rose-200 disabled:opacity-50`}><Trash2 className="w-4 h-4" /> Delete out of stock ({formatNumber(new Set(rows.filter((r) => r.quantity <= 0).map((r) => r.product.id)).size)})</button>}
-        <button onClick={download} disabled={!rows.length} title="Download CSV" className={`${pillCls} inline-flex items-center gap-1.5 text-blue-700 border-blue-200 disabled:opacity-50`}><Download className="w-4 h-4" /> CSV</button>
+        {canDelete && onDeleteOutOfStock && filter === 'out' && <button onClick={() => { const ps = [...new Map(rows.filter((r) => r.quantity <= 0).map((r) => [r.product.id, r.product])).values()]; if (ps.length) onDeleteOutOfStock(ps); }} disabled={!rows.some((r) => r.quantity <= 0)} className={`${pillCls} inline-flex items-center gap-1.5 text-rose-700 border-rose-200 disabled:opacity-50`}><Trash2 className="w-4 h-4" /> Delete out of stock ({formatNumber(new Set(rows.filter((r) => r.quantity <= 0).map((r) => r.product.id)).size)})</button>}
+        <button onClick={download} disabled={!canExport || !rows.length} title="Download CSV" className={`${pillCls} inline-flex items-center gap-1.5 text-blue-700 border-blue-200 disabled:opacity-50`}><Download className="w-4 h-4" /> CSV</button>
       </div>
 
       <div className={`${cardCls} overflow-hidden`}>
@@ -109,9 +111,9 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
                     <div><div className="font-bold text-slate-900">{r.product.name}</div><div className="text-xs text-slate-500">{[r.product.generic_name, r.product.strength].filter(Boolean).join(' ') || 'Medicine'}</div></div></div></td>
                   <td className="px-3">{r.quantity <= 0 ? <span className="inline-block min-w-7 text-center rounded-md bg-rose-50 text-rose-600 font-bold px-2 py-0.5">0</span> : <span className="text-slate-800">{formatNumber(r.quantity)}</span>}</td>
                   <td className="px-3 text-slate-700">{r.product.dosage_form || '—'}</td>
-                  <td className="px-3 text-slate-800">TZS {formatNumber(r.cost)}</td><td className="px-3 text-slate-800">TZS {formatNumber(r.sell)}</td>
-                  <td className={`px-3 font-semibold ${r.markup >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{pct(r.markup)}</td>
-                  <td className={`px-3 font-semibold ${r.margin >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{pct(r.margin)}</td>
+                  <td className="px-3 text-slate-800">{canViewBuying ? `TZS ${formatNumber(r.cost)}` : 'Restricted'}</td><td className="px-3 text-slate-800">{canViewSelling ? `TZS ${formatNumber(r.sell)}` : 'Restricted'}</td>
+                  <td className={`px-3 font-semibold ${r.markup >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{canViewBuying && canViewSelling ? pct(r.markup) : 'Restricted'}</td>
+                  <td className={`px-3 font-semibold ${r.margin >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{canViewBuying && canViewSelling ? pct(r.margin) : 'Restricted'}</td>
                   <td className="px-3 text-slate-700">{r.batch?.batch_number ?? '—'}</td>
                   <td className="px-3"><div className="flex justify-center gap-2 relative">
                     <button aria-label={`View ${r.product.name}`} onClick={() => setViewing(r)} className="w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-blue-600 hover:bg-blue-50"><Eye className="w-4 h-4" /></button>
@@ -119,9 +121,9 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
                     {menu === r.key && <div className="absolute right-0 top-10 z-20 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-left text-sm" onMouseLeave={() => setMenu(null)}>
                       <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setViewing(r); setMenu(null); }}>View details</button>
                       {editable && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { onEdit(r.product); setMenu(null); }}>Edit product</button>}
-                      {editable && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { onStock(r.product); setMenu(null); }}>Receive stock</button>}
+                      {canReceive && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { onStock(r.product); setMenu(null); }}>Receive stock</button>}
                       <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setViewing({ ...r }); setMenu(null); }}>Stock history</button>
-                      {editable && onDelete && <button className="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-700 inline-flex items-center gap-2" onClick={() => { onDelete(r.product); setMenu(null); }}><Trash2 className="w-3.5 h-3.5" /> Delete product</button>}
+                      {canDelete && onDelete && <button className="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-700 inline-flex items-center gap-2" onClick={() => { onDelete(r.product); setMenu(null); }}><Trash2 className="w-3.5 h-3.5" /> Delete product</button>}
                     </div>}
                   </div></td>
                 </tr>))}
@@ -150,8 +152,8 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div><div className="text-xs text-slate-500">Total stock</div><div className="font-bold">{formatNumber(viewing.product.stock)}</div></div>
             <div><div className="text-xs text-slate-500">Category</div><div className="font-bold">{viewing.product.category || '—'}</div></div>
-            <div><div className="text-xs text-slate-500">Buying price</div><div className="font-bold">TZS {formatNumber(viewing.cost)}</div></div>
-            <div><div className="text-xs text-slate-500">Selling price</div><div className="font-bold">TZS {formatNumber(viewing.sell)}</div></div>
+            <div><div className="text-xs text-slate-500">Buying price</div><div className="font-bold">{canViewBuying ? `TZS ${formatNumber(viewing.cost)}` : 'Restricted'}</div></div>
+            <div><div className="text-xs text-slate-500">Selling price</div><div className="font-bold">{canViewSelling ? `TZS ${formatNumber(viewing.sell)}` : 'Restricted'}</div></div>
           </div>
           <div><div className="text-xs font-bold text-slate-500 uppercase mb-2">Batches</div>
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 text-sm">

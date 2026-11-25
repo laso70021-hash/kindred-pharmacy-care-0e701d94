@@ -1,3 +1,4 @@
+import { hasPermission } from '@/lib/access';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -18,7 +19,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2
 
 export function DocumentsTab({ ws }: { ws: Workspace }) {
   const pid = ws.id; const qc = useQueryClient();
-  const editable = can(ws.role, 'sell', ws.status) || can(ws.role, 'manageStock', ws.status);
+  const editable = ws.access?hasPermission(ws,'documents.manage',null,true):can(ws, 'sell', ws.status) || can(ws, 'manageStock', ws.status);
   const { data: docs = [] } = useQuery({ queryKey: ['docs', pid], queryFn: () => DocumentService.list(pid) });
   const [type, setType] = useState<DocType | ''>('');
   const [creating, setCreating] = useState<DocType | null>(null);

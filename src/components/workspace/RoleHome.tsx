@@ -4,13 +4,17 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { RoleHomeService } from '@/lib/pharmacy-service';
 import { HOME_COPY, type HomeKind } from '@/lib/role-home';
 import { cardCls } from './ws-ui';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const tzs = (n: number) => `TZS ${Math.round(n).toLocaleString()}`;
 type Kpi = { label: string; value: string; Icon: typeof ShoppingCart; tone: string; tab?: string };
 
 export function RoleHome({ ws, userId, kind, onNavigate }: { ws: Workspace; userId: string; kind: Exclude<HomeKind, 'business'>; onNavigate: (tab: string) => void }) {
   const copy = HOME_COPY[kind];
-  const { data, isLoading, error } = useQuery({ queryKey: ['role-home', ws.id, userId, kind], queryFn: () => RoleHomeService.load(ws.id, userId, kind) });
+  const scope=useInventoryScope(ws);
+  const branchSensitive=['cashier','pharmacist','inventory','accountant'].includes(kind);
+  const { data, isLoading, error } = useQuery({ queryKey: scope.key(`role-home-${kind}`,branchSensitive?scope.branch:''), queryFn: () => RoleHomeService.load(ws.id, userId, kind,branchSensitive?scope.queryIds:null),enabled:scope.ready });
   const s = data?.stats ?? {};
   const n = (k: string) => String(s[k] ?? 0);
   const kpis: Kpi[] = {
@@ -47,9 +51,10 @@ export function RoleHome({ ws, userId, kind, onNavigate }: { ws: Workspace; user
   return (
     <div className="space-y-4">
       <div><h1 className="text-2xl font-black text-slate-900">{copy.title}</h1><p className="text-sm text-slate-500">{copy.subtitle}</p></div>
+      {branchSensitive&&<InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"/>}
       {error && <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800">{error instanceof Error ? error.message : 'Could not load your dashboard'}</div>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {kpis.map((k) => (
+        {kpis.filter(k => !(kind==='accountant' && scope.branch && ['Expenses this month','Sales minus expenses'].includes(k.label))).map((k) => (
           <button key={k.label} disabled={!k.tab} onClick={() => k.tab && onNavigate(k.tab)} className={`${cardCls} p-4 text-left flex items-center gap-3 enabled:hover:border-blue-300`}>
             <span className={`w-10 h-10 rounded-xl flex items-center justify-center ${k.tone}`}><k.Icon className="w-5 h-5" /></span>
             <span><span className="block text-[11px] font-bold text-slate-500">{k.label}</span><span className="block text-lg font-black text-slate-900">{isLoading ? '…' : k.value}</span></span>

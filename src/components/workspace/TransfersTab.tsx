@@ -1,3 +1,4 @@
+import { hasPermission } from '@/lib/access';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -16,8 +17,8 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
   const role = ws.role as TransferRole;
   const ro = isReadOnly(ws.status, ws.role);
   const qc = useQueryClient();
-  const { products, branches, key } = useInventoryScope(ws);
-  const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: key('transfers'), queryFn: () => StockTransferService.list(pid) });
+  const { products, branches, key, branch, ready } = useInventoryScope(ws);
+  const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: key('transfers',branch), queryFn: () => StockTransferService.list(pid,branch||null), enabled:ready });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'all' | TransferStatus>('all');
@@ -59,7 +60,7 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
     <div className="space-y-4">
       <SectionHeader title="Stock Transfers" subtitle="Request stock from another branch, approve, dispatch and receive it — every step is recorded."
         action={<div className="flex gap-2">
-          {canRequestTransfer(role) && <button className={primaryBtn} disabled={ro || branches.length < 1} onClick={() => setCreating(true)}><Plus className="w-3.5 h-3.5" /> Request stock</button>}
+          {(ws.access?hasPermission(ws,'inventory.transfer',ws.active_branch_id??null,true):canRequestTransfer(role)) && <button className={primaryBtn} disabled={ro || branches.length < 1} onClick={() => setCreating(true)}><Plus className="w-3.5 h-3.5" /> Request stock</button>}
           <button className={ghostBtn} onClick={() => void refetch()}><RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>} />
       {branches.length < 1 && <p className="text-xs text-slate-500">No branch is assigned to you yet.</p>}
@@ -93,10 +94,10 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
               <td className="p-3">{person(t.requested_by)}{t.approved_by && <div className="text-[11px] text-slate-500">Reviewed: {person(t.approved_by)}</div>}</td>
               <td className="p-3 text-xs">{formatDateDeterministic(t.created_at)}{t.received_at && <div className="text-slate-500">Received {formatDateDeterministic(t.received_at)}</div>}</td>
               <td className="p-3"><div className="flex flex-wrap gap-1.5">
-                {t.status === 'pending' && canApproveTransfer(role) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'review' })}><Check className="w-3.5 h-3.5" /> Review</button>}
-                {t.status === 'approved' && canDispatchTransfer(role) && <button className={primaryBtn} disabled={ro} onClick={() => void dispatch(t)}><Truck className="w-3.5 h-3.5" /> Dispatch</button>}
-                {t.status === 'in_transit' && (canReceiveTransfer(role) || t.requested_by === userId) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'receive' })}><PackageCheck className="w-3.5 h-3.5" /> Receive</button>}
-                {(t.status === 'pending' && (t.requested_by === userId || canApproveTransfer(role)) || t.status === 'approved' && canApproveTransfer(role)) &&
+                {t.status === 'pending' && (ws.access?hasPermission(ws,'inventory.approve_transfer',t.from_branch_id??t.to_branch_id,true):canApproveTransfer(role)) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'review' })}><Check className="w-3.5 h-3.5" /> Review</button>}
+                {t.status === 'approved' && (ws.access?hasPermission(ws,'inventory.dispatch',t.from_branch_id,true):canDispatchTransfer(role)) && <button className={primaryBtn} disabled={ro} onClick={() => void dispatch(t)}><Truck className="w-3.5 h-3.5" /> Dispatch</button>}
+                {t.status === 'in_transit' && (ws.access?hasPermission(ws,'inventory.receive',t.to_branch_id,true):(canReceiveTransfer(role) || t.requested_by === userId)) && <button className={primaryBtn} disabled={ro} onClick={() => setOpen({ t, mode: 'receive' })}><PackageCheck className="w-3.5 h-3.5" /> Receive</button>}
+                {(t.status === 'pending' && (t.requested_by === userId || (ws.access?hasPermission(ws,'inventory.approve_transfer',t.from_branch_id??t.to_branch_id,true):canApproveTransfer(role))) || t.status === 'approved' && (ws.access?hasPermission(ws,'inventory.approve_transfer',t.from_branch_id??t.to_branch_id,true):canApproveTransfer(role))) &&
                   <button className={ghostBtn} disabled={ro} onClick={() => void cancel(t)}><X className="w-3.5 h-3.5" /> Cancel</button>}
                 <button className={ghostBtn} onClick={() => setOpen({ t, mode: 'view' })}>Details</button>
               </div></td>

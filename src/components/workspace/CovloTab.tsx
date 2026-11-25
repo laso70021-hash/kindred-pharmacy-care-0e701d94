@@ -36,7 +36,7 @@ export function CovloTab({ ws, userId }: { ws: Workspace; userId: string }) {
     const t = text.trim(); if (!t || busy) return;
     setBusy(true); setPending({ role: 'user', content: t }); setDraft('');
     try {
-      const r = await askCovlo({ data: { pharmacyId: ws.id, threadId: active, message: t } });
+      const r = await askCovlo({ data: { pharmacyId: ws.id, branchId:ws.active_branch_id??null, threadId: active, message: t } });
       if (r.error) toast.error(r.error);
       setActive(r.threadId);
       await Promise.all([qc.invalidateQueries({ queryKey: ['covlo-msgs', r.threadId] }), qc.invalidateQueries({ queryKey: ['covlo-threads', ws.id, userId] })]);

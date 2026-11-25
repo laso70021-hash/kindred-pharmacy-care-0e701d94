@@ -6,6 +6,9 @@ import { WholesaleService, SupplierPortalService, NotificationService, type Whol
 import { batchStatus, availableUnits, ORDER_STATUS_LABEL, isConfirmedOrder, notificationGroup, type BatchStatus } from '@/lib/supplier-portal';
 import { cardCls, inputCls, ghostBtn, primaryBtn } from './ws-ui';
 import { WholesaleChat } from './WholesaleChat';
+import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { useAuth } from '@/hooks/useAuth';
+import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const tzs = (n: number) => `TZS ${Math.round(n).toLocaleString()}`;
 const day = (s: string) => new Date(s).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
@@ -26,11 +29,18 @@ const pill: Record<string, string> = { 'Quote requested': 'bg-violet-50 text-vio
 const StatusPill = ({ s }: { s: string }) => { const l = ORDER_STATUS_LABEL[s] ?? s; return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${pill[l] ?? 'bg-slate-100 text-slate-600'}`}>{l}</span>; };
 const Empty = ({ text }: { text: string }) => <p className="text-sm text-slate-400 py-8 text-center">{text}</p>;
 
-function useOrders(ws: Workspace) { return useQuery({ queryKey: ['wholesale-orders', ws.id, 'supplier'], queryFn: () => WholesaleService.orders(ws.id, 'supplier') }); }
-function useBatches(ws: Workspace) { return useQuery({ queryKey: ['supplier-batches', ws.id], queryFn: () => SupplierPortalService.batches(ws.id) }); }
+function useOrders(ws: Workspace) {
+  const {user}=useAuth();
+  return useQuery({ queryKey: ['wholesale-orders', ws.id, 'supplier', user?.id, ws.role, ws.assigned_branch_ids], queryFn: () => WholesaleService.orders(ws.id, 'supplier'), enabled:!!user });
+}
+function useBatches(ws: Workspace) {
+  const scope=useInventoryScope(ws);
+  const query=useQuery({queryKey:scope.key('supplier-batches',scope.branch),queryFn:()=>SupplierPortalService.batches(ws.id,scope.queryIds),enabled:scope.ready});
+  return {...query,data:scope.error || query.error ? undefined : query.data,scope};
+}
 
 export function SupplierDashboard({ ws, onNavigate }: { ws: Workspace; onNavigate: (t: string) => void }) {
-  const { data: orders = [] } = useOrders(ws); const { data: batches = [] } = useBatches(ws);
+  const { data: orders = [] } = useOrders(ws); const { data: batches = [], scope } = useBatches(ws);
   const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
   const pending = orders.filter((o) => o.status === 'payment_submitted');
   const confirmedMonth = orders.filter((o) => isConfirmedOrder(o.status) && new Date(o.reviewed_at ?? o.created_at) >= month);
@@ -38,7 +48,7 @@ export function SupplierDashboard({ ws, onNavigate }: { ws: Workspace; onNavigat
   const top = useMemo(() => { const m = new Map<string, number>(); for (const b of batches) if (batchStatus(b) !== 'expired') m.set(b.name, (m.get(b.name) ?? 0) + b.qty); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 5); }, [batches]);
   const max = top[0]?.[1] ?? 1;
   return <div className="space-y-4">
-    <Header title="Supplier Dashboard" sub="Manage pharmacy orders, stock availability, payments and performance." />
+    <Header title="Supplier Dashboard" sub="Organization orders and stock for the selected warehouse." right={<InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className={inputCls} />} />
     <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
       <Kpi label="New orders" value={pending.length} Icon={ShoppingCart} tone="bg-blue-50 text-blue-600" onClick={() => onNavigate('orders')} />
       <Kpi label="Confirmed this month" value={confirmedMonth.length} Icon={CheckCircle2} tone="bg-emerald-50 text-emerald-600" onClick={() => onNavigate('orders')} />
@@ -72,11 +82,11 @@ export function SupplierDashboard({ ws, onNavigate }: { ws: Workspace; onNavigat
 
 const BS_LABEL: Record<BatchStatus, [string, string]> = { in_stock: ['In Stock', 'bg-emerald-50 text-emerald-700'], low: ['Low Stock', 'bg-amber-50 text-amber-700'], near_expiry: ['Near Expiry', 'bg-orange-50 text-orange-700'], expired: ['Expired', 'bg-rose-50 text-rose-700'], out: ['Out of Stock', 'bg-slate-100 text-slate-600'] };
 export function InventoryAvailability({ ws }: { ws: Workspace }) {
-  const { data: batches = [], isLoading } = useBatches(ws);
-  const [q, setQ] = useState(''); const [wh, setWh] = useState(''); const [st, setSt] = useState(''); const [page, setPage] = useState(0);
-  const rows = batches.map((b) => ({ ...b, st: batchStatus(b) })).filter((b) => (!q || `${b.name} ${b.batch}`.toLowerCase().includes(q.toLowerCase())) && (!wh || b.warehouse === wh) && (!st || b.st === st));
-  const whs = [...new Set(batches.map((b) => b.warehouse))];
-  const pageRows = rows.slice(page * 20, page * 20 + 20);
+  const { data: batches = [], isLoading, error, scope } = useBatches(ws);
+  const [q, setQ] = useState(''); const [st, setSt] = useState(''); const [page, setPage] = useState(0);
+  const rows = batches.map((b) => ({ ...b, st: batchStatus(b) })).filter((b) => (!q || `${b.name} ${b.batch}`.toLowerCase().includes(q.toLowerCase())) && (!st || b.st === st));
+  const currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/20)-1));
+  const pageRows = rows.slice(currentPage * 20, currentPage * 20 + 20);
   return <div className="space-y-4">
     <Header title="Inventory Availability" sub="Batch-level stock, expiry tracking and availability across your warehouses." right={<button className={primaryBtn} onClick={() => csv('inventory-availability.csv', [['Medicine', 'Batch', 'Warehouse', 'Units', 'Expiry', 'Reorder level', 'Status'], ...rows.map((r) => [r.name, r.batch, r.warehouse, r.qty, r.expiry, r.min, BS_LABEL[r.st][0]])])}><Download className="w-4 h-4" />Export</button>} />
     <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -88,15 +98,15 @@ export function InventoryAvailability({ ws }: { ws: Workspace }) {
     </div>
     <div className={`${cardCls} p-3 flex flex-wrap gap-2`}>
       <div className="relative flex-1 min-w-[200px]"><Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" /><input className={`${inputCls} pl-9`} placeholder="Search medicine or batch no." value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
-      <select className={`${inputCls} w-auto`} value={wh} onChange={(e) => setWh(e.target.value)}><option value="">All warehouses</option>{whs.map((w) => <option key={w}>{w}</option>)}</select>
-      <select className={`${inputCls} w-auto`} value={st} onChange={(e) => setSt(e.target.value)}><option value="">All stock status</option>{Object.entries(BS_LABEL).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
+      <InventoryBranchSelect className={`${inputCls} w-auto`} branches={scope.branches} value={scope.branch} onChange={id=>{setPage(0);scope.setBranch(id);}} allowAll={scope.allowAll} />
+      <select className={`${inputCls} w-auto`} value={st} onChange={(e) => {setSt(e.target.value);setPage(0);}}><option value="">All stock status</option>{Object.entries(BS_LABEL).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
     </div>
     <div className={`${cardCls} overflow-x-auto`}>
       <table className="w-full text-sm"><thead className="bg-[#0F2A5F] text-white text-[11px] text-left"><tr>{['Medicine', 'Batch No.', 'Warehouse', 'Available units', 'Expiry date', 'Reorder level', 'Status'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
         <tbody>{pageRows.map((r) => <tr key={r.id} className="border-t border-slate-100"><td className="px-3 py-2"><div className="font-bold">{r.name}</div><div className="text-[11px] text-slate-500">{r.detail}</div></td><td className="px-3">{r.batch}</td><td className="px-3">{r.warehouse}</td><td className="px-3">{r.qty.toLocaleString()}</td><td className="px-3">{day(r.expiry)}</td><td className="px-3">{r.min}</td><td className="px-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${BS_LABEL[r.st][1]}`}>{BS_LABEL[r.st][0]}</span></td></tr>)}</tbody></table>
-      {rows.length === 0 && <Empty text={isLoading ? 'Loading…' : 'No batches match.'} />}
-      <div className="flex justify-between items-center p-3 text-xs text-slate-500">Showing {rows.length ? page * 20 + 1 : 0}–{Math.min(rows.length, page * 20 + 20)} of {rows.length} batches
-        <span className="flex gap-2"><button className={ghostBtn} disabled={page === 0} onClick={() => setPage(page - 1)}>Prev</button><button className={ghostBtn} disabled={(page + 1) * 20 >= rows.length} onClick={() => setPage(page + 1)}>Next</button></span></div>
+      {rows.length === 0 && <Empty text={error?.message ?? scope.error?.message ?? (isLoading ? 'Loading…' : 'No batches match.')} />}
+      <div className="flex justify-between items-center p-3 text-xs text-slate-500">Showing {rows.length ? currentPage * 20 + 1 : 0}–{Math.min(rows.length, currentPage * 20 + 20)} of {rows.length} batches
+        <span className="flex gap-2"><button className={ghostBtn} disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Prev</button><button className={ghostBtn} disabled={(currentPage + 1) * 20 >= rows.length} onClick={() => setPage(currentPage + 1)}>Next</button></span></div>
     </div>
   </div>;
 }

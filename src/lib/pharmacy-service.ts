@@ -38,6 +38,7 @@ import type { WorkspaceRole, StaffRole } from './workspace';
 import { formatDateDeterministic } from './utils';
 import { effectiveStatus, yearlyPrice } from './billing';
 import type { EntryModule, EntryRow, EntryReferences } from './entry-model';
+import { inventoryProducts } from './inventory-scope';
 
 // Rows are mapped defensively below (the source app tolerated several schema
 // versions), so this layer reads through an untyped client.
@@ -1042,7 +1043,7 @@ export class EntryService {
   }
   static async list(pid: string, module: EntryModule): Promise<(EntryRow & { id: string })[]> {
     const tables = { products: 'products', batches: 'inventory_batches', branches: 'branches', categories: 'categories', suppliers: 'suppliers', staff: 'pharmacy_invites', settings: 'pharmacies' };
-    const { data, error } = module === 'settings' ? await supabase.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => supabase.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
+    const { data, error } = module === 'products' ? await allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : module === 'settings' ? await supabase.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => supabase.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
     fail(error);
     const refs = module === 'products' || module === 'batches' || module === 'staff' ? await this.referenceRows(pid) : null;
     return (data ?? []).map((row: Record<string, unknown>) => {
@@ -1064,11 +1065,15 @@ export class EntryService {
   }
   private static async referenceRows(pid: string) {
     const [categories,suppliers,branches,products] = await Promise.all(['categories','suppliers','branches','products'].map(async table => {
-      const { data,error } = await supabase.from(table).select('*').eq('pharmacy_id',pid); fail(error); return (data ?? []) as EntryRow[];
+      const { data,error } = table==='products' ? await allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : await allRows((a,b)=>supabase.from(table).select('*').eq('pharmacy_id',pid).order('id').range(a,b)); fail(error); return (data ?? []) as EntryRow[];
     }));
     return { categories: categories ?? [], suppliers: suppliers ?? [], branches: branches ?? [], products: products ?? [] };
   }
-  static async references(pid: string): Promise<EntryReferences> {
+  static async references(pid: string,module?:EntryModule): Promise<EntryReferences> {
+    if(module==='staff'){
+      const branches=await WorkspaceService.getBranches(pid);
+      return {branch_codes:branches.filter(b=>b.code).map(b=>({value:b.code,label:`${b.name} (${b.code})`}))};
+    }
     const r = await this.referenceRows(pid);
     const staff = await WorkspaceService.getStaff(pid);
     return {
@@ -1165,7 +1170,7 @@ export class WorkspaceService {
       branchesByPharmacy.set(m.pharmacy_id, previous === null || assigned === null ? null : [...new Set([...(previous ?? []), ...assigned])]);
     }
 
-    return (rows || [])
+    const workspaces = (rows || [])
       .map((d: any): Workspace | null => {
         let role: WorkspaceRole | null = null;
         if (d.owner_id === userId) role = 'owner';
@@ -1189,6 +1194,11 @@ export class WorkspaceService {
         };
       })
       .filter((w): w is Workspace => w !== null);
+    return Promise.all(workspaces.map(async ws=>{
+      const {data,error}=await supabase.rpc('business_access_snapshot',{_pharmacy:ws.id});
+      fail(error);
+      return {...ws,access:data as import('./access').BusinessAccess};
+    }));
   }
 
   // ---------- branches ----------
@@ -1234,8 +1244,13 @@ export class WorkspaceService {
 
   // ---------- staff ----------
   static async getStaff(pharmacyId: string): Promise<WsStaff[]> {
-    const { data, error } = await supabase.rpc('pharmacy_staff', { _pharmacy_id: pharmacyId });
+    const [{ data, error }, {data: assignments, error: assignmentError}] = await Promise.all([
+      supabase.rpc('pharmacy_staff', { _pharmacy_id: pharmacyId }),
+      supabase.from('pharmacy_memberships').select('id,branch_id,branch_ids,employment_status').eq('pharmacy_id',pharmacyId),
+    ]);
     fail(error);
+    fail(assignmentError);
+    const byId=new Map((assignments ?? []).map(m=>[m.id,m]));
     return (data || []).map((s: any) => ({
       membership_id: s.membership_id,
       user_id: s.user_id,
@@ -1243,7 +1258,8 @@ export class WorkspaceService {
       email: s.email,
       role: s.role,
       branch_id: s.branch_id,
-      is_active: s.is_active !== false,
+      branch_ids: byId.get(s.membership_id)?.branch_ids?.length ? byId.get(s.membership_id)!.branch_ids : s.branch_id ? [s.branch_id] : [],
+      is_active: s.is_active !== false && byId.get(s.membership_id)?.employment_status !== 'inactive',
       created_at: s.created_at,
     }));
   }
@@ -1297,8 +1313,8 @@ export class WorkspaceService {
   static async getProducts(pharmacyId: string, branchIds: string[] | null = null): Promise<WsProduct[]> {
     if (branchIds?.length === 0) return [];
     const [{ data: rows, error }, { data: batches, error: bErr }, { data: reservations, error: rErr }] = await Promise.all([
-      allRows((a, b) => supabase.from('products').select('*, categories(name)').eq('pharmacy_id', pharmacyId).order('name', { ascending: true }).order('id').range(a, b)),
-      allRows((a, b) => { let query = supabase.from('inventory_batches').select('product_id, branch_id, quantity, expiry_date').eq('pharmacy_id', pharmacyId); if (branchIds) query = query.in('branch_id', branchIds); return query.order('id').range(a, b); }),
+      allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b})),
+      allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b})),
       supabase.rpc('inventory_reservations', { _pharmacy: pharmacyId, _branches: branchIds }),
     ]);
     fail(error);
@@ -1385,11 +1401,7 @@ export class WorkspaceService {
 
   static async getBatches(pharmacyId: string, branchIds: string[] | null = null): Promise<WsBatch[]> {
     if (branchIds?.length === 0) return [];
-    const { data, error } = await allRows((a, b) => { let query = supabase
-      .from('inventory_batches')
-      .select('*, products(name)')
-      .eq('pharmacy_id', pharmacyId); if (branchIds) query = query.in('branch_id', branchIds);
-      return query.order('expiry_date', { ascending: true }).order('id').range(a, b); });
+    const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}));
     fail(error);
     return (data || []).map((b: any) => ({
       id: b.id,
@@ -1556,13 +1568,11 @@ export class WholesaleService {
     return data as string;
   }
 
-  static async orders(pharmacyId: string, side: 'buyer' | 'supplier'): Promise<WholesaleOrder[]> {
+  static async orders(pharmacyId: string, side: 'buyer' | 'supplier', branch: string | null = null): Promise<WholesaleOrder[]> {
     const col = side === 'buyer' ? 'buyer_pharmacy_id' : 'supplier_id';
-    const { data, error } = await supabase
-      .from('wholesale_orders')
-      .select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)')
-      .eq(col, pharmacyId)
-      .order('created_at', { ascending: false });
+    let query = supabase.from('wholesale_orders').select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
+    if (side === 'buyer' && branch) query=query.eq('branch_id',branch);
+    const {data,error}=await query.order('created_at',{ascending:false});
     fail(error);
     const rows = (data || []) as any[];
     const ids = [...new Set(rows.flatMap((r) => [r.buyer_pharmacy_id, r.supplier_id]))];
@@ -1686,8 +1696,11 @@ export interface Prescription {
 }
 
 export class PrescriptionService {
-  static async list(pharmacyId: string): Promise<Prescription[]> {
-    const { data, error } = await supabase.from('prescriptions').select('*').eq('pharmacy_id', pharmacyId).order('created_at', { ascending: false });
+  static async list(pharmacyId: string, branchIds: string[] | null = null): Promise<Prescription[]> {
+    if (branchIds?.length === 0) return [];
+    let query = supabase.from('prescriptions').select('*').eq('pharmacy_id', pharmacyId);
+    if (branchIds) query = query.in('branch_id', branchIds);
+    const { data, error } = await query.order('created_at', { ascending: false });
     fail(error);
     return (data || []).map((r: any) => ({
       id: r.id, branch_id: r.branch_id, patient_name: r.patient_name, patient_phone: r.patient_phone || '', prescriber: r.prescriber || '',
@@ -1755,7 +1768,7 @@ export class BrandingService {
 
 /** Figures for the per-role home screens; every query is scoped to one pharmacy (RLS applies). */
 export class RoleHomeService {
-  static async load(pid: string, userId: string, kind: string) {
+  static async load(pid: string, userId: string, kind: string, branchIds: string[] | null = null) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     const soon = new Date(today.getTime() + 90 * 86400000).toISOString().slice(0, 10);
@@ -1763,7 +1776,9 @@ export class RoleHomeService {
     const byMethod: Record<string, number> = {};
     let rows: { label: string; sub: string; badge: string }[] = [];
     if (kind === 'cashier' || kind === 'pharmacist') {
-      const { data, error } = await supabase.from('sales').select('total,payment_method').eq('pharmacy_id', pid).eq('cashier_id', userId).gte('created_at', today.toISOString());
+      let query=supabase.from('sales').select('total,payment_method').eq('pharmacy_id', pid).eq('cashier_id', userId).gte('created_at', today.toISOString());
+      if(branchIds) query=query.in('branch_id',branchIds);
+      const {data,error}=await query;
       fail(error);
       out["mySalesCount"] = data?.length ?? 0;
       out["mySalesTotal"] = (data ?? []).reduce((a, s) => a + Number(s.total || 0), 0);
@@ -1771,14 +1786,14 @@ export class RoleHomeService {
     }
     if (kind === 'pharmacist') {
       const [{ count: pending, error: e1 }, { count: done, error: e2 }] = await Promise.all([
-        supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending'),
-        supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString()),
+        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending');return branchIds?q.in('branch_id',branchIds):q;})(),
+        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString());return branchIds?q.in('branch_id',branchIds):q;})(),
       ]);
       fail(e1); fail(e2); out["rxPending"] = pending ?? 0; out["rxDispensed"] = done ?? 0;
     }
     if (kind === 'pharmacist' || kind === 'inventory') {
-      const [products,batches] = await Promise.all([WorkspaceService.getProducts(pid),WorkspaceService.getBatches(pid)]);
-      const active = products.filter(p => p.is_active);
+      const [products,batches] = await Promise.all([WorkspaceService.getProducts(pid,branchIds),WorkspaceService.getBatches(pid,branchIds)]);
+      const active = inventoryProducts(products,batches).filter(p => p.is_active);
       out["outOfStock"] = active.filter(p => p.stock<=0).length;
       out["lowStock"] = active.filter(p => p.stock>0 && p.min_stock_level>0 && p.stock<=p.min_stock_level).length;
       const expiring = batches.filter(b => b.quantity>0 && b.days_to_expiry>=0 && b.expiry_date<=soon).sort((a,b) => a.expiry_date.localeCompare(b.expiry_date));
@@ -1786,13 +1801,15 @@ export class RoleHomeService {
       rows = expiring.slice(0, 6).map((b) => ({ label: b.product_name, sub: `Batch ${b.batch_number} · ${b.quantity} units`, badge: b.expiry_date }));
     }
     if (kind === 'inventory') {
-      const { count, error } = await supabase.from('wholesale_orders').select('id', { count: 'exact', head: true }).eq('buyer_pharmacy_id', pid).eq('status', 'pending');
+      let query=supabase.from('wholesale_orders').select('id', { count: 'exact', head: true }).eq('buyer_pharmacy_id', pid).in('status', ['quote_requested','quoted','payment_submitted']);
+      if(branchIds) query=query.in('branch_id',branchIds);
+      const {count,error}=await query;
       fail(error); out["ordersPending"] = count ?? 0;
     }
     if (kind === 'accountant') {
       const [{ data: s, error: e1 }, { data: x, error: e2 }] = await Promise.all([
-        supabase.from('sales').select('total').eq('pharmacy_id', pid).gte('created_at', monthStart.toISOString()),
-        supabase.from('expenses').select('amount').eq('pharmacy_id', pid).gte('expense_date', monthStart.toISOString().slice(0, 10)),
+        branchIds ? supabase.from('sales').select('total').eq('pharmacy_id', pid).in('branch_id',branchIds).gte('created_at', monthStart.toISOString()) : supabase.from('sales').select('total').eq('pharmacy_id', pid).gte('created_at', monthStart.toISOString()),
+        branchIds ? Promise.resolve({data:[],error:null}) : supabase.from('expenses').select('amount').eq('pharmacy_id', pid).gte('expense_date', monthStart.toISOString().slice(0, 10)),
       ]);
       fail(e1); fail(e2);
       out["monthSales"] = (s ?? []).reduce((a, r) => a + Number(r.total || 0), 0);
@@ -1813,10 +1830,9 @@ export class RoleHomeService {
 
 /** Supplier-portal reads; scoped to the supplier's own pharmacy id (RLS applies). */
 export class SupplierPortalService {
-  static async batches(pid: string) {
-    const { data, error } = await supabase.from('inventory_batches')
-      .select('id,batch_number,quantity,expiry_date,cost_per_unit,branch_id,products(name,strength,dosage_form,min_stock_level,selling_price,category_id),branches(name)')
-      .eq('pharmacy_id', pid).order('expiry_date');
+  static async batches(pid: string, branchIds: string[] | null = null) {
+    if (branchIds?.length === 0) return [];
+    const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pid,_branches:branchIds,_from:a,_to:b}));
     fail(error);
     return (data ?? []).map((b: any) => ({
       id: b.id as string, batch: b.batch_number as string, qty: Number(b.quantity || 0), expiry: b.expiry_date as string,

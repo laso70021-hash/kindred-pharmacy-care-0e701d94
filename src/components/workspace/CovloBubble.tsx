@@ -26,7 +26,7 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
     const t = text.trim(); if (!t || busy) return;
     setMsgs((m) => [...m, { role: 'user', content: t }]); setDraft(''); setBusy(true);
     try {
-      const r = await askCovlo({ data: { pharmacyId: ws.id, threadId: thread, message: t } });
+      const r = await askCovlo({ data: { pharmacyId: ws.id, branchId:ws.active_branch_id??null, threadId: thread, message: t } });
       setThread(r.threadId);
       setMsgs((m) => [...m, { role: 'assistant', content: r.reply ?? r.error ?? 'No answer.' }]);
     } catch (e) {

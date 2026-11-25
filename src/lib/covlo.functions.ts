@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { covloRoleBrief, demandPlan, type DemandRow } from './covlo';
 
-const input = z.object({ pharmacyId: z.string().uuid(), threadId: z.string().uuid().nullable(), message: z.string().trim().min(1).max(4000) });
+const input = z.object({ pharmacyId: z.string().uuid(), branchId: z.string().uuid().nullable().optional(), threadId: z.string().uuid().nullable(), message: z.string().trim().min(1).max(4000) });
 
 /** Covlo: per-user, per-business assistant. History is stored per user (RLS), context is read as the caller. */
 export const askCovlo = createServerFn({ method: 'POST' })
@@ -11,6 +11,7 @@ export const askCovlo = createServerFn({ method: 'POST' })
   .inputValidator((v: unknown) => input.parse(v))
   .handler(async ({ data, context }) => {
     const sb = context.supabase; const uid = context.userId; const pid = data.pharmacyId;
+    const {data:aiAllowed,error:aiError}=await (sb.rpc as any)('has_business_permission',{_pharmacy:pid,_branch:data.branchId??null,_permission:'ai.use',_write:true});if(aiError||!aiAllowed)throw new Error('AI access denied for this branch.');
     const { data: biz } = await sb.from('pharmacies').select('name,business_type,owner_id,city').eq('id', pid).maybeSingle();
     if (!biz) throw new Error('Business not found or not accessible.');
     const { data: mem } = await sb.from('pharmacy_memberships').select('role,is_active').eq('pharmacy_id', pid).eq('user_id', uid).maybeSingle();
@@ -33,13 +34,16 @@ export const askCovlo = createServerFn({ method: 'POST' })
 
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const [products, batches, sales, orders, rx] = await Promise.all([
-      sb.from('products').select('id,name,strength,min_stock_level,selling_price').eq('pharmacy_id', pid).eq('is_active', true).limit(400),
-      sb.from('inventory_batches').select('product_id,quantity,expiry_date').eq('pharmacy_id', pid).limit(2000),
-      sb.from('sales').select('total,payment_method,created_at').eq('pharmacy_id', pid).gte('created_at', since).limit(3000),
+    const [productResult, batchResult, sales, orders, rx] = await Promise.all([
+      (sb.rpc as any)('workspace_products',{_pharmacy:pid,_branches:data.branchId?[data.branchId]:null,_catalogue:false,_from:0,_to:399}),
+      (sb.rpc as any)('workspace_batches',{_pharmacy:pid,_branches:data.branchId?[data.branchId]:null,_from:0,_to:999}),
+      (()=>{let q=sb.from('sales').select('total,payment_method,created_at').eq('pharmacy_id',pid).gte('created_at',since).limit(3000);return data.branchId?q.eq('branch_id',data.branchId):q;})(),
       sb.from('wholesale_orders').select('order_number,status,total_amount,created_at,buyer_pharmacy_id,supplier_id').or(`buyer_pharmacy_id.eq.${pid},supplier_id.eq.${pid}`).order('created_at', { ascending: false }).limit(15),
-      sb.from('prescriptions').select('status').eq('pharmacy_id', pid).eq('status', 'pending').limit(200),
+      (()=>{let q=sb.from('prescriptions').select('status').eq('pharmacy_id',pid).eq('status','pending').limit(200);return data.branchId?q.eq('branch_id',data.branchId):q;})(),
     ]);
+    const products={...productResult,data:(productResult.data??[]) as {id:string;name:string;strength:string;min_stock_level:number}[]};
+    const batches={...batchResult,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
+    if(products.error||batches.error||sales.error||orders.error||rx.error)throw new Error('Could not read authorized business context.');
     const stock = new Map<string, number>(); const soon = Date.now() + 90 * 864e5; let expiring = 0;
     for (const b of batches.data ?? []) { stock.set(b.product_id, (stock.get(b.product_id) ?? 0) + b.quantity); if (b.quantity > 0 && new Date(b.expiry_date).getTime() < soon) expiring++; }
     const low = (products.data ?? []).filter((p) => (stock.get(p.id) ?? 0) <= (p.min_stock_level ?? 0)).slice(0, 25).map((p) => `${p.name} ${p.strength ?? ''} (stock ${stock.get(p.id) ?? 0}, min ${p.min_stock_level ?? 0})`);

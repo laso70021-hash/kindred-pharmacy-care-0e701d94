@@ -14,7 +14,7 @@ const CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport', 'Licences & fe
 export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: string; range: DateRange | null }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const editable = can(ws.role, 'manageExpenses', ws.status);
+  const editable = can(ws, 'manageExpenses', ws.status);
   const { data: all = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);

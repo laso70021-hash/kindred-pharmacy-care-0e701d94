@@ -303,6 +303,8 @@ export interface RegistrationInput {
 // PHARMACY WORKSPACE (owner + staff)
 // ==========================================
 export interface Workspace {
+  access?: import('./access').BusinessAccess;
+  active_branch_id?: string | null;
   id: string;
   name: string;
   business_type: BusinessType;
@@ -336,6 +338,7 @@ export interface WsStaff {
   email: string;
   role: string;
   branch_id: string | null;
+  branch_ids?: string[];
   is_active: boolean;
   created_at: string;
 }

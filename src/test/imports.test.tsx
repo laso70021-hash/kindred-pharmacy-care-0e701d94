@@ -13,7 +13,7 @@ const service=vi.hoisted(()=>({
  list:vi.fn(async()=>[]),history:vi.fn(async()=>[]),
  import:vi.fn(async()=>({status:'completed',successful_count:2,failed_count:0})),
 }));
-vi.mock('@/lib/pharmacy-service',()=>({EntryService:service,WorkspaceService:{getBranches:vi.fn(async()=>[
+vi.mock('@/lib/pharmacy-service',()=>({EntryService:service,WorkspaceService:{getPlanFeatures:vi.fn(async()=>({status:'active',plan:{}})),getBranches:vi.fn(async()=>[
  {id:'branch-1',name:'Main branch',code:'001',is_active:true},
  {id:'branch-2',name:'Second branch',code:'002',is_active:true},
  {id:'branch-3',name:'Inactive branch',code:'003',is_active:false},

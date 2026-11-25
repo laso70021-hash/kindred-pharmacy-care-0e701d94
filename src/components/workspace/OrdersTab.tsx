@@ -1,3 +1,4 @@
+import { hasPermission } from '@/lib/access';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -32,10 +33,10 @@ const STATUS: Record<WholesaleOrder['status'], { l: string; c: string }> = {
 export function OrdersTab({ ws }: { ws: Workspace }) {
   const side = ws.business_type === 'supplier' ? 'supplier' : 'buyer';
   const qc = useQueryClient();
-  const { data: orders = [], isLoading } = useQuery({ queryKey: ['wholesale', 'orders', ws.id, side], queryFn: () => WholesaleService.orders(ws.id, side) });
+  const { data: orders = [], isLoading } = useQuery({ queryKey: ['wholesale', 'orders', ws.id, side, ws.access?.revision, ws.active_branch_id], queryFn: () => WholesaleService.orders(ws.id, side, ws.active_branch_id) });
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const readOnly = isReadOnly(ws.status, ws.role);
+  const readOnly = isReadOnly(ws.status, ws.role) || !!ws.access&&!hasPermission(ws,'procurement.manage',side==='supplier'?null:ws.active_branch_id??null,true);
   const [chat, setChat] = useState<WholesaleOrder | null>(null);
   const [doc, setDoc] = useState<{ o: WholesaleOrder; t: OrderDocType } | null>(null);
   const ids = orders.map((o) => o.id);

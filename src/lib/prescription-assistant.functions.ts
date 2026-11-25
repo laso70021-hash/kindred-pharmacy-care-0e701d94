@@ -10,7 +10,7 @@ export const analyzePrescription = createServerFn({ method: 'POST' })
   .inputValidator((v: unknown) => input.parse(v))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
-    const { data: allowed, error: permissionError } = await sb.rpc('can_write_pharmacy', { _pharmacy_id: data.pharmacyId, _roles: ['manager', 'pharmacist', 'cashier'] });
+    const { data: allowed, error: permissionError } = await (sb.rpc as any)('has_business_permission', { _pharmacy: data.pharmacyId, _branch:data.branchId, _permission:'prescriptions.view',_write:true });
     if (permissionError || !allowed) throw new Error('Prescription assistance requires an active account and a prescription staff role.');
     const { data: business } = await sb.from('pharmacies').select('business_type,plan_id').eq('id', data.pharmacyId).single();
     if (!business || business.business_type !== 'pharmacy') throw new Error('Select a pharmacy workspace.');
@@ -18,13 +18,15 @@ export const analyzePrescription = createServerFn({ method: 'POST' })
     await requirePlanFeature(sb, data.pharmacyId, 'prescription');
     const { data: branch } = await sb.from('branches').select('id').eq('pharmacy_id', data.pharmacyId).eq('id', data.branchId).eq('is_active', true).maybeSingle();
     if (!branch) throw new Error('This branch is not accessible.');
-    const [products, batches] = await Promise.all([
-      sb.from('products').select('id,name,strength').eq('pharmacy_id', data.pharmacyId).eq('is_active', true).order('id').limit(1000),
-      sb.from('inventory_batches').select('product_id,quantity,expiry_date').eq('pharmacy_id', data.pharmacyId).eq('branch_id', data.branchId).gt('quantity', 0).order('id').limit(5000),
+    const [productResult, batchResult] = await Promise.all([
+      (sb.rpc as any)('workspace_products',{_pharmacy:data.pharmacyId,_branches:[data.branchId],_catalogue:false,_from:0,_to:999}),
+      (sb.rpc as any)('workspace_batches',{_pharmacy:data.pharmacyId,_branches:[data.branchId],_from:0,_to:999}),
     ]);
+    const products={...productResult,data:(productResult.data??[]) as {id:string;name:string;strength:string;is_active:boolean}[]};
+    const batches={...batchResult,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
     if (products.error || batches.error) throw new Error('Could not read the pharmacy inventory.');
     // Never present truncated stock or catalogue as complete.
-    if (products.data.length >= 1000 || batches.data.length >= 5000) throw new Error('This inventory is too large for one analysis. Please use the medicine picker.');
+    if (products.data.length >= 1000 || batches.data.length >= 1000) throw new Error('This inventory is too large for one analysis. Please use the medicine picker.');
     const stock = prescriptionStock(batches.data, new Date().toISOString().slice(0, 10));
     const catalogue = products.data.map(p => ({ ...p, stock: stock.get(p.id) ?? 0 }));
     const { generateResponse, GatewayError } = await import('./openrouter.server');

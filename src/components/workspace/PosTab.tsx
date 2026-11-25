@@ -1,3 +1,4 @@
+import { hasPermission } from '@/lib/access';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -43,7 +44,8 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const shown = products.filter((p) => p.is_active && stockHere(p) > 0 && `${p.name} ${p.generic_name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const subtotal = cart.reduce((a, l) => a + (byId.get(l.id)?.selling_price || 0) * l.qty, 0);
-  const disc = Math.min(Number(discount) || 0, subtotal);
+  const canDiscount = !ws.access || hasPermission(ws,'sales.discount',branch,true);
+  const disc = canDiscount ? Math.min(Number(discount) || 0, subtotal) : 0;
   const total = subtotal - disc;
   const change = method === 'cash' && tendered ? changeDue(total, Number(tendered)) : null;
 
@@ -123,7 +125,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
                 <span className="w-16 text-right font-bold">{formatNumber(p.selling_price * l.qty)}</span>
                 <button aria-label="Remove" onClick={() => add(l.id, -l.qty)}><Trash2 className="w-3.5 h-3.5 text-slate-400" /></button>
               </li>); })}</ul>)}
-          <Field label="Discount (TZS)"><input type="number" min={0} className={inputCls} value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+          {canDiscount && <Field label="Discount (TZS)"><input type="number" min={0} className={inputCls} value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>}
           <div className="flex justify-between border-t pt-2 text-base font-black"><span>Total</span><span>TZS {formatNumber(total)}</span></div>
           <div className="grid grid-cols-3 gap-1.5">{METHODS.map((m) => (
             <button key={m.v} onClick={() => setMethod(m.v)} className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold ${method === m.v ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200'}`}>{m.l}</button>))}</div>
