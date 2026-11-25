@@ -184,7 +184,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
           {/* Action Buttons */}
           <div className="flex items-center gap-3 shrink-0">
             <MobileNavigation title="Afyadawa navigation">
-              <nav className="flex flex-col gap-1 p-5 text-sm font-semibold">
+              <nav className="h-full overflow-y-auto overscroll-contain flex flex-col gap-1 p-5 text-sm font-semibold">
                 <img src={BRAND.logoUrl} alt="Afyadawa" className="w-44 h-auto mb-5" />
                 {[['home', 'Home'], ['features', 'Features'], ['about', 'Solutions'], ['pricing', 'Pricing'], ['ecosystem', 'Resources'], ['contact', 'Contact']].map(([id, label]) => (
                   <a key={id} href={`#${id}`} className="px-3 py-3 rounded-md hover:bg-accent">{label}</a>

@@ -10,9 +10,9 @@ export function MobileNavigation({ children, title = 'Navigation' }: { children:
       <SheetTrigger asChild>
         <Button variant="ghost" size="icon" className="shrink-0 xl:hidden" aria-label="Open navigation" aria-expanded={open} title="Open navigation"><Menu /></Button>
       </SheetTrigger>
-      <SheetContent side="left" aria-describedby={undefined} className="w-[min(320px,85vw)] sm:max-w-[320px] p-0 pt-12 overflow-y-auto">
+      <SheetContent side="left" aria-describedby={undefined} className="h-[100dvh] max-h-[100dvh] w-[min(320px,85vw)] sm:max-w-[320px] p-0 overflow-hidden">
         <SheetTitle className="sr-only">{title}</SheetTitle>
-        <div className="min-h-full" onClick={(event) => {
+        <div className="h-full min-h-0 overflow-hidden" onClick={(event) => {
           const target = event.target;
           if (target instanceof Element && target.closest('a,button')) setOpen(false);
         }}>{children}</div>

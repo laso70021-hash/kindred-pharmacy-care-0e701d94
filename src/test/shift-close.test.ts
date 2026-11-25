@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoStartRemaining, cashDifference, paymentBreakdown, shiftRequired } from '@/lib/shifts';
+import { autoStartRemaining, cashDifference, paymentBreakdown, shiftRequired, summarizeShiftActivity } from '@/lib/shifts';
 
 describe('shift auto-start and close-out', () => {
   it('auto-starts after exactly 2 minutes', () => {
@@ -19,5 +19,10 @@ describe('shift auto-start and close-out', () => {
   });
   it('shows a shortage as a negative difference', () => {
     expect(cashDifference(4500, 5000)).toBe(-500);
+  });
+  it('keeps time-window sales visible and flags sales missing a shift link', () => {
+    expect(summarizeShiftActivity([{ total: 120 }, { total: 250 }], 1, 2, 3)).toEqual({
+      sales: 2, revenue: 370, rx: 2, stock: 3, unlinkedSales: true,
+    });
   });
 });

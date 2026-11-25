@@ -1,31 +1,62 @@
 import { supabase as typed } from '@/integrations/supabase/client';
-import type { CloseSummary, Shift } from './shifts';
+import { z } from 'zod';
+import { summarizeShiftActivity, type Shift, type ShiftActivity, type ShiftSummary } from './shifts';
 // Tables are newer than the generated types; keep the cast local to this file.
-const db = typed as unknown as { from: (t: string) => any; rpc: (f: string, a: object) => any };
-const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data; };
+type DbResponse<T = unknown> = { data: T; error: { message: string } | null; count?: number | null };
+type Query = PromiseLike<DbResponse> & {
+  select: (columns?: string, options?: { count?: string; head?: boolean }) => Query;
+  eq: (column: string, value: unknown) => Query;
+  gte: (column: string, value: unknown) => Query;
+  lte: (column: string, value: unknown) => Query;
+  is: (column: string, value: null) => Query;
+  order: (column: string, options?: { ascending?: boolean }) => Query;
+  limit: (count: number) => Query;
+  maybeSingle: () => Promise<DbResponse>;
+};
+const db = typed as unknown as {
+  from: (table: string) => Query;
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<DbResponse>;
+};
+const ok = <T,>(r: DbResponse<T>) => { if (r.error) throw new Error(r.error.message); return r.data; };
 
-export interface ShiftActivity { sales: number; revenue: number; rx: number; stock: number; }
+const shiftSummarySchema = z.object({
+  sales_count: z.number(), gross: z.number(), discounts: z.number(), net: z.number(),
+  cash: z.number(), mobile: z.number(), card: z.number(), bank: z.number(), other: z.number(),
+  refunds: z.number(), paid_outs: z.number(), drops: z.number(), opening_cash: z.number(), expected_cash: z.number(),
+});
 
 export const ShiftService = {
   async list(pid: string, fromIso?: string): Promise<Shift[]> {
     let q = db.from('employee_shifts').select('*').eq('pharmacy_id', pid).order('started_at', { ascending: false }).limit(500);
     if (fromIso) q = q.gte('started_at', fromIso);
-    return ok(await q) ?? [];
+    return (ok(await q) as Shift[] | null) ?? [];
   },
   async mine(pid: string, uid: string): Promise<Shift | null> {
-    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('user_id', uid).is('ended_at', null).maybeSingle());
+    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('user_id', uid).is('ended_at', null).maybeSingle()) as Shift | null;
   },
   async pendingHandover(pid: string, uid: string): Promise<Shift | null> {
-    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('handover_to', uid).is('accepted_at', null).eq('status', 'transferred').order('ended_at', { ascending: false }).limit(1).maybeSingle());
+    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('handover_to', uid).is('accepted_at', null).eq('status', 'transferred').order('ended_at', { ascending: false }).limit(1).maybeSingle()) as Shift | null;
   },
   async act(pid: string, action: 'start' | 'break' | 'resume' | 'extend' | 'end' | 'transfer', o: { branch?: string | null; minutes?: number; to?: string; note?: string } = {}) {
     return ok(await db.rpc('shift_action', { _pharmacy: pid, _action: action, _branch: o.branch || null, _minutes: o.minutes ?? null, _to_user: o.to || null, _note: o.note || null }));
   },
-  async summary(shiftId: string): Promise<CloseSummary> {
-    return ok(await db.rpc('shift_close_summary', { _shift: shiftId }));
+  async start(pid: string, branch: string | null, minutes: number, openingCash = 0, drawer: string | null = null) {
+    return ok(await db.rpc('start_shift', { _pharmacy: pid, _branch: branch, _minutes: minutes, _opening_cash: openingCash, _drawer: drawer }));
   },
-  async close(pid: string, action: 'end' | 'transfer', counted: number, o: { to?: string; note?: string } = {}) {
-    return ok(await db.rpc('close_shift', { _pharmacy: pid, _action: action, _counted: counted, _to_user: o.to || null, _note: o.note || null }));
+  async acceptHandover(shiftId: string, received: number, note: string, minutes: number) {
+    return ok(await db.rpc('accept_handover', { _shift: shiftId, _received: received, _note: note, _minutes: minutes }));
+  },
+  async summary(shiftId: string): Promise<ShiftSummary> {
+    return shiftSummarySchema.parse(ok(await db.rpc('shift_summary', { _shift: shiftId })));
+  },
+  async close(counted: number, o: { to?: string; note?: string; handoverCash?: number; handoverNotes?: string } = {}) {
+    return ok(await db.rpc('close_shift', {
+      _counted: counted,
+      _note: o.note ?? '',
+      _to_user: o.to ?? null,
+      _handover_cash: o.handoverCash ?? 0,
+      _handover: o.handoverNotes ? { note: o.handoverNotes } : {},
+    }));
   },
   async markAutoStarted(pid: string) { ok(await db.rpc('mark_shift_auto_started', { _pharmacy: pid })); },
   /** Branch the employee is assigned to (first of branch_ids, then branch_id, else main branch). */
@@ -37,7 +68,7 @@ export const ShiftService = {
     return b?.id ?? null;
   },
   /** Work done by one employee during a shift window, from real records. */
-  async activity(pid: string, uid: string, from: string, to: string | null): Promise<ShiftActivity> {
+  async activity(pid: string, uid: string, from: string, to: string | null, shiftId?: string): Promise<ShiftActivity> {
     const end = to ?? new Date().toISOString();
     const [s, rx, mv] = await Promise.all([
       db.from('sales').select('total').eq('pharmacy_id', pid).eq('cashier_id', uid).gte('created_at', from).lte('created_at', end),
@@ -45,6 +76,10 @@ export const ShiftService = {
       db.from('stock_movements').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('created_by', uid).gte('created_at', from).lte('created_at', end),
     ]);
     const sales = (ok(s) as { total: number }[]) ?? [];
-    return { sales: sales.length, revenue: sales.reduce((a, x) => a + Number(x.total || 0), 0), rx: rx.count ?? 0, stock: mv.count ?? 0 };
+    const linked = shiftId
+      ? ok(await db.from('sales').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('shift_id', shiftId)) as { count?: number | null }
+      : null;
+    const linkedCount = linked?.count ?? sales.length;
+    return summarizeShiftActivity(sales, linkedCount, rx.count ?? 0, mv.count ?? 0);
   },
 };
