@@ -50,6 +50,33 @@ export const manageRecord=createServerFn({method:'POST'}).middleware([requireSup
  return {ok:true};
 });
 
+export const setPharmacyOwnerTemporaryPassword=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>z.object({pharmacyId:z.string().uuid(),temporaryPassword:z.string().min(8).max(128)}).parse(v)).handler(async({data,context})=>{
+ const {data:isAdmin,error:adminError}=await context.supabase.rpc('is_platform_admin');
+ if(adminError)throw adminError;
+ if(!isAdmin)throw new Error('Administrator access required.');
+ const {data:pharmacy,error:pharmacyError}=await context.supabase.from('pharmacies').select('owner_id').eq('id',data.pharmacyId).eq('business_type','pharmacy').maybeSingle();
+ if(pharmacyError)throw pharmacyError;
+ if(!pharmacy?.owner_id)throw new Error('Pharmacy owner account not found.');
+ if(pharmacy.owner_id===context.userId)throw new Error('Use your account settings to change your own password.');
+ const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+ const {data:adminRole,error:roleError}=await supabaseAdmin.from('user_roles').select('user_id').eq('user_id',pharmacy.owner_id).eq('role','super_admin').maybeSingle();
+ if(roleError)throw roleError;
+ if(adminRole)throw new Error('Platform administrator passwords cannot be changed here.');
+ const {data:previousOnboarding,error:onboardingReadError}=await supabaseAdmin.from('account_onboarding').select('password_required').eq('user_id',pharmacy.owner_id).maybeSingle();
+ if(onboardingReadError)throw onboardingReadError;
+ const {error:onboardingError}=await supabaseAdmin.from('account_onboarding').upsert({user_id:pharmacy.owner_id,password_required:true});
+ if(onboardingError)throw onboardingError;
+ const {error:passwordError}=await supabaseAdmin.auth.admin.updateUserById(pharmacy.owner_id,{password:data.temporaryPassword});
+ if(passwordError){
+  const {error:restoreError}=await supabaseAdmin.from('account_onboarding').upsert({user_id:pharmacy.owner_id,password_required:previousOnboarding?.password_required??false});
+  if(restoreError)throw new Error('Password could not be set, and the account setup state could not be restored. Contact support.');
+  throw new Error('Could not set the temporary password.');
+ }
+ const {error:auditError}=await context.supabase.from('audit_logs').insert({user_id:context.userId,action:'admin_set_temporary_password',entity:'pharmacies',entity_id:data.pharmacyId});
+ if(auditError)throw new Error('Temporary password was set, but the audit log could not be saved. Contact support before sharing it.');
+ return {ok:true};
+});
+
 export const sendRecordEmail=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>z.object({kind:z.enum(['customers','suppliers','pharmacies','pharmacy_invites']),id:z.string().uuid(),invite:z.boolean().default(false)}).parse(v)).handler(async({data,context})=>{
  const {data:record,error}=await context.supabase.from(data.kind).select('*').eq('id',data.id).single();if(error||!record)throw new Error('Record not found or permission denied.');
  const {data:admin}=await context.supabase.rpc('is_platform_admin');
