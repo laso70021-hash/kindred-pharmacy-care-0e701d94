@@ -1,9 +1,9 @@
 # Roadmap — Role dashboards + Supplier Marketplace
 
 # Inventory isolation repair (Nov 23)
-- [ ] Central authorized branch scope and scoped inventory queries/selectors.
-- [ ] Consistent available-stock calculations and one product row per scope.
-- [ ] Verify database authorization, transfer safeguards and regression tests; document remaining verification limits.
+- [x] Central authorized branch scope and scoped inventory queries/selectors.
+- [x] Consistent available-stock calculations and one product row per scope.
+- [x] Database authorization migrations, transfer safeguards and 13 unit/regression tests passed; live signed-in browser check unavailable on external Supabase.
 
 Reference: 19 uploaded designs + "COMPLETE SUPPLIER MARKETPLACE" brief. Keep the existing SWAHIVO look; add features, never rebuild.
 
