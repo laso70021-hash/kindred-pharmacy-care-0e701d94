@@ -1,7 +1,9 @@
+import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
+import { ProductImage } from '@/components/common/ProductImage';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, PackagePlus, Pill, Search, Box, Upload } from 'lucide-react';
+import { Plus, PackagePlus, Search, Box, Upload } from 'lucide-react';
 import { EntryForm } from './EntryForm';
 import { ProductsCanvas } from './ProductsCanvas';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
@@ -66,6 +68,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
 
   return (
     <div className="space-y-5">
+      <PublicProductImageScan products={products} disabled={busy}/>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm"><Box className="w-7 h-7" /></div>
@@ -97,7 +100,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
               return (
                 <div key={p.id} className={`${cardCls} overflow-hidden flex flex-col ${p.is_active ? '' : 'opacity-50'}`}>
                   <div className="aspect-square bg-slate-50 flex items-center justify-center">
-                    {p.image_src ? <img src={p.image_src} alt={p.name} className="w-full h-full object-cover" loading="lazy" /> : <Pill className="w-10 h-10 text-slate-300" />}
+                    {<ProductImage product={p} src={p.image_src}/>}
                   </div>
                   <div className="p-3 space-y-1.5 flex-1 flex flex-col">
                     <div className="font-black text-slate-900 text-sm leading-tight">{p.name}</div>
@@ -123,7 +126,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
               <tbody className="divide-y divide-slate-100">
                 {batches.filter((b) => !branch || b.branch_id === branch).map((b) => (
                   <tr key={b.id}>
-                    <td className="py-2.5 font-bold text-slate-900"><div className="flex items-center gap-2"><div className="w-8 h-8 rounded-md overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">{(s=>s?<img src={s} alt={b.product_name} className="w-full h-full object-cover" loading="lazy"/>:<Pill className="w-4 h-4 text-slate-300"/>)(products.find(p=>p.id===b.product_id)?.image_src)}</div>{b.product_name}</div></td><td>{b.batch_number}</td><td>{branchName(b.branch_id)}</td>
+                    <td className="py-2.5 font-bold text-slate-900"><div className="flex items-center gap-2"><div className="w-8 h-8 rounded-md overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">{<ProductImage product={products.find(p=>p.id===b.product_id)??{name:b.product_name}} src={products.find(p=>p.id===b.product_id)?.image_src}/>}</div>{b.product_name}</div></td><td>{b.batch_number}</td><td>{branchName(b.branch_id)}</td>
                     <td className="font-bold">{b.quantity}</td><td>{buying ? `TZS ${formatNumber(b.cost_per_unit)}` : 'Restricted'}</td>
                     <td className={b.days_to_expiry <= EXPIRY_WARNING_DAYS ? 'text-orange-600 font-bold' : ''}>{formatDateDeterministic(b.expiry_date)}</td>
                     {canAdjust && <td className="text-right"><button className={ghostBtn} disabled={busy} onClick={() => {

@@ -1,3 +1,4 @@
+vi.mock('@/lib/public-product-images.functions',()=>({detectPublicProductImages:vi.fn()}));
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';

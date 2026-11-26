@@ -1,7 +1,8 @@
+import { ProductImage, ProductImageCredit } from '@/components/common/ProductImage';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Search, ShoppingCart, Plus, Minus, Package, Truck, Upload, Trash2, ArrowLeft, Phone, Mail, MapPin, MessageCircle } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Truck, Upload, Trash2, ArrowLeft, Phone, Mail, MapPin, MessageCircle } from 'lucide-react';
 import { WholesaleChat, OnlineBadge, usePartnerOnline } from './WholesaleChat';
 import { useAuth } from '@/hooks/useAuth';
 import type { Workspace } from '@/lib/pharmacy-types';
@@ -142,9 +143,10 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
                     return (
                       <div key={c.product_id} className={`${cardCls} overflow-hidden flex flex-col ${inCart ? 'border-blue-500 ring-1 ring-blue-500' : ''} ${c.stock <= 0 ? 'opacity-50' : ''}`}>
                         <button disabled={c.stock <= 0 || readOnly} onClick={() => add(c, 1)} className="aspect-[4/3] bg-slate-100 flex items-center justify-center w-full relative">
-                          {c.image_src ? <img src={c.image_src} alt={c.name} className="w-full h-full object-cover" loading="lazy" /> : <Package className="w-8 h-8 text-slate-300" />}
+                          {<ProductImage product={c} src={c.image_src} showCredit={false}/>}
                           {inCart > 0 && <span className="absolute top-2 right-2 bg-blue-600 text-white text-[11px] font-black rounded-full min-w-6 h-6 px-1.5 flex items-center justify-center">{inCart}</span>}
                         </button>
+                        <ProductImageCredit product={c} src={c.image_src}/>
                         <div className="p-2.5 flex-1 flex flex-col gap-0.5">
                           <div className="font-bold text-sm leading-tight">{c.name} {c.strength}</div>
                           {c.dosage_form && <div className="text-[11px] text-slate-500">{c.dosage_form}</div>}
@@ -174,7 +176,7 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
                   <div className="text-[11px] font-bold text-slate-500">{byId.get(cart[0]!.product_id)?.supplier_name}</div>
                   <ul className="space-y-2">{cart.map((l) => { const c = byId.get(l.product_id); if (!c) return null; return (
                     <li key={l.product_id} className="flex items-center gap-2 text-xs">
-                      <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">{c.image_src ? <img src={c.image_src} alt="" className="w-full h-full object-cover" /> : <Package className="w-4 h-4 text-slate-300" />}</div>
+                      <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">{<ProductImage product={c} src={c.image_src}/>}</div>
                       <span className="flex-1 font-semibold leading-tight">{c.name}<div className="text-[10px] text-slate-400">@ {formatNumber(l.unit_price)}</div></span>
                       <button aria-label="Less" onClick={() => add(c, -1)}><Minus className="w-3.5 h-3.5" /></button>
                       <span className="w-7 text-center font-black">{l.quantity}</span>

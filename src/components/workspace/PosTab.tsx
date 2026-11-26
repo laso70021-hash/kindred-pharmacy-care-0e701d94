@@ -1,8 +1,9 @@
+import { ProductImage, ProductImageCredit } from '@/components/common/ProductImage';
 import { hasPermission } from '@/lib/access';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Search, Package, Plus, Minus, Trash2, Wallet, ShoppingBag, Bike } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, Wallet, ShoppingBag, Bike } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { BrandingService, PosService, WorkspaceService } from '@/lib/pharmacy-service';
@@ -100,17 +101,17 @@ export function PosTab({ ws }: { ws: Workspace }) {
         {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No in-stock products in this branch.</Empty> : (
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
             {shown.map((p) => { const s = stockHere(p); return (
-              <button key={p.id} disabled={s <= 0 || readOnly} onClick={() => add(p.id, 1)}
-                className={`${cardCls} overflow-hidden text-left flex flex-col disabled:opacity-50 hover:border-blue-400 transition-colors`}>
+              <div key={p.id} className="min-w-0"><button disabled={s <= 0 || readOnly} onClick={() => add(p.id, 1)}
+                className={`${cardCls} w-full overflow-hidden text-left flex flex-col disabled:opacity-50 hover:border-blue-400 transition-colors`}>
                 <div className="aspect-[4/3] bg-slate-100 flex items-center justify-center w-full">
-                  {p.image_src ? <img src={p.image_src} alt={p.name} className="w-full h-full object-cover" loading="lazy" /> : <Package className="w-8 h-8 text-slate-300" />}
+                  {<ProductImage product={p} src={p.image_src} showCredit={false}/>}
                 </div>
                 <div className="p-2.5 space-y-0.5">
                   <div className="font-bold text-sm leading-tight">{p.name} {p.strength}</div>
                   <div className="text-sm font-black text-blue-600">TZS {formatNumber(p.selling_price)}</div>
                   <div className={`text-[11px] font-bold ${s > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{s > 0 ? `${s} left` : 'Out of stock'}{p.is_prescription_required ? ' · Rx' : ''}</div>
                 </div>
-              </button>); })}
+              </button><ProductImageCredit product={p} src={p.image_src}/></div>); })}
           </div>)}
 
         <div className={`${cardCls} p-4 space-y-3 lg:sticky lg:top-4`}>

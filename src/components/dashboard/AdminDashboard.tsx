@@ -1,3 +1,5 @@
+import { ProductImage } from '@/components/common/ProductImage';
+import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
 import { RecordActions } from '@/components/common/RecordActions';
 import { toast } from 'sonner';
@@ -1525,7 +1527,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 <div>
                   <h2 className="text-lg font-black text-slate-900">Medicines Registry & Catalogue</h2>
                   <p className="text-xs text-slate-500">
-                    Live products from `products` table.
+                    Live products from the platform catalogue. Public images are detected automatically.
                   </p>
                 </div>
                 <button
@@ -1536,6 +1538,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 </button>
               </div>
 
+              <PublicProductImageScan products={products}/>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -1553,7 +1556,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                     {products.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="py-3 font-bold text-slate-900">
-                          <div>{p.name}</div>
+                          <div className="flex items-center gap-2"><span className="w-12 h-12 shrink-0"><ProductImage product={p} src={p.image_src}/></span>{p.name}</div>
                           <div className="text-[10px] text-slate-400 font-normal">{p.generic_name}</div>
                         </td>
                         <td className="py-3 font-semibold text-slate-800">{p.dosage}</td>

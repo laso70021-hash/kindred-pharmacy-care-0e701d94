@@ -105,7 +105,7 @@ describe("record action approval", () => {
         data: { pharmacyId, temporaryPassword: "Temporary!234" },
       }),
     );
-    expect(screen.getByText(/must choose a new password at their next sign-in/i)).toBeTruthy();
+    expect(await screen.findByText(/must choose a new password at their next sign-in/i)).toBeTruthy();
     cleanup();
     render(
       <RecordActions

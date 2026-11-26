@@ -1,3 +1,5 @@
+import { ProductImage } from '@/components/common/ProductImage';
+import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShoppingCart, CheckCircle2, XCircle, Wallet, Boxes, CalendarClock, AlertTriangle, ArrowRight, Download, Search, Bell, Upload, MessageCircle, Package } from 'lucide-react';
@@ -89,6 +91,7 @@ export function InventoryAvailability({ ws }: { ws: Workspace }) {
   const pageRows = rows.slice(currentPage * 20, currentPage * 20 + 20);
   return <div className="space-y-4">
     <Header title="Inventory Availability" sub="Batch-level stock, expiry tracking and availability across your warehouses." right={<button className={primaryBtn} onClick={() => csv('inventory-availability.csv', [['Medicine', 'Batch', 'Warehouse', 'Units', 'Expiry', 'Reorder level', 'Status'], ...rows.map((r) => [r.name, r.batch, r.warehouse, r.qty, r.expiry, r.min, BS_LABEL[r.st][0]])])}><Download className="w-4 h-4" />Export</button>} />
+    <PublicProductImageScan products={scope.products} disabled={isLoading}/>
     <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
       <Kpi label="Units available" value={availableUnits(batches).toLocaleString()} Icon={Boxes} tone="bg-blue-50 text-blue-600" />
       <Kpi label="Batches" value={batches.length} Icon={Package} tone="bg-violet-50 text-violet-600" />
@@ -103,7 +106,7 @@ export function InventoryAvailability({ ws }: { ws: Workspace }) {
     </div>
     <div className={`${cardCls} overflow-x-auto`}>
       <table className="w-full text-sm"><thead className="bg-[#0F2A5F] text-white text-[11px] text-left"><tr>{['Medicine', 'Batch No.', 'Warehouse', 'Available units', 'Expiry date', 'Reorder level', 'Status'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
-        <tbody>{pageRows.map((r) => <tr key={r.id} className="border-t border-slate-100"><td className="px-3 py-2"><div className="font-bold">{r.name}</div><div className="text-[11px] text-slate-500">{r.detail}</div></td><td className="px-3">{r.batch}</td><td className="px-3">{r.warehouse}</td><td className="px-3">{r.qty.toLocaleString()}</td><td className="px-3">{day(r.expiry)}</td><td className="px-3">{r.min}</td><td className="px-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${BS_LABEL[r.st][1]}`}>{BS_LABEL[r.st][0]}</span></td></tr>)}</tbody></table>
+        <tbody>{pageRows.map((r) => <tr key={r.id} className="border-t border-slate-100"><td className="px-3 py-2"><div className="flex items-center gap-2"><span className="w-12 h-12 shrink-0">{scope.products.find(p=>p.id===r.product_id)&&<ProductImage product={scope.products.find(p=>p.id===r.product_id)!} src={scope.products.find(p=>p.id===r.product_id)?.image_src}/>}</span><span className="font-bold">{r.name}</span></div><div className="text-[11px] text-slate-500">{r.detail}</div></td><td className="px-3">{r.batch}</td><td className="px-3">{r.warehouse}</td><td className="px-3">{r.qty.toLocaleString()}</td><td className="px-3">{day(r.expiry)}</td><td className="px-3">{r.min}</td><td className="px-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${BS_LABEL[r.st][1]}`}>{BS_LABEL[r.st][0]}</span></td></tr>)}</tbody></table>
       {rows.length === 0 && <Empty text={error?.message ?? scope.error?.message ?? (isLoading ? 'Loading…' : 'No batches match.')} />}
       <div className="flex justify-between items-center p-3 text-xs text-slate-500">Showing {rows.length ? currentPage * 20 + 1 : 0}–{Math.min(rows.length, currentPage * 20 + 20)} of {rows.length} batches
         <span className="flex gap-2"><button className={ghostBtn} disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Prev</button><button className={ghostBtn} disabled={(currentPage + 1) * 20 >= rows.length} onClick={() => setPage(currentPage + 1)}>Next</button></span></div>

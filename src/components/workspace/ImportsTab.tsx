@@ -1,3 +1,4 @@
+import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Papa from 'papaparse';
@@ -17,11 +18,12 @@ import { assignProductImportBranch, selectedImportBranch } from '@/lib/import-br
 import { HEADER_ALIASES, normalizeImportValue } from '@/lib/import-normalize';
 import { useServerFn } from '@tanstack/react-start';
 import { aiMapImportColumns } from '@/lib/import-suggestions.functions';
-import { matchPhotosToRows } from '@/lib/import-photos';
+import { matchPhotosToRows } from "@/lib/import-photos";
 import { aiMatchProductPhoto } from '@/lib/import-photos.functions';
 const shrink=(f:File)=>new Promise<string>((ok,no)=>{const img=new Image();const u=URL.createObjectURL(f);img.onload=()=>{const k=Math.min(1,512/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.8));};img.onerror=()=>no(new Error('Unreadable image'));img.src=u;});
 import { supabase } from '@/integrations/supabase/client';
 import { Sparkles, ImageIcon } from 'lucide-react';
+import { ProductImageBackfill } from "./ProductImageBackfill";
 
 function download(name:string,text:string){const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
 export function ImportsTab({ws}:{ws:Workspace}) {
@@ -69,6 +71,19 @@ export function ImportsTab({ws}:{ws:Workspace}) {
   {branchRequired&&branchesQuery.error&&<p role="alert" className="text-sm text-destructive">Could not load branches.<Button variant="outline" onClick={()=>void branchesQuery.refetch()}>Retry</Button></p>}
   {branchRequired&&!branchesQuery.isPending&&!branchesQuery.error&&branches.filter(b=>b.is_active&&b.code.trim()).length===0&&<p role="status" className="text-sm text-muted-foreground">No active branch available.</p>}
   {editable&&<label className="flex items-center gap-3 border border-dashed border-border rounded-lg p-4 text-sm"><Upload/><input aria-label="Upload import file" type="file" accept=".csv,.xlsx" disabled={busy||branchBlocked} onChange={e=>{const f=e.target.files?.[0];if(f){setFile(f);void load(f);}}}/></label>}
+  {module === "products" && !existingQuery.isPending && !existingQuery.error && <PublicProductImageScan products={existing.map(p=>({name:p["name"]??"",strength:p["strength"],dosage_form:p["dosage_form"],image_url:p["image_url"]}))} disabled={busy}/>}
+  {module === "products" && editable && (
+    <ProductImageBackfill
+      ws={ws}
+      products={existing}
+      loading={existingQuery.isPending}
+      error={existingQuery.error}
+      disabled={busy}
+      onRefresh={async () => {
+        await existingQuery.refetch();
+      }}
+    />
+  )}
   {sheets.length>1&&<label>Worksheet<select aria-label="Worksheet" className={inputCls} value={sheet} onChange={e=>{setSheet(e.target.value);if(file)void load(file,e.target.value);}}>{sheets.map(s=><option key={s}>{s}</option>)}</select></label>}
   {headers.length>0&&<><h3 className="font-bold">Column mapping · {source.length} rows</h3><div className="grid sm:grid-cols-3 gap-3">{model.fields.map(f=><label className="text-xs" key={f.key}>{f.key}{f.required?' *':''}<select aria-label={`Map ${f.key}`} className={inputCls} value={mapping[f.key]??''} onChange={e=>{setMapping(m=>({...m,[f.key]:e.target.value}));setRows([]);}}><option value="">Default / empty</option>{headers.map(h=><option key={h}>{h}</option>)}</select></label>)}</div><div className="flex flex-wrap gap-2">{editable&&<PlanFeatureGate ws={ws} feature="import_ai"><Button variant="outline" disabled={busy||!source.length} onClick={()=>void runAiMap()}><Sparkles/>AI read my columns</Button></PlanFeatureGate>}<Button disabled={busy||branchBlocked||!source.length} onClick={()=>{if(branchBlocked)return;const mapped=source.map(values=>Object.fromEntries(model.fields.map(f=>[f.key,mapping[f.key]?normalizeImportValue(f,values[headers.indexOf(mapping[f.key]??'')]??''):f.default??''])));setExcluded(new Set());setRows(module==='products'?fillBarcodes(assignProductImportBranch(mapped,selectedBranch)):mapped);}}>Preview and validate</Button></div></>}
   {rows.length>0&&<><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">Preview · {rows.length} records · {errors.length} errors</h3>{errors.length>0&&<Button variant="outline" onClick={()=>download(`${module}-errors.csv`,Papa.unparse(errors.map(e=>({...rows[e.row-2],row:e.row,column:e.column,reason:e.reason}))))}><Download/>Error report</Button>}</div>

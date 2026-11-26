@@ -347,13 +347,13 @@ export class PharmacyService {
   // ==========================================
   static async getProducts(): Promise<ProductItem[]> {
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const { data, error } = await allRows((from,to)=>supabase.from('products').select('*').order('id').range(from,to));
 
       if (!error && data) {
+        const images=await signProductImages(data.map(p=>p.image_url).filter((p):p is string=>!!p));
+        const signed=new Map(images.map(p=>[p.path,p.signedUrl]));
         return data.map((p: any) => ({
+          strength:p.strength??'',dosage_form:p.dosage_form??'',image_path:p.image_url??null,image_src:p.image_url?signed.get(p.image_url)??null:null,
           id: p.id,
           pharmacy_id: p.pharmacy_id,
           name: p.name,
@@ -1090,10 +1090,31 @@ export class EntryService {
     if(!id&&row['email']&&(module==='staff'||module==='suppliers'))try{await sendRecordEmail({data:{kind:module==='staff'?'pharmacy_invites':'suppliers',id:String(data),invite:module==='staff'}});}catch(e){toast.error(e instanceof Error?e.message:'Record saved; email failed. Use Send email to retry.');}
     return String(data);
   }
-  static async photo(pid:string,id:string,file:File) {
+  private static validatePhoto(file:File) {
     if(file.size>5*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPG, PNG or WebP under 5 MB');
+  }
+  private static async uploadPhoto(pid:string,file:File) {
+    this.validatePhoto(file);
     const path=`${pid}/${crypto.randomUUID()}`;const {error}=await supabase.storage.from('product-images').upload(path,file);fail(error);
+    return path;
+  }
+  static async photo(pid:string,id:string,file:File) {
+    const path=await this.uploadPhoto(pid,file);
     const {error:update}=await supabase.from('products').update({image_url:path}).eq('id',id).eq('pharmacy_id',pid);fail(update);
+  }
+  static async photoIfMissing(pid:string,id:string,file:File) {
+    const path=await this.uploadPhoto(pid,file);
+    const {data,error}=await supabase.from('products').update({image_url:path}).eq('id',id).eq('pharmacy_id',pid).or('image_url.is.null,image_url.eq.').select('id').maybeSingle();
+    if(error){
+      const {error:removeError}=await supabase.storage.from('product-images').remove([path]);
+      if(removeError)throw new Error(`Could not attach product photo: ${error.message}. Temporary upload cleanup failed: ${removeError.message}`);
+      fail(error);
+    }
+    if(!data){
+      const {error:removeError}=await supabase.storage.from('product-images').remove([path]);
+      if(removeError)throw new Error(`This product already has a photo or is no longer available. Cleanup failed: ${removeError.message}`);
+      throw new Error('This product already has a photo or is no longer available. No existing photo was changed.');
+    }
   }
   static async import(pid: string,module: EntryModule,rows: EntryRow[],fileName: string) {
     const bytes = new TextEncoder().encode(JSON.stringify({module,rows}));
@@ -1835,7 +1856,7 @@ export class SupplierPortalService {
     const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pid,_branches:branchIds,_from:a,_to:b}));
     fail(error);
     return (data ?? []).map((b: any) => ({
-      id: b.id as string, batch: b.batch_number as string, qty: Number(b.quantity || 0), expiry: b.expiry_date as string,
+      id: b.id as string, product_id: b.product_id as string, batch: b.batch_number as string, qty: Number(b.quantity || 0), expiry: b.expiry_date as string,
       name: b.products?.name ?? 'Product', detail: [b.products?.strength, b.products?.dosage_form].filter(Boolean).join(' · '),
       min: Number(b.products?.min_stock_level || 0), price: Number(b.products?.selling_price || 0), warehouse: b.branches?.name ?? 'Main',
     }));

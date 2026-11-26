@@ -78,6 +78,10 @@ export interface Customer {
 }
 
 export interface ProductItem {
+  strength?: string;
+  dosage_form?: string;
+  image_src?: string | null;
+  image_path?: string | null;
   id: string;
   pharmacy_id?: string;
   pharmacy_name?: string;
