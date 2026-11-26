@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pill } from "lucide-react";
 import { detectPublicProductImages } from "@/lib/public-product-images.functions";
 import {
   publicImageQueryKey,
   type ImageIdentity,
   type PublicProductImage,
 } from "@/lib/public-product-images";
+
+export const DEFAULT_PRODUCT_IMAGE = "/images/default-medicine.jpg";
 
 function ImageCredit({ image, className }: { image: PublicProductImage; className: string }) {
   return (
@@ -91,34 +92,26 @@ export function ProductImage({
     gcTime: 86400000,
     retry: false,
   });
-  const image = src || lookup.data?.url;
-  if (!image || image === failed)
-    return (
-      <span
-        ref={host}
-        className={`${className} flex items-center justify-center`}
-        title={
-          lookup.isFetching
-            ? "Detecting product image…"
-            : lookup.isError
-              ? "Image lookup unavailable; retry from Detect missing images"
-              : "No reliable public product image found"
-        }
-      >
-        <Pill className="w-5 h-5 opacity-40" />
-      </span>
-    );
+  const candidate = src || lookup.data?.url;
+  const isDefault = !candidate || candidate === failed;
+  const image = isDefault ? DEFAULT_PRODUCT_IMAGE : candidate;
   return (
-    <span ref={host} className={`${className} relative block`}>
+    <span
+      ref={host}
+      className={`${className} relative block`}
+      title={isDefault ? "AfyaDawa default medicine photo" : undefined}
+    >
       <img
         src={image}
         alt={product.name}
         className="w-full h-full object-contain"
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(image)}
+        onError={() => {
+          if (!isDefault) setFailed(image);
+        }}
       />
-      {!src && lookup.data && showCredit && (
+      {!isDefault && !src && lookup.data && showCredit && (
         <ImageCredit
           image={lookup.data}
           className="absolute bottom-0 left-0 right-0 truncate bg-white/90 text-[9px] text-blue-700 px-0.5"
