@@ -22,8 +22,8 @@ export const analyzePrescription = createServerFn({ method: 'POST' })
       (sb.rpc as any)('workspace_products',{_pharmacy:data.pharmacyId,_branches:[data.branchId],_catalogue:false,_from:0,_to:999}),
       (sb.rpc as any)('workspace_batches',{_pharmacy:data.pharmacyId,_branches:[data.branchId],_from:0,_to:999}),
     ]);
-    const products={...productResult,data:(productResult.data??[]) as {id:string;name:string;strength:string;is_active:boolean}[]};
-    const batches={...batchResult,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
+    const products={error:productResult.error as {message:string}|null,data:(productResult.data??[]) as {id:string;name:string;strength:string;is_active:boolean}[]};
+    const batches={error:batchResult.error as {message:string}|null,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
     if (products.error || batches.error) throw new Error('Could not read the pharmacy inventory.');
     // Never present truncated stock or catalogue as complete.
     if (products.data.length >= 1000 || batches.data.length >= 1000) throw new Error('This inventory is too large for one analysis. Please use the medicine picker.');

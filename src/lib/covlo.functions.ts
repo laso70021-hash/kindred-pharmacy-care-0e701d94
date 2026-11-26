@@ -41,8 +41,8 @@ export const askCovlo = createServerFn({ method: 'POST' })
       sb.from('wholesale_orders').select('order_number,status,total_amount,created_at,buyer_pharmacy_id,supplier_id').or(`buyer_pharmacy_id.eq.${pid},supplier_id.eq.${pid}`).order('created_at', { ascending: false }).limit(15),
       (()=>{let q=sb.from('prescriptions').select('status').eq('pharmacy_id',pid).eq('status','pending').limit(200);return data.branchId?q.eq('branch_id',data.branchId):q;})(),
     ]);
-    const products={...productResult,data:(productResult.data??[]) as {id:string;name:string;strength:string;min_stock_level:number}[]};
-    const batches={...batchResult,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
+    const products={error:productResult.error as {message:string}|null,data:(productResult.data??[]) as {id:string;name:string;strength:string;min_stock_level:number}[]};
+    const batches={error:batchResult.error as {message:string}|null,data:(batchResult.data??[]) as {product_id:string;quantity:number;expiry_date:string}[]};
     if(products.error||batches.error||sales.error||orders.error||rx.error)throw new Error('Could not read authorized business context.');
     const stock = new Map<string, number>(); const soon = Date.now() + 90 * 864e5; let expiring = 0;
     for (const b of batches.data ?? []) { stock.set(b.product_id, (stock.get(b.product_id) ?? 0) + b.quantity); if (b.quantity > 0 && new Date(b.expiry_date).getTime() < soon) expiring++; }
