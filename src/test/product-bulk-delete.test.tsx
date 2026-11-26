@@ -1,0 +1,122 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProductsCanvas } from "@/components/workspace/ProductsCanvas";
+import { DeleteProductsDialog } from "@/components/workspace/DeleteProductsDialog";
+import type { WsProduct } from "@/lib/pharmacy-types";
+
+vi.mock("@/components/common/ProductImage", () => ({ ProductImage: () => null }));
+const product = (n: number): WsProduct => ({
+  id: `p${n}`,
+  name: `Medicine ${n}`,
+  sku: `SKU${n}`,
+  generic_name: "",
+  category: "General",
+  barcode: "",
+  dosage_form: "Tablet",
+  strength: "",
+  cost_price: 0,
+  selling_price: 0,
+  min_stock_level: 0,
+  is_active: true,
+  is_prescription_required: false,
+  image_path: null,
+  image_src: null,
+  stock: 0,
+  stock_by_branch: { a: 0 },
+  branch_ids: ["a"],
+  nearest_expiry: null,
+  created_at: "2026-11-26",
+});
+const products = Array.from({ length: 23 }, (_, i) => product(i + 1));
+const props = {
+  products,
+  batches: [],
+  branches: [
+    { id: "a", name: "HQ" },
+    { id: "b", name: "Pongwe" },
+  ],
+  branch: "a",
+  allowAll: true,
+  onBranchChange: vi.fn(),
+  onEdit: vi.fn(),
+  onStock: vi.fn(),
+  editable: true,
+};
+afterEach(() => cleanup());
+describe("inventory bulk deletion selection", () => {
+  it("keeps explicit selections across pages and submits only the selected products", () => {
+    const remove = vi.fn();
+    render(<ProductsCanvas {...props} onBulkDelete={remove} />);
+    fireEvent.click(screen.getByLabelText("Select Medicine 1 (SKU1)"));
+    fireEvent.click(screen.getByText("Next", { selector: "button" }));
+    fireEvent.click(screen.getByLabelText("Select Medicine 7 (SKU7)"));
+    fireEvent.click(screen.getByText("Delete selected (2)", { selector: "button" }));
+    expect(remove).toHaveBeenCalledWith([products[0], products[6]]);
+  });
+  it("selects all matching products beyond the current page and clears after filter changes", () => {
+    const remove = vi.fn();
+    render(<ProductsCanvas {...props} onBulkDelete={remove} />);
+    fireEvent.click(screen.getByText("Select all matching (23)", { selector: "button" }));
+    fireEvent.click(screen.getByText("Delete selected (23)", { selector: "button" }));
+    expect(remove).toHaveBeenCalledWith(expect.arrayContaining(products));
+    expect(remove.mock.calls[0]?.[0]).toHaveLength(23);
+    fireEvent.change(screen.getByPlaceholderText("Search products by name, SKU or barcode..."), {
+      target: { value: "Medicine 23" },
+    });
+    expect(screen.getByText("Delete selected (0)", { selector: "button" })).toBeDisabled();
+    expect(screen.getByLabelText("Select Medicine 23 (SKU23)")).not.toBeChecked();
+  });
+  it("selects only the current page with its header checkbox and drops selections on branch changes", () => {
+    const remove = vi.fn();
+    const { rerender } = render(<ProductsCanvas {...props} onBulkDelete={remove} />);
+    fireEvent.click(screen.getByLabelText("Select products on this page"));
+    expect(screen.getByText("Delete selected (20)", { selector: "button" })).toBeEnabled();
+    rerender(<ProductsCanvas {...props} branch="b" onBulkDelete={remove} />);
+    expect(screen.getByText("Delete selected (0)", { selector: "button" })).toBeDisabled();
+  });
+  it("hides selection and bulk deletion when delete permission is absent", () => {
+    render(<ProductsCanvas {...props} canDelete={false} onBulkDelete={vi.fn()} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete selected/ })).not.toBeInTheDocument();
+  });
+});
+describe("product deletion confirmation", () => {
+  it("requires the exact confirmation text, explains catalogue scope, and supports cancellation", () => {
+    const confirm = vi.fn(),
+      cancel = vi.fn();
+    render(
+      <DeleteProductsDialog
+        products={products.slice(0, 2)}
+        busy={false}
+        onConfirm={confirm}
+        onCancel={cancel}
+      />,
+    );
+    expect(screen.getByText(/business catalogue across all branches/)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Permanently delete 2 products" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
+      target: { value: "delete" },
+    });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
+      target: { value: "DELETE" },
+    });
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it("blocks repeat deletion and cancellation while the request is running", () => {
+    const confirm = vi.fn(),
+      cancel = vi.fn();
+    render(
+      <DeleteProductsDialog products={[products[0]!]} busy onConfirm={confirm} onCancel={cancel} />,
+    );
+    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+});

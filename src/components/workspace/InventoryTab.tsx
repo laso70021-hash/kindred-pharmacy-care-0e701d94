@@ -1,6 +1,9 @@
+import { useProductSelection } from '@/hooks/useProductSelection';
+import { ProductBulkActions } from './ProductBulkActions';
+import { DeleteProductsDialog } from './DeleteProductsDialog';
 import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { ProductImage } from '@/components/common/ProductImage';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, PackagePlus, Search, Box, Upload } from 'lucide-react';
@@ -33,6 +36,9 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete,setPendingDelete]=useState<{pid:string;branch:string;products:WsProduct[]}|null>(null);
+  const [selectionRevision,setSelectionRevision]=useState(0);
+  useEffect(()=>{setPendingDelete(null);},[pid,branch,canDelete]);
   const changeBranch = (id: string) => { setEditing(null); setReceiving(null); setBranch(id); };
 
   const refresh = () => {
@@ -44,14 +50,24 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
     setBusy(true);
     try { await fn(); toast.success(ok); refresh(); } catch (err) { toast.error(errorText(err)); } finally { setBusy(false); }
   };
-  const removeProducts = (ps: WsProduct[], question: string) => {
-    if (!confirm(question)) return;
+  const removeProducts = (ps: WsProduct[]) => {
+    if (!canDelete || busy) return;
+    const allowed=new Set(products.map(p=>p.id));
+    const selected=[...new Map(ps.filter(p=>allowed.has(p.id)).map(p=>[p.id,p])).values()];
+    if(selected.length)setPendingDelete({pid,branch,products:selected});
+  };
+  const confirmDelete = async () => {
+    if(!pendingDelete||pendingDelete.pid!==pid||pendingDelete.branch!==branch||!canDelete||busy)return;
     setBusy(true);
-    WorkspaceService.deleteProducts(pid, ps.map((p) => p.id)).then(({ deleted, kept }) => {
-      if (deleted) toast.success(`Deleted ${deleted} product(s)${kept ? ` · ${kept} kept (have sales history)` : ''}`);
-      else toast.error('Not deleted: this product has sales or purchase history. Mark it inactive instead.');
-      refresh(); void qc.invalidateQueries({ queryKey: ['entry', pid] });
-    }).catch((err) => toast.error(errorText(err))).finally(() => setBusy(false));
+    try {
+      const {deleted,kept}=await WorkspaceService.deleteProducts(pid,pendingDelete.products.map(p=>p.id));
+      if(deleted)toast.success(`Deleted ${deleted} product(s)${kept?` · ${kept} kept (stock, history or access restrictions)`:''}`);
+      else toast.info(`${kept} product(s) kept because of stock, history or access restrictions. Mark products inactive if needed.`);
+      setPendingDelete(null);setSelectionRevision(v=>v+1);
+    } catch(error){toast.error(errorText(error));}
+    finally {
+      refresh();void qc.invalidateQueries({queryKey:['entry',pid]});void qc.invalidateQueries({queryKey:['entry-refs',pid]});void qc.invalidateQueries({queryKey:['ws',pid,'entry-refs']});setBusy(false);
+    }
   };
   /** Full saved record for the edit form, with its latest stock batch details. */
   const editInitial = (id: string) => {
@@ -64,6 +80,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   };
   const qty = (p: WsProduct) => (branch ? p.stock_by_branch[branch] || 0 : p.stock);
   const shown = products.filter((p) => `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
+  const gridSelection=useProductSelection(shown,JSON.stringify([pid,branch,q,view,canDelete,selectionRevision]));
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? '—';
 
   return (
@@ -90,8 +107,9 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
         <InventoryBranchSelect className={`${inputCls.replace('w-full ', '')} w-44`} branches={branches} value={branch} onChange={changeBranch} allowAll={allowAll} />
       </div>}
 
+      {view==='grid'&&canDelete&&!error&&!isLoading&&<ProductBulkActions count={gridSelection.selected.length} total={gridSelection.total} disabled={busy} onSelectAll={gridSelection.selectAll} onClear={gridSelection.clear} onDelete={()=>removeProducts(gridSelection.selected)}/>}
       {error ? <Empty>{errorText(error)}</Empty> : isLoading ? <Empty>Loading…</Empty> : view === 'table' ? (
-        <ProductsCanvas key={`${pid}:${branch}`} products={products} batches={batches} branches={branches} branch={branch} onBranchChange={changeBranch} allowAll={allowAll} canViewBuying={buying} canViewSelling={selling} canValue={hasPermission(ws,'inventory.valuation')} canReceive={canReceive} canDelete={canDelete} canExport={hasPermission(ws,'products.export')} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onDeleteOutOfStock={(ps) => removeProducts(ps, `Permanently delete ${ps.length} out-of-stock product(s)? Products with sales history will be kept.`)} onDelete={(p) => removeProducts([p], `Are you sure you want to delete "${p.name}"? This action cannot be undone. Products with sales or purchase history are kept to protect records.`)} />
+        <ProductsCanvas key={`${pid}:${branch}`} products={products} batches={batches} branches={branches} branch={branch} onBranchChange={changeBranch} allowAll={allowAll} canViewBuying={buying} canViewSelling={selling} canValue={hasPermission(ws,'inventory.valuation')} canReceive={canReceive} canDelete={canDelete} canExport={hasPermission(ws,'products.export')} editable={editable} onEdit={(p) => setEditing(p)} onStock={(p) => setReceiving(p.id)} onBulkDelete={removeProducts} deleting={busy} selectionRevision={selectionRevision} onDeleteOutOfStock={removeProducts} onDelete={(p)=>removeProducts([p])} />
       ) : view === 'grid' ? (
         shown.length === 0 ? <Empty>No inventory recorded in this branch. Receive stock from the organization catalogue to get started.</Empty> : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -99,7 +117,8 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
               const st = stockState(qty(p), p.min_stock_level);
               return (
                 <div key={p.id} className={`${cardCls} overflow-hidden flex flex-col ${p.is_active ? '' : 'opacity-50'}`}>
-                  <div className="aspect-square bg-slate-50 flex items-center justify-center">
+                  <div className="aspect-square bg-slate-50 flex items-center justify-center relative">
+                    {canDelete&&<label className="absolute top-2 left-2 z-10 rounded-md bg-white p-2 shadow-sm"><input type="checkbox" aria-label={`Select ${p.name} (${p.sku||p.id})`} disabled={busy} checked={gridSelection.ids.has(p.id)} onChange={()=>gridSelection.toggle(p.id)}/></label>}
                     {<ProductImage product={p} src={p.image_src}/>}
                   </div>
                   <div className="p-3 space-y-1.5 flex-1 flex flex-col">
@@ -140,6 +159,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
         </div>
       )}
 
+      {pendingDelete&&canDelete&&pendingDelete.pid===pid&&pendingDelete.branch===branch&&<DeleteProductsDialog key={pendingDelete.products.map(p=>p.id).join()} products={pendingDelete.products} busy={busy} onCancel={()=>setPendingDelete(null)} onConfirm={()=>void confirmDelete()}/>}
       {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
       {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const prev=editing.id?editInitial(editing.id):undefined;const out=prev&&prev['batch_number']&&row['batch_number']===prev['batch_number']&&row['branch_code']===prev['branch_code']?{...row,quantity:''}:row;await EntryService.save(pid,'products',out,editing.id);toast.success(editing.id?'Product updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
       {receiving !== null && <EntryForm module="batches" initial={{product_sku:products.find(p=>p.id===receiving)?.sku??'',branch_code:branches.find(b=>b.id===branch)?.code??''}} references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{await EntryService.save(pid,'batches',row);refresh();}} />}

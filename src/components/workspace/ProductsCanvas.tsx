@@ -1,3 +1,5 @@
+import { useProductSelection } from '@/hooks/useProductSelection';
+import { ProductBulkActions } from './ProductBulkActions';
 import { ProductImage } from '@/components/common/ProductImage';
 import { useMemo, useState } from 'react';
 import { Tag, CircleDollarSign, ShoppingBag, AlertTriangle, CalendarClock, CalendarX, Search, ArrowUpDown, Eye, MoreVertical, Building2, LayoutGrid, Layers, CalendarDays, Download, ArrowUp, Check, Trash2 } from 'lucide-react';
@@ -13,12 +15,15 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 const TONES = ['bg-blue-50 text-blue-600', 'bg-purple-50 text-purple-600', 'bg-emerald-50 text-emerald-600', 'bg-sky-50 text-sky-600', 'bg-rose-50 text-rose-600', 'bg-amber-50 text-amber-600'];
 const pillCls = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30';
 
-export function ProductsCanvas({ products, batches, branches, branch, onBranchChange, allowAll, onEdit, onStock, editable, onDeleteOutOfStock, onDelete, canViewBuying=true, canViewSelling=true, canExport=true, canReceive=editable, canDelete=editable, canValue=true }: {
+export function ProductsCanvas({ products, batches, branches, branch, onBranchChange, allowAll, onEdit, onStock, editable, onDeleteOutOfStock, onDelete, onBulkDelete, deleting=false, selectionRevision=0, canViewBuying=true, canViewSelling=true, canExport=true, canReceive=editable, canDelete=editable, canValue=true }: {
   products: WsProduct[]; batches: WsBatch[]; branches: { id: string; name: string }[];
   branch: string; onBranchChange: (id: string) => void; allowAll: boolean;
   onEdit: (p: WsProduct) => void; onStock: (p: WsProduct) => void; editable: boolean;
   onDeleteOutOfStock?: (products: WsProduct[]) => void;
   onDelete?: (product: WsProduct) => void;
+  onBulkDelete?: (products: WsProduct[]) => void;
+  deleting?: boolean;
+  selectionRevision?: number;
   canViewBuying?:boolean;canViewSelling?:boolean;canExport?:boolean;canReceive?:boolean;canDelete?:boolean;canValue?:boolean;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>('all');
@@ -47,6 +52,8 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
     return [...r].sort((a, b) => { const A = val(a), B = val(b); const c = typeof A === 'number' ? A - (B as number) : String(A).localeCompare(String(B)); return sort.asc ? c : -c; });
   }, [products, bBatches, filter, q, from, to, sort, category, branch]);
 
+  const selection=useProductSelection(rows.map(r=>r.product),JSON.stringify([branch,q,category,filter,from,to,canDelete,selectionRevision]));
+  const bulkEnabled=canDelete&&!!onBulkDelete;
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const cur = Math.min(page, pages);
   const shown = rows.slice((cur - 1) * size, cur * size);
@@ -99,13 +106,15 @@ export function ProductsCanvas({ products, batches, branches, branch, onBranchCh
         <button onClick={download} disabled={!canExport || !rows.length} title="Download CSV" className={`${pillCls} inline-flex items-center gap-1.5 text-blue-700 border-blue-200 disabled:opacity-50`}><Download className="w-4 h-4" /> CSV</button>
       </div>
 
+      {bulkEnabled&&<ProductBulkActions count={selection.selected.length} total={selection.total} disabled={deleting} onSelectAll={selection.selectAll} onClear={selection.clear} onDelete={()=>onBulkDelete?.(selection.selected)}/>}
       <div className={`${cardCls} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm min-w-[1040px]">
-            <thead className="bg-blue-800 text-white"><tr><th className="py-3.5 px-4 font-bold">S/N</th>{th('Product Details', 'name')}{th('Quantity', 'quantity')}{th('Selling Unit', 'unit')}{th('Buying Price (TZS)', 'cost')}{th('Selling Price (TZS)', 'sell')}{th('Cost Markup', 'markup')}{th('Profit Margin', 'margin')}{th('Batch No', 'batch')}<th className="py-3.5 px-3 font-bold text-center">Actions</th></tr></thead>
+            <thead className="bg-blue-800 text-white"><tr>{bulkEnabled&&<th className="px-3"><input type="checkbox" aria-label="Select products on this page" disabled={deleting||!shown.length} checked={!!shown.length&&shown.every(r=>selection.ids.has(r.product.id))} ref={input=>{if(input)input.indeterminate=shown.some(r=>selection.ids.has(r.product.id))&&!shown.every(r=>selection.ids.has(r.product.id));}} onChange={()=>selection.toggleMany(shown.map(r=>r.product.id))}/></th>}<th className="py-3.5 px-4 font-bold">S/N</th>{th('Product Details', 'name')}{th('Quantity', 'quantity')}{th('Selling Unit', 'unit')}{th('Buying Price (TZS)', 'cost')}{th('Selling Price (TZS)', 'sell')}{th('Cost Markup', 'markup')}{th('Profit Margin', 'margin')}{th('Batch No', 'batch')}<th className="py-3.5 px-3 font-bold text-center">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {shown.length === 0 ? <tr><td colSpan={10} className="py-12 text-center text-slate-400 font-semibold">No products match these filters.</td></tr> : shown.map((r, i) => (
+              {shown.length === 0 ? <tr><td colSpan={bulkEnabled?11:10} className="py-12 text-center text-slate-400 font-semibold">No products match these filters.</td></tr> : shown.map((r, i) => (
                 <tr key={r.key} className="hover:bg-slate-50/70">
+                  {bulkEnabled&&<td className="px-3"><input type="checkbox" aria-label={`Select ${r.product.name} (${r.product.sku||r.product.id})`} disabled={deleting} checked={selection.ids.has(r.product.id)} onChange={()=>selection.toggle(r.product.id)}/></td>}
                   <td className="py-3 px-4 text-slate-700">{(cur - 1) * size + i + 1}</td>
                   <td className="px-3 py-2.5"><div className="flex items-center gap-3">
                     <div className={`w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center shrink-0 ${TONES[((cur - 1) * size + i) % TONES.length]}`}>{<ProductImage product={r.product} src={r.product.image_src}/>}</div>
