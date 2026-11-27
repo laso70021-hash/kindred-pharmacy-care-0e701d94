@@ -46,11 +46,11 @@ interface StatusRow {
 export function effectiveStatus(row: StatusRow, now: Date = new Date()): AccountStatus {
   const s = row.status;
   if (s === 'trial') {
-    if (!row.trial_ends_at || new Date(row.trial_ends_at) <= now) return 'expired';
+    if (!row.trial_ends_at || !Number.isFinite(new Date(row.trial_ends_at).getTime()) || new Date(row.trial_ends_at) <= now) return 'expired';
     return 'trial';
   }
   if (s === 'active') {
-    if (row.subscription_ends_at && new Date(row.subscription_ends_at) <= now) return 'expired';
+    if (row.subscription_ends_at && (!Number.isFinite(new Date(row.subscription_ends_at).getTime()) || new Date(row.subscription_ends_at) <= now)) return 'expired';
     return 'active';
   }
   if (s === 'pending' || s === 'suspended' || s === 'rejected' || s === 'expired') return s;
@@ -60,6 +60,7 @@ export function effectiveStatus(row: StatusRow, now: Date = new Date()): Account
 export function daysLeft(dateIso: string | null | undefined, now: Date = new Date()): number {
   if (!dateIso) return 0;
   const ms = new Date(dateIso).getTime() - now.getTime();
+  if (!Number.isFinite(ms)) return 0;
   return Math.max(0, Math.ceil(ms / 86_400_000));
 }
 

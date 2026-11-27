@@ -1,6 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, rootRouteId } from "@tanstack/react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Service-worker registration is a browser build concern, not route matching.
+vi.mock("@/components/pwa/PwaStatus", () => ({ PwaStatus: () => null }));
 
 import { routeTree } from "@/routeTree.gen";
 

@@ -1,3 +1,5 @@
+import {useOffline} from '@/components/pwa/OfflineProvider';
+import {useOnline} from '@/hooks/useOnline';
 import { useProductSelection } from '@/hooks/useProductSelection';
 import { ProductBulkActions } from './ProductBulkActions';
 import { DeleteProductsDialog } from './DeleteProductsDialog';
@@ -20,12 +22,13 @@ import { hasPermission } from '@/lib/access';
 
 export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: string; onImport?: (() => void) | undefined }) {
   const pid = ws.id;
+  const offline=useOffline(),online=useOnline();
   const qc = useQueryClient();
   const editable = can(ws, 'manageStock', ws.status);
   const canCreate=hasPermission(ws,'products.create',null,true);
   const canReceive=hasPermission(ws,'inventory.receive',ws.active_branch_id??null,true);
   const canAdjust=hasPermission(ws,'inventory.adjust',ws.active_branch_id??null,true);
-  const canDelete=hasPermission(ws,'products.delete',null,true);
+  const canDelete=online&&hasPermission(ws,'products.delete',null,true);
   const buying=hasPermission(ws,'prices.buying');
   const selling=hasPermission(ws,'prices.selling');
   const { products, batches, branches, branch, setBranch, allowAll, isLoading, error, key } = useInventoryScope(ws);
@@ -162,7 +165,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       {pendingDelete&&canDelete&&pendingDelete.pid===pid&&pendingDelete.branch===branch&&<DeleteProductsDialog key={pendingDelete.products.map(p=>p.id).join()} products={pendingDelete.products} busy={busy} onCancel={()=>setPendingDelete(null)} onConfirm={()=>void confirmDelete()}/>}
       {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
       {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const prev=editing.id?editInitial(editing.id):undefined;const out=prev&&prev['batch_number']&&row['batch_number']===prev['batch_number']&&row['branch_code']===prev['branch_code']?{...row,quantity:''}:row;await EntryService.save(pid,'products',out,editing.id);toast.success(editing.id?'Product updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
-      {receiving !== null && <EntryForm module="batches" initial={{product_sku:products.find(p=>p.id===receiving)?.sku??'',branch_code:branches.find(b=>b.id===branch)?.code??''}} references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{await EntryService.save(pid,'batches',row);refresh();}} />}
+      {receiving !== null && <EntryForm module="batches" initial={{product_sku:products.find(p=>p.id===receiving)?.sku??'',branch_code:branches.find(b=>b.id===branch)?.code??''}} references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{const target=branches.find(b=>b.code.toLowerCase()===row['branch_code']?.trim().toLowerCase());if(!target)throw new Error('Choose an available branch');const saved=await offline.capture({pharmacyId:pid,branchId:target.id,kind:'receive',payload:row,summary:`Receive ${row['quantity']} × ${row['product_sku']} (${target.name})`});toast.success(saved.status==='synced'?'Stock received':'Stock receipt saved on device — pending sync/review');refresh();}} />}
 
     </div>
   );

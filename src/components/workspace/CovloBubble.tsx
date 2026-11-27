@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Send, X, Sparkles } from 'lucide-react';
 import { askCovlo } from '@/lib/covlo.functions';
+import { readCovloStream } from '@/lib/covlo-client';
+import { CovloAvatar } from './CovloAvatar';
+import { useOnline } from '@/hooks/useOnline';
 import type { Workspace } from '@/lib/pharmacy-types';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -13,6 +16,7 @@ const QUICK = [
 
 /** Floating Covlo bubble: answers platform and business questions from live data on every workspace page. */
 export function CovloBubble({ ws }: { ws: Workspace }) {
+  const online = useOnline();
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [thread, setThread] = useState<string | null>(null);
@@ -20,15 +24,20 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
-  useEffect(() => { setMsgs([]); setThread(null); }, [ws.id]);
+  useEffect(() => { setMsgs([]); setThread(null); }, [ws.id, ws.active_branch_id]);
 
   const send = async (text: string) => {
-    const t = text.trim(); if (!t || busy) return;
+    const t = text.trim(); if (!t || busy || !online) return;
     setMsgs((m) => [...m, { role: 'user', content: t }]); setDraft(''); setBusy(true);
     try {
       const r = await askCovlo({ data: { pharmacyId: ws.id, branchId:ws.active_branch_id??null, threadId: thread, message: t } });
       setThread(r.threadId);
-      setMsgs((m) => [...m, { role: 'assistant', content: r.reply ?? r.error ?? 'No answer.' }]);
+      let reply = '';
+      setMsgs(m => [...m, { role: 'assistant', content: '' }]);
+      await readCovloStream(r.stream, event => {
+        if (event.type === 'text') { reply += event.text; setMsgs(m => [...m.slice(0, -1), { role: 'assistant', content: reply }]); }
+        if (event.type === 'done') setMsgs(m => [...m.slice(0, -1), { role: 'assistant', content: reply + '\n\nSources / data coverage:\n' + event.sources.join('\n') }]);
+      });
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', content: e instanceof Error ? e.message : 'Covlo could not answer right now.' }]);
     } finally { setBusy(false); }
@@ -39,7 +48,7 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
       {open && (
         <div className="mb-3 w-[min(380px,calc(100vw-2.5rem))] h-[min(560px,calc(100vh-7rem))] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
           <div className="bg-blue-600 text-white px-4 py-3 flex items-center gap-2">
-            <Bot className="w-5 h-5" />
+            <CovloAvatar className="w-8 h-8" />
             <div className="flex-1"><div className="font-bold text-sm">Covlo AI</div><div className="text-[11px] text-blue-100">Recommendations & help for {ws.name}</div></div>
             <button aria-label="Close Covlo" onClick={() => setOpen(false)}><X className="w-4 h-4" /></button>
           </div>
@@ -60,12 +69,12 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
           </div>
           <form className="border-t border-slate-200 p-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void send(draft); }}>
             <input aria-label="Ask Covlo" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={4000} placeholder="Ask Covlo…" className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-blue-500" />
-            <button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="px-3 rounded-xl bg-blue-600 text-white disabled:opacity-50"><Send className="w-4 h-4" /></button>
+            <button type="submit" disabled={busy || !online || !draft.trim()} aria-label="Send" className="px-3 rounded-xl bg-blue-600 text-white disabled:opacity-50"><Send className="w-4 h-4" /></button>
           </form>
         </div>
       )}
       <button aria-label={open ? 'Close Covlo AI' : 'Open Covlo AI'} onClick={() => setOpen((o) => !o)} className="ml-auto flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl hover:bg-blue-700">
-        {open ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6" />}
+        {open ? <X className="w-6 h-6" /> : <CovloAvatar className="w-12 h-12" />}
       </button>
     </div>
   );

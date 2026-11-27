@@ -1,5 +1,5 @@
 /** All platform AI goes through OpenRouter with one model. Server-only. */
-export const AI_MODEL = 'openai/gpt-6.1-terra';
+export const AI_MODEL = 'openai/gpt-5.6-terra';
 
 export class GatewayError extends Error {
   code: string; httpStatus: number | undefined; ids: Record<string, string>;
@@ -32,7 +32,8 @@ export async function generateResponse(req: ResponseRequest): Promise<ResponseRe
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://www.afyadawa.co.tz', 'X-Title': 'Afyadawa' },
-    body: JSON.stringify({ model: AI_MODEL, messages, ...(response_format ? { response_format } : {}) }),
+    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: 4096, ...(response_format ? { response_format } : {}) }),
   });
   const body = await res.json().catch(() => null) as { id?: string; error?: { message?: string; code?: string | number }; choices?: { message?: { content?: string | null; refusal?: string | null } }[] } | null;
   if (!res.ok || body?.error) {

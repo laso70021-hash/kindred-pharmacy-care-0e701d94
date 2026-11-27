@@ -1,3 +1,5 @@
+import {useOffline} from '@/components/pwa/OfflineProvider';
+import {needsLocalProjection} from '@/lib/offline-inventory';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -13,11 +15,14 @@ const CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport', 'Licences & fe
 
 export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: string; range: DateRange | null }) {
   const pid = ws.id;
+  const offline=useOffline();
   const qc = useQueryClient();
   const editable = can(ws, 'manageExpenses', ws.status);
-  const { data: all = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
+  const { data: recorded = [], isLoading,dataUpdatedAt } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const pending=offline.operations.filter(o=>o.kind==='expense'&&o.pharmacyId===pid&&needsLocalProjection(o,dataUpdatedAt)&&!recorded.some(e=>e.id===(o.serverId??o.id))).map(o=>({id:o.id,category:String(o.payload['category']),amount:Number(o.payload['amount']),description:String(o.payload['description']||'')+' · Pending sync',expense_date:String(o.payload['expense_date']),created_at:o.capturedAt,pending:true}));
+  const all=[...pending,...recorded];
   const expenses = filterByRange(all, (e) => e.expense_date, range);
   const total = expenses.reduce((a, e) => a + e.amount, 0);
   const byCategory = new Map<string, number>();
@@ -79,8 +84,7 @@ export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: stri
                     <td className="py-2.5 text-right">
                       <button
                         className={ghostBtn}
-                        aria-label="Delete expense"
-                        disabled={busy}
+                        aria-label="Delete expense" disabled={!!(e as {pending?:boolean}).pending||busy||!navigator.onLine}
                         onClick={() => confirm('Delete this expense?') && void run(() => WorkspaceService.deleteExpense(e.id), 'Expense deleted')}
                       >
                         <Trash2 className="w-3 h-3" />
@@ -94,9 +98,9 @@ export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: stri
         )}
       </div>
       {adding && <ExpenseForm busy={busy} onClose={() => setAdding(false)} onSave={(input) => void run(async () => {
-        await WorkspaceService.addExpense(pid, userId, input);
+        await offline.capture({pharmacyId:pid,branchId:null,kind:'expense',payload:input,summary:`Expense · ${input.category} · TZS ${formatNumber(input.amount)}`});
         setAdding(false);
-      }, 'Expense saved')} />}
+      }, 'Expense recorded; check Sync & offline for confirmation')} />}
     </div>
   );
 }

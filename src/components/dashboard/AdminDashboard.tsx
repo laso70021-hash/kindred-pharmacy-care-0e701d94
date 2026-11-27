@@ -1,3 +1,5 @@
+import {useOffline} from '@/components/pwa/OfflineProvider';
+import { ExpenseDeleteAction } from '@/components/common/ExpenseDeleteAction';
 import { ProductImage } from '@/components/common/ProductImage';
 import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
@@ -132,6 +134,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [allSales, setSales] = useState<SaleTransaction[]>([]);
   const [allPurchases, setPurchases] = useState<PurchaseOrder[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const offline=useOffline();
   const [allExpenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [allUsers, setUsers] = useState<UserProfile[]>([]);
   const [aiFeatures, setAiFeatures] = useState<AIFeatureState[]>([]);
@@ -151,7 +154,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const customers = filterByRange(allCustomers, (c) => c.created_at, dateRange);
   const sales = filterByRange(allSales, (s) => s.created_at, dateRange);
   const purchases = filterByRange(allPurchases, (po) => po.order_date || po.created_at, dateRange);
-  const expenses = filterByRange(allExpenses, (e) => e.expense_date || e.created_at, dateRange);
+  const pendingExpenses=offline.operations.filter(o=>o.kind==='expense'&&o.pharmacyId===null&&o.status!=='synced'&&o.status!=='cancelled'&&!allExpenses.some(e=>e.id===o.id)).map(o=>({id:o.id,category:String(o.payload['category']),amount:Number(o.payload['amount']),description:String(o.payload['description']||'')+' · Pending sync',expense_date:String(o.payload['expense_date']),created_at:o.capturedAt,pending:true}));
+  const expenses = filterByRange([...pendingExpenses,...allExpenses], (e) => e.expense_date || e.created_at, dateRange);
   const users = filterByRange(allUsers, (u) => u.created_at, dateRange);
   const auditLogs = filterByRange(allAuditLogs, (a) => a.time, dateRange);
   const tickets = filterByRange(allTickets, (t) => t.created_at, dateRange);
@@ -500,22 +504,13 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     e.preventDefault();
     if (!formCategory || !formAmount) return;
 
-    const res = await PharmacyService.addExpense({
-      category: formCategory,
-      amount: Number(formAmount),
-      description: formDescription,
-      expense_date: new Date().toISOString().slice(0, 10)
-    });
+    try {
+      const saved=await offline.capture({pharmacyId:null,branchId:null,kind:'expense',payload:{category:formCategory,amount:Number(formAmount),description:formDescription,expense_date:new Date().toISOString().slice(0,10)},summary:`Platform expense · ${formCategory} · TZS ${formAmount}`});
+      if(saved.status==='synced')setExpenses(await PharmacyService.getExpenses());
+      setShowAddExpenseModal(false);setFormCategory('');setFormAmount('');setFormDescription('');
+      if(saved.status!=='synced')alert('Expense saved on this device. It will appear in confirmed database totals after sync.');
+    }catch(error){alert(error instanceof Error?error.message:'Expense could not be saved');}
 
-    if (res.data) {
-      setExpenses((prev) => [res.data!, ...prev]);
-      setShowAddExpenseModal(false);
-      setFormCategory('');
-      setFormAmount('');
-      setFormDescription('');
-    } else {
-      alert(`Expense could not be saved: ${res.error}`);
-    }
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
@@ -731,7 +726,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               </button>
             </div>
             <p className="text-[11px] text-slate-400 mb-2 truncate font-mono">
-              {profile?.email || user?.email || 'admin@afyadawa.co.tz'}
+              {profile?.email || user?.email || 'info@swahivo.com'}
             </p>
             <button
               onClick={onBackToLanding}
@@ -1940,7 +1935,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       <th className="py-2.5">Category</th>
                       <th className="py-2.5">Amount (TZS)</th>
                       <th className="py-2.5">Description</th>
-                      <th className="py-2.5">Expense Date</th>
+                      <th className="py-2.5">Expense Date</th><th className="py-2.5">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1949,7 +1944,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                         <td className="py-3 font-bold text-slate-900">{exp.category}</td>
                         <td className="py-3 font-black text-rose-600">TZS {formatNumber(exp.amount)}</td>
                         <td className="py-3 text-slate-600">{exp.description}</td>
-                        <td className="py-3 text-slate-500">{exp.expense_date}</td>
+                        <td className="py-3 text-slate-500">{exp.expense_date}</td><td>{!('pending' in exp&&exp.pending)&&<ExpenseDeleteAction expense={exp} onDeleted={()=>void PharmacyService.getExpenses().then(setExpenses)}/>}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,52 +1,150 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAuth } from './useAuth';
-import { WorkspaceService } from '@/lib/pharmacy-service';
-import type { Workspace } from '@/lib/pharmacy-types';
-import { inventoryProducts, resolveInventoryBranch, workspaceBranchIds } from '@/lib/inventory-scope';
-import { hasPermission } from '@/lib/access';
+import { useOffline } from "@/components/pwa/OfflineProvider";
+import { projectOfflineInventory } from "@/lib/offline-inventory";
+import { isNetworkFailure } from "@/lib/offline-sync";
+import { EntryService } from "@/lib/pharmacy-service";
+import type { EntryRow } from "@/lib/entry-model";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "./useAuth";
+import { WorkspaceService } from "@/lib/pharmacy-service";
+import type { Workspace } from "@/lib/pharmacy-types";
+import {
+  inventoryProducts,
+  resolveInventoryBranch,
+  workspaceBranchIds,
+} from "@/lib/inventory-scope";
+import { hasPermission } from "@/lib/access";
 
 // Share selection across tabs, isolated by caller and access configuration.
 const selections = new Map<string, string>();
 const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
 
 export function useInventoryScope(ws: Workspace, singleBranch = false, loadInventory = true) {
   const { user } = useAuth();
+  const { operations } = useOffline();
   const qc = useQueryClient();
   const ids = workspaceBranchIds(ws);
-  const scopeKey = ids === null ? 'business-wide' : ids.join(',');
-  const revision=ws.access?.revision ?? '';
-  const selectionKey = JSON.stringify([user?.id ?? '', ws.id, ws.role, scopeKey,revision]);
-  const selected = useSyncExternalStore(subscribe, () => selections.get(selectionKey) ?? null, () => null);
+  const scopeKey = ids === null ? "business-wide" : ids.join(",");
+  const revision = ws.access?.revision ?? "";
+  const selectionKey = JSON.stringify([user?.id ?? "", ws.id, ws.role, scopeKey, revision]);
+  const selected = useSyncExternalStore(
+    subscribe,
+    () => selections.get(selectionKey) ?? null,
+    () => null,
+  );
   const setBranch = (id: string) => {
-    if (id ? !branches.some(b => b.id === id) : !allowAll) return;
+    if (id ? !branches.some((b) => b.id === id) : !allowAll) return;
     selections.set(selectionKey, id);
-    listeners.forEach(listener => listener());
+    listeners.forEach((listener) => listener());
   };
-  const prefix = ['ws', ws.id] as const;
-  const key = (kind: string, branch = '') => [...prefix, kind, user?.id ?? '', ws.role, scopeKey, revision, branch];
-  const branchQuery = useQuery({ queryKey: key('branches'), queryFn: () => WorkspaceService.getBranches(ws.id), enabled: !!user });
-  const branches = (branchQuery.data ?? []).filter(b => ids === null || ids.includes(b.id));
-  const canAggregate = hasPermission(ws,'inventory.organization',null);
-  const resolved = resolveInventoryBranch(ids, branches, selected === '' && !canAggregate ? null : selected);
-  const branch = singleBranch && !resolved ? branches.find(b => b.is_main)?.id ?? branches[0]?.id ?? '' : resolved;
+  const prefix = ["ws", ws.id] as const;
+  const key = (kind: string, branch = "") => [
+    ...prefix,
+    kind,
+    user?.id ?? "",
+    ws.role,
+    scopeKey,
+    revision,
+    branch,
+  ];
+  const branchQuery = useQuery({
+    queryKey: key("branches"),
+    queryFn: () => WorkspaceService.getBranches(ws.id),
+    enabled: !!user,
+  });
+  const branches = (branchQuery.data ?? []).filter((b) => ids === null || ids.includes(b.id));
+  const canAggregate = hasPermission(ws, "inventory.organization", null);
+  const resolved = resolveInventoryBranch(
+    ids,
+    branches,
+    selected === "" && !canAggregate ? null : selected,
+  );
+  const branch =
+    singleBranch && !resolved
+      ? (branches.find((b) => b.is_main)?.id ?? branches[0]?.id ?? "")
+      : resolved;
   const queryIds = branch ? [branch] : canAggregate && branches.length ? ids : [];
-  const ready = !!user && branchQuery.isSuccess;
+  const ready =
+    !!user &&
+    (branchQuery.isSuccess || (!!branchQuery.data && isNetworkFailure(branchQuery.error)));
   const allowAll = !singleBranch && canAggregate && branches.length > 1;
-  const enabled=ready && loadInventory && (!ws.access || hasPermission(ws,'inventory.view',branch||null));
-  const productsQuery = useQuery({ queryKey: key('products', branch), queryFn: () => WorkspaceService.getProducts(ws.id, queryIds), enabled });
-  const batchesQuery = useQuery({ queryKey: key('batches', branch), queryFn: () => WorkspaceService.getBatches(ws.id, queryIds), enabled });
-  const error = branchQuery.error ?? productsQuery.error ?? batchesQuery.error;
-  const products = useMemo(() => ready && !error && productsQuery.data && batchesQuery.data ? inventoryProducts(productsQuery.data,batchesQuery.data,branch) : [],[ready,error,productsQuery.data,batchesQuery.data,branch]);
+  const enabled =
+    ready && loadInventory && (!ws.access || hasPermission(ws, "inventory.view", branch || null));
+  const productsQuery = useQuery({
+    queryKey: key("products", branch),
+    queryFn: () => WorkspaceService.getProducts(ws.id, queryIds),
+    enabled,
+  });
+  const batchesQuery = useQuery({
+    queryKey: key("batches", branch),
+    queryFn: () => WorkspaceService.getBatches(ws.id, queryIds),
+    enabled,
+  });
+  const error =
+    [branchQuery.error, productsQuery.error, batchesQuery.error].find(
+      (e) => e && !isNetworkFailure(e),
+    ) ?? null;
+  const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? [];
+  const projection = useMemo(
+    () =>
+      ready && !error && productsQuery.data && batchesQuery.data
+        ? projectOfflineInventory(
+            productsQuery.data,
+            batchesQuery.data,
+            savedCatalogue.map(EntryService.workspaceProduct),
+            operations,
+            ws.id,
+            branch,
+            batchesQuery.dataUpdatedAt,
+          )
+        : { products: [], batches: [] },
+    [
+      ready,
+      error,
+      productsQuery.data,
+      batchesQuery.data,
+      batchesQuery.dataUpdatedAt,
+      savedCatalogue,
+      operations,
+      ws.id,
+      branch,
+    ],
+  );
+  const products = projection.products;
+
   // Cancel obsolete reads; their keys never belong to the newly selected scope.
-  useEffect(() => () => {
-    if(!loadInventory)return;
-    void qc.cancelQueries({ queryKey: ['ws', ws.id, 'products', user?.id ?? '', ws.role, scopeKey, revision, branch], exact: true });
-    void qc.cancelQueries({ queryKey: ['ws', ws.id, 'batches', user?.id ?? '', ws.role, scopeKey, revision, branch], exact: true });
-  }, [qc, ws.id, user?.id, ws.role, scopeKey, revision, branch,loadInventory]);
-  return { branches, branch, setBranch, products, batches: ready && !error ? batchesQuery.data ?? [] : [],
-    allowAll, key, queryIds, ready,
-    isLoading: branchQuery.isPending || enabled && (productsQuery.isPending || batchesQuery.isPending),
-    error };
+  useEffect(
+    () => () => {
+      if (!loadInventory) return;
+      void qc.cancelQueries({
+        queryKey: ["ws", ws.id, "products", user?.id ?? "", ws.role, scopeKey, revision, branch],
+        exact: true,
+      });
+      void qc.cancelQueries({
+        queryKey: ["ws", ws.id, "batches", user?.id ?? "", ws.role, scopeKey, revision, branch],
+        exact: true,
+      });
+    },
+    [qc, ws.id, user?.id, ws.role, scopeKey, revision, branch, loadInventory],
+  );
+  return {
+    branches,
+    branch,
+    setBranch,
+    products,
+    batches: projection.batches,
+    allowAll,
+    key,
+    queryIds,
+    ready,
+    isLoading:
+      branchQuery.isPending || (enabled && (productsQuery.isPending || batchesQuery.isPending)),
+    error,
+  };
 }

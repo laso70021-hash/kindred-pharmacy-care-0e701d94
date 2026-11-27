@@ -9,9 +9,9 @@ export const BRAND = {
   /** White logo for the dark dashboard sidebars. */
   logoWhiteUrl: '/brand/afyadawa_logo_white.png',
   markUrl: '/brand/afyadawa_mark.png',
-  email: 'info@afyadawa.co.tz',
-  enterpriseEmail: 'hello@afyadawa.co.tz',
-  supportEmail: 'support@afyadawa.co.tz',
+  email: 'info@swahivo.com',
+  enterpriseEmail: 'info@swahivo.com',
+  supportEmail: 'info@swahivo.com',
   phones: ['0771 888 881', '0674 766 586'],
 } as const;
 

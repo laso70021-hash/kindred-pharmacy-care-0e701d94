@@ -38,3 +38,6 @@ dist-ssr
 .env.*
 !.env.example
 supabase/.temp/
+
+# PWA development service worker output
+dev-dist/

@@ -1,3 +1,5 @@
+import { OfflineProvider } from '@/components/pwa/OfflineProvider';
+import { PwaStatus } from '@/components/pwa/PwaStatus';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -83,6 +85,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Afyadawa" },
       { name: "description", content: "AI-powered pharmacy management for pharmacies, chains and suppliers." },
       { name: "author", content: "Afyadawa" },
+      {name:"theme-color",content:"#0f172a"},
+      {name:"apple-mobile-web-app-capable",content:"yes"},
+      {name:"apple-mobile-web-app-title",content:"AfyaDawa"},
       { property: "og:title", content: "Afyadawa" },
       { property: "og:description", content: "AI-powered pharmacy management for pharmacies, chains and suppliers." },
       { property: "og:type", content: "website" },
@@ -93,6 +98,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel:"manifest",href:"/manifest.webmanifest" },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
@@ -124,8 +130,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthProvider>
-        <Outlet />
-        <Toaster />
+        <OfflineProvider><PwaStatus/><Outlet /><Toaster /></OfflineProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

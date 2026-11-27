@@ -23,7 +23,16 @@ jobs:
           CRON_URL: ${{ secrets.CRON_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl --fail --show-error --silent \
+          set -euo pipefail
+          if [[ -z "$CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "::error::Configure repository Actions secrets CRON_URL and CRON_SECRET."
+            exit 1
+          fi
+          if [[ "$CRON_URL" != https://* ]]; then
+            echo "::error::CRON_URL must use HTTPS."
+            exit 1
+          fi
+          curl --fail-with-body --show-error --silent \
             --max-time 120 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "${CRON_URL}"

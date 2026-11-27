@@ -85,7 +85,7 @@ export const sendRecordEmail=createServerFn({method:'POST'}).middleware([require
  const email=z.string().email().parse(record.email?.trim().toLowerCase());
  const {sendAppEmail}=await import('./resend.server');
  const origin=process.env['APP_ORIGIN']||'https://www.afyadawa.co.tz';
- if(!data.invite&&data.kind!=='pharmacy_invites')return sendAppEmail(email,'Your details were added — Afyadawa','Your contact details have been added to Afyadawa. If you did not expect this, contact info@afyadawa.co.tz.',`record-confirm:${data.kind}:${data.id}`);
+ if(!data.invite&&data.kind!=='pharmacy_invites')return sendAppEmail(email,'Your details were added — Afyadawa','Your contact details have been added to Afyadawa. If you did not expect this, contact info@swahivo.com.',`record-confirm:${data.kind}:${data.id}`);
  if(data.kind==='pharmacy_invites'&&'status' in record&&record.status!=='pending')throw new Error('This invitation is no longer pending.');
  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
  // generateLink prepares a verification link; only clicking the email confirms ownership.

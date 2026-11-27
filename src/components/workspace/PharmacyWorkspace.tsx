@@ -1,4 +1,5 @@
 import { AccessService } from '@/lib/access-service';
+import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
 import { PlanFeatureGate } from './PlanFeatureGate';
 import { RecordsTab } from './RecordsTab';
@@ -177,6 +178,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>
             </div></div>
         </header>
+        <SubscriptionBanner business={realWs} />
 
 
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
@@ -227,7 +229,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           </>}
         </main>
       </div>
-      {tab !== 'covlo' && hasPermission(ws,'ai.use') && <CovloBubble key={scope.branch} ws={ws} />}
+      {tab !== 'covlo' && hasPermission(ws,'ai.use') && <CovloBubble key={`${userId}:${ws.id}:${scope.branch}:${ws.access?.revision || ''}`} ws={ws} />}
     </div>
   );
 }

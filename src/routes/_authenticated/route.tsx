@@ -1,10 +1,14 @@
+import { readOfflineIdentity } from '@/lib/offline-auth';
+import { isNetworkFailure } from '@/lib/offline-sync';
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
+    if(!navigator.onLine){const saved=await readOfflineIdentity().catch(()=>null);if(saved)return {user:saved.user};throw redirect({to:'/auth'});}
+    const { data,error } = await supabase.auth.getUser();
+    if(error&&isNetworkFailure(error)){const saved=await readOfflineIdentity().catch(()=>null);if(saved)return {user:saved.user};}
     if (!data.user) {
       throw redirect({ to: "/auth" });
     }

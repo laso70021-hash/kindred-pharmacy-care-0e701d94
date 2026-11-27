@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AccountMenu } from '@/components/account/AccountMenu';
 import ContactSection from './ContactSection';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import managerImg from '@/assets/brand-roles/manager.webp';
 import accountantImg from '@/assets/brand-roles/accountant.webp';
 import supplierImg from '@/assets/brand-roles/supplier.webp';
 import deliveryriderImg from '@/assets/brand-roles/delivery_rider.webp';
-const herosectionphotoImg = '/brand/hero_storefront.png';
+const herosectionphotoImg = '/brand/hero-pharmacist.png';
 const aboutsectionImg = '/brand/storefront.png';
 const laptopdashboardImg = '/brand/laptop_dashboard.png';
 import {
@@ -193,7 +194,8 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 <Button onClick={onOpenDashboard}>Get Started Free <ArrowRight /></Button>
               </nav>
             </MobileNavigation>
-            <div className="hidden xl:flex items-center gap-3">
+            {isSignedIn && <AccountMenu onDashboard={onOpenDashboard} />}
+            {!isSignedIn && <div className="hidden xl:flex items-center gap-3">
             <button
               onClick={isSignedIn ? onOpenDashboard : onSignIn}
               className="text-sm font-semibold text-slate-700 hover:text-blue-600 px-3 py-2 transition-colors"
@@ -206,7 +208,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             >
               Get Started Free
             </button>
-            </div>
+            </div>}
           </div>
         </div>
       </header>
@@ -619,7 +621,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Monthly
+                Monthly equivalent
               </button>
               <button
                 onClick={() => setBillingCycle('annual')}
@@ -631,7 +633,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
               >
                 <span>Yearly</span>
                 <span className="bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                  2 months free
+                  Save with yearly billing
                 </span>
               </button>
             </div>
@@ -680,13 +682,13 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                         </>
                       ) : billingCycle === 'monthly' ? (
                         <>
-                          <div className="text-xs text-slate-500">Est. for monthly</div>
-                          <div className="text-2xl font-black text-blue-600 mt-1">TZS {formatNumber(plan.price_tzs_monthly)}/=</div>
-                          <div className="text-xs text-slate-600 mt-1">per month</div>
+                          <div className="text-xs text-slate-500">Monthly equivalent</div>
+                          <div className="text-2xl font-black text-blue-600 mt-1">TZS {formatNumber(Math.round(yearly / 12))}/=</div>
+                          <div className="text-xs text-slate-600 mt-1">Billed yearly: TZS {formatNumber(yearly)}</div>
                         </>
                       ) : (
                         <>
-                          <div className="text-xs text-slate-500">Est. for yearly</div>
+                          <div className="text-xs text-slate-500">Yearly subscription</div>
                           <div className="text-2xl font-black text-blue-600 mt-1">TZS {formatNumber(yearly)}/=</div>
                           {savedMonths > 0 && (
                             <span className="inline-block mt-1 bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
@@ -694,14 +696,15 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                             </span>
                           )}
                           <div className="text-xs text-slate-600 mt-1">
-                            <span className="line-through text-slate-400">TZS {formatNumber(original)}</span> · per year
+                            {original > yearly && <span className="line-through text-slate-400">TZS {formatNumber(original)} · </span>}per year
                           </div>
-                          <div className="text-[11px] text-emerald-600 font-semibold">You save TZS {formatNumber(original - yearly)}</div>
+                          {original > yearly && <div className="text-[11px] text-emerald-600 font-semibold">You save TZS {formatNumber(original - yearly)}</div>}
                         </>
                       )}
                     </div>
                   </div>
                   <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">What's included</div>
+                  <p className="text-sm text-slate-600 mb-3">{plan.max_branches > 0 ? `Up to ${plan.max_branches} branch${plan.max_branches === 1 ? '' : 'es'}` : 'Custom branch allowance'} · {plan.max_employees > 0 ? `${plan.max_employees} staff seats` : 'Custom staff allowance'}</p>
                   <div className="space-y-2 flex-1">
                     {plan.features.map((feature, fIdx) => (
                       <div key={fIdx} className="flex items-start gap-2 text-xs text-slate-700">
@@ -721,7 +724,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             })}
           </div>
           <p className="text-center text-xs text-slate-500 mt-6">
-            Every plan starts with a {TRIAL_DAYS}-day free trial. No payment during the trial.
+            Your {TRIAL_DAYS}-day free trial starts after approval. No payment during the trial. Paid plans are billed yearly; an administrator confirms your payment to activate the paid year.
           </p>
         </div>
       </section>

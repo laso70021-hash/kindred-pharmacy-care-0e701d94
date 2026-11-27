@@ -11,6 +11,8 @@ import { PharmacyService, WorkspaceService } from "@/lib/pharmacy-service";
 import { roleLabel } from "@/lib/workspace";
 import { useAuth } from "@/hooks/useAuth";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
+import { ProfileCard } from '@/components/account/ProfileCard';
+import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
 import { STATUS_LABELS, TRIAL_DAYS, daysLeft, paymentMethodLabel, type AccountStatus } from "@/lib/billing";
 import type { BusinessRegistration } from "@/lib/pharmacy-types";
@@ -50,6 +52,7 @@ function AccountPage() {
     queryKey: ["my-business", userId],
     queryFn: () => PharmacyService.getMyBusiness(userId),
     enabled: Boolean(userId),
+    refetchInterval: 60000,
   });
   const { data: plans = [] } = useQuery({
     queryKey: ["subscription-plans"],
@@ -177,7 +180,8 @@ function AccountPage() {
         ) : (
           <BusinessStatus business={business} userId={userId} plans={plans} onChanged={refresh} onResubmit={() => setResubmit(true)} />
         )}
-        <ChangePasswordCard />
+        {profile && <ProfileCard key={profile.id} />}
+        <div id="settings" className="scroll-mt-24"><ChangePasswordCard /></div>
       </main>
     </div>
   );
@@ -231,7 +235,8 @@ function BusinessStatus({
   const canPay = (status === "pending" && business.billing_choice === "annual") || status === "trial" || status === "expired" || status === "active";
 
   return (
-    <div className="space-y-6">
+    <div id="subscription" className="space-y-6 scroll-mt-24">
+      <SubscriptionBanner business={business} />
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

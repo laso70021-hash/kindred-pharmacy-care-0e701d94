@@ -1,94 +1,280 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Send, Trash2, Bot } from 'lucide-react';
-import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
-import { askCovlo } from '@/lib/covlo.functions';
-import { covloPrompts } from '@/lib/covlo';
-import type { Workspace } from '@/lib/pharmacy-types';
-import { cardCls } from './ws-ui';
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Trash2, Download } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { askCovlo } from "@/lib/covlo.functions";
+import { readCovloStream, type CovloAttachment } from "@/lib/covlo-client";
+import { covloPrompts } from "@/lib/covlo";
+import type { Workspace } from "@/lib/pharmacy-types";
+import { CovloAvatar } from "./CovloAvatar";
+import { CovloComposer } from "./CovloComposer";
+import { cardCls } from "./ws-ui";
+import { useOnline } from "@/hooks/useOnline";
+import type { CovloInsight } from "@/lib/covlo-intelligence";
+import { CovloInsights } from "./CovloInsights";
 
-type Msg = { role: 'user' | 'assistant'; content: string };
-const ROLE_KEY: Record<string, string> = { owner: 'pharmacy_owner', admin: 'platform_admin' };
-
+type Msg = { role: "user" | "assistant"; content: string };
 export function CovloTab({ ws, userId }: { ws: Workspace; userId: string }) {
+  const scope = `${userId}:${ws.id}:${ws.active_branch_id || "all"}`;
+  return <CovloConversation key={scope} ws={ws} userId={userId} />;
+}
+
+function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
   const qc = useQueryClient();
-  const role = ws.business_type === 'supplier' && (ws.role === 'owner') ? 'supplier' : ROLE_KEY[ws.role] ?? ws.role;
+  const online = useOnline();
+  const role =
+    ws.role === "owner"
+      ? ws.business_type === "supplier"
+        ? "supplier"
+        : "pharmacy_owner"
+      : ws.role === "admin"
+        ? "platform_admin"
+        : ws.role;
+  const scopeTag = `[${ws.active_branch_id || "all"}] `;
   const [active, setActive] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState<Msg | null>(null);
+  const [pending, setPending] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = useState("");
+  const [model, setModel] = useState("");
+  const [insights, setInsights] = useState<CovloInsight | null>(null);
   const end = useRef<HTMLDivElement>(null);
-
-  const { data: threads = [] } = useQuery({
-    queryKey: ['covlo-threads', ws.id, userId],
-    queryFn: async () => { const { data, error } = await supabase.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', ws.id).eq('user_id', userId).order('updated_at', { ascending: false }).limit(50); if (error) throw error; return data; },
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const key = ["covlo-threads", userId, ws.id, ws.active_branch_id || "all"];
+  const { data: threads = [], error: threadError } = useQuery({
+    queryKey: key,
+    enabled: online,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("covlo_threads")
+        .select("id,title,updated_at")
+        .eq("pharmacy_id", ws.id)
+        .eq("user_id", userId)
+        .like("title", scopeTag + "%")
+        .order("updated_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data;
+    },
   });
-  const { data: messages = [] } = useQuery({
-    queryKey: ['covlo-msgs', active], enabled: Boolean(active),
-    queryFn: async () => { const { data, error } = await supabase.from('covlo_messages').select('role,content').eq('thread_id', active!).order('created_at'); if (error) throw error; return data as Msg[]; },
+  const { data: messages = [], error: messageError } = useQuery({
+    queryKey: ["covlo-msgs", userId, ws.id, ws.active_branch_id, active],
+    enabled: !!active && online,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("covlo_messages")
+        .select("role,content")
+        .eq("thread_id", active!)
+        .eq("user_id", userId)
+        .order("created_at");
+      if (error) throw error;
+      return data as Msg[];
+    },
   });
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages, pending]);
-  useEffect(() => { box.current?.focus(); }, [active, busy]);
-
-  const send = async (text: string) => {
-    const t = text.trim(); if (!t || busy) return;
-    setBusy(true); setPending({ role: 'user', content: t }); setDraft('');
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, pending]);
+  const send = async (text: string, language: "en" | "sw" = "en", attachment?: CovloAttachment) => {
+    if (busy || !online) return false;
+    setBusy(true);
+    setStatus("Reading authorized data…");
+    setPending([
+      { role: "user", content: text + (attachment ? `\n[${attachment.name}]` : "") },
+      { role: "assistant", content: "" },
+    ]);
+    let reply = "";
+    let ok = false;
     try {
-      const r = await askCovlo({ data: { pharmacyId: ws.id, branchId:ws.active_branch_id??null, threadId: active, message: t } });
-      if (r.error) toast.error(r.error);
-      setActive(r.threadId);
-      await Promise.all([qc.invalidateQueries({ queryKey: ['covlo-msgs', r.threadId] }), qc.invalidateQueries({ queryKey: ['covlo-threads', ws.id, userId] })]);
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Covlo could not answer'); setDraft(t); }
-    finally { setPending(null); setBusy(false); }
+      const result = await askCovlo({
+        data: {
+          pharmacyId: ws.id,
+          branchId: ws.active_branch_id || null,
+          threadId: active,
+          message: text,
+          language,
+          attachment,
+        },
+      });
+      if (!alive.current) {
+        await result.stream.cancel();
+        return false;
+      }
+      await readCovloStream(result.stream, (event) => {
+        if (!alive.current) return;
+        if (event.type === "start") {
+          setModel(event.model);
+          setStatus("Covlo is thinking…");
+        }
+        if (event.type === "insights") setInsights(event.data);
+        if (event.type === "tool") setStatus(`Checking ${event.name.replaceAll("_", " ")}…`);
+        if (event.type === "text") {
+          reply += event.text;
+          setStatus("");
+          setPending((p) => [p[0]!, { role: "assistant", content: reply }]);
+        }
+      });
+      if (alive.current) {
+        setActive(result.threadId);
+        await qc.invalidateQueries({
+          queryKey: ["covlo-msgs", userId, ws.id, ws.active_branch_id, result.threadId],
+        });
+        await qc.invalidateQueries({ queryKey: key });
+        setPending([]);
+      }
+      ok = true;
+    } catch (err) {
+      if (alive.current) {
+        const message = err instanceof Error ? err.message : "Covlo is unavailable.";
+        toast.error(message);
+        setStatus(message);
+      }
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+    return ok;
   };
-  const remove = async (id: string) => {
-    const { error } = await supabase.from('covlo_threads').delete().eq('id', id);
-    if (error) { toast.error('Could not delete'); return; }
-    if (active === id) setActive(null);
-    void qc.invalidateQueries({ queryKey: ['covlo-threads', ws.id, userId] });
-  };
-  const shown = pending ? [...messages, pending] : messages;
-
+  const shown = [...messages, ...pending];
   return (
-    <div className="grid md:grid-cols-[230px_1fr] gap-4 h-[calc(100vh-170px)] min-h-[480px]">
+    <div className="grid md:grid-cols-[230px_1fr] gap-4 h-[calc(100dvh-170px)] min-h-[480px]">
       <aside className={`${cardCls} p-3 flex flex-col gap-2 overflow-hidden`}>
-        <button onClick={() => setActive(null)} className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold"><Plus className="w-4 h-4" /> New conversation</button>
+        <button
+          disabled={busy}
+          onClick={() => {
+            setActive(null);
+            setPending([]);
+            setStatus("");
+          }}
+          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-50"
+        >
+          <Plus className="w-4 h-4" />
+          New conversation
+        </button>
+        <p className="text-xs text-slate-500">
+          Private history for {ws.active_branch_id ? "this branch" : "all branches"}. Start a new
+          chat when changing scope.
+        </p>
+        {threadError && (
+          <p role="alert" className="text-sm text-red-600">
+            Could not load history. Reconnect and retry.
+          </p>
+        )}
         <div className="overflow-y-auto space-y-1">
-          {threads.length === 0 && <p className="text-xs text-slate-400 p-2">Your conversations with Covlo appear here. Only you can see them.</p>}
           {threads.map((t) => (
-            <div key={t.id} className={`group flex items-center rounded-lg ${active === t.id ? 'bg-blue-50 text-blue-700' : 'hover:bg-slate-50'}`}>
-              <button onClick={() => setActive(t.id)} className="flex-1 text-left text-xs font-semibold px-2 py-2 truncate">{t.title}</button>
-              <button onClick={() => void remove(t.id)} aria-label="Delete conversation" className="p-1.5 text-slate-400 hover:text-red-600 opacity-0 group-hover:opacity-100"><Trash2 className="w-3.5 h-3.5" /></button>
+            <div
+              key={t.id}
+              className={`flex items-center rounded-lg ${active === t.id ? "bg-blue-50" : "hover:bg-slate-50"}`}
+            >
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setActive(t.id);
+                  setPending([]);
+                  setStatus("");
+                }}
+                className="flex-1 min-w-0 text-left text-sm px-2 py-2 truncate"
+              >
+                {t.title.slice(scopeTag.length)}
+              </button>
+              <button
+                disabled={busy}
+                aria-label="Delete conversation"
+                className="p-2 text-slate-400 hover:text-red-600"
+                onClick={async () => {
+                  if (!window.confirm("Delete this conversation?")) return;
+                  const { error } = await supabase
+                    .from("covlo_threads")
+                    .delete()
+                    .eq("id", t.id)
+                    .eq("user_id", userId)
+                    .eq("pharmacy_id", ws.id);
+                  if (error) {
+                    toast.error("Could not delete conversation.");
+                    return;
+                  }
+                  if (active === t.id) setActive(null);
+                  void qc.invalidateQueries({ queryKey: key });
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           ))}
         </div>
       </aside>
-      <section className={`${cardCls} flex flex-col overflow-hidden`}>
-        <header className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
-          <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center"><Bot className="w-5 h-5" /></div>
-          <div><div className="font-black text-slate-900">Covlo</div><div className="text-[11px] text-slate-500">Say "Kovlo" · your Afyadawa assistant for {ws.name}</div></div>
+      <section className={`${cardCls} flex flex-col overflow-hidden min-h-0`}>
+        <header className="flex gap-3 items-center px-4 py-3 border-b">
+          <CovloAvatar />
+          <div className="flex-1 min-w-0">
+            <div className="font-black">Covlo AI</div>
+            <p className="text-xs text-slate-500 truncate">
+              {ws.name} · {model || "Live data within your permissions"}
+            </p>
+          </div>
+          <button
+            aria-label="Download conversation report"
+            disabled={!shown.length || busy}
+            className="p-2 disabled:opacity-40"
+            onClick={() => {
+              const blob = new Blob(
+                [shown.map((m) => `${m.role.toUpperCase()}\n${m.content}`).join("\n\n")],
+                { type: "text/plain;charset=utf-8" },
+              );
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "covlo-report.txt";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            <Download className="h-5 w-5" />
+          </button>
         </header>
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {shown.length === 0 && (
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" aria-live="polite">
+          {insights && <CovloInsights data={insights} />}
+          {messageError && <p role="alert">Could not load this conversation.</p>}
+          {!shown.length && (
             <div className="text-center py-8 space-y-3">
-              <p className="text-sm text-slate-600">Ask about sales, stock, expiry, orders or prescriptions. Covlo reads this business's live figures.</p>
-              <div className="flex flex-wrap justify-center gap-2">{covloPrompts(role).map((p) => <button key={p} onClick={() => void send(p)} className="text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-300 hover:border-blue-500 hover:text-blue-600">{p}</button>)}</div>
+              <p className="text-sm text-slate-600">
+                Ask about sales, stock, expiry, forecasts or how to use Afyadawa.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {covloPrompts(role).map((p) => (
+                  <button
+                    key={p}
+                    disabled={busy || !online}
+                    onClick={() => void send(p)}
+                    className="text-sm px-3 py-2 rounded-full border hover:border-blue-500 disabled:opacity-50"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {shown.map((m, i) => (
-            <div key={i} className={m.role === 'user' ? 'flex justify-end' : ''}>
-              <div className={m.role === 'user' ? 'max-w-[80%] rounded-2xl bg-blue-600 text-white px-3.5 py-2 text-sm whitespace-pre-wrap' : 'max-w-[90%] text-sm text-slate-800 whitespace-pre-wrap'}>{m.content}</div>
+            <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
+              <div
+                className={`max-w-[90%] whitespace-pre-wrap break-words text-sm ${m.role === "user" ? "rounded-2xl bg-blue-600 text-white px-3.5 py-2" : "text-slate-800"}`}
+              >
+                {m.content}
+              </div>
             </div>
           ))}
-          {busy && <div className="text-xs text-slate-400 animate-pulse">Covlo is thinking…</div>}
+          {status && (
+            <p role="status" className="text-sm text-slate-500">
+              {status}
+            </p>
+          )}
           <div ref={end} />
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); void send(draft); }} className="border-t border-slate-200 p-3 flex gap-2 items-end">
-          <textarea ref={box} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(draft); } }} rows={2} maxLength={4000} placeholder="Ask Covlo…" className="flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
-          <button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="h-10 w-10 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center disabled:opacity-40"><Send className="w-4 h-4" /></button>
-        </form>
+        <CovloComposer busy={busy} onSend={send} />
       </section>
     </div>
   );

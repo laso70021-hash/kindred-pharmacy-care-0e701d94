@@ -14,6 +14,7 @@ export function useRegistrations(enabled = true) {
     queryKey: REGISTRATIONS_QUERY_KEY,
     queryFn: () => PharmacyService.getRegistrations(),
     enabled,
+    refetchInterval: 60000,
   });
 }
 
@@ -70,6 +71,8 @@ export function RegistrationsPanel() {
       await action();
       toast.success(success);
       await queryClient.invalidateQueries({ queryKey: REGISTRATIONS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: ['my-business'] });
+      await queryClient.invalidateQueries({ queryKey: ['workspaces'] });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Action failed');
     } finally {
@@ -186,7 +189,7 @@ export function RegistrationsPanel() {
                         onClick={() => void run(r.id, () => PharmacyService.reviewPayment(p.id, 'confirm'), 'Payment confirmed — account active for 12 months.')}
                         className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-60"
                       >
-                        Confirm payment
+                        Confirm payment & activate paid year
                       </button>
                       <button
                         disabled={busy}
@@ -231,6 +234,9 @@ export function RegistrationsPanel() {
                     >
                       <X className="w-3.5 h-3.5" /> Reject
                     </button>
+                  )}
+                  {(r.effective_status === 'trial' || (r.effective_status === 'expired' && r.billing_choice === 'trial')) && (
+                    <span className="self-center text-xs text-slate-500">Confirm a submitted yearly payment above to end trial mode.</span>
                   )}
                   {(r.effective_status === 'trial' || (r.effective_status === 'expired' && r.billing_choice === 'trial')) && (
                     <button

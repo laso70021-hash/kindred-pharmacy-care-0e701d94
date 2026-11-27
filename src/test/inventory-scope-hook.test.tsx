@@ -12,7 +12,7 @@ const service = vi.hoisted(() => ({
   getBatches: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth }));
-vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: service }));
+vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: service,EntryService:{workspaceProduct:(row:unknown)=>row} }));
 
 const workspace: Workspace = {
   id: "tenant",

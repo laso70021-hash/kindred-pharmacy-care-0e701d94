@@ -1,3 +1,5 @@
+import {readOfflineCache,writeOfflineCache} from './offline-store';
+import {readOfflineIdentity} from './offline-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendRecordEmail } from './management.functions';
 import { toast } from 'sonner';
@@ -599,6 +601,9 @@ export class PharmacyService {
   // 10. EXPENSES
   // ==========================================
   static async getExpenses(): Promise<ExpenseRecord[]> {
+    const identity=await readOfflineIdentity().catch(()=>null);
+    const cacheKey=identity?`admin-expenses:${identity.user.id}`:null;
+    if(typeof navigator!=='undefined'&&!navigator.onLine&&cacheKey)return await readOfflineCache<ExpenseRecord[]>(cacheKey)??[];
     try {
       const { data, error } = await supabase
         .from('expenses')
@@ -606,7 +611,7 @@ export class PharmacyService {
         .order('expense_date', { ascending: false });
 
       if (!error && data) {
-        return data.map((exp: any) => ({
+        const mapped:ExpenseRecord[]=data.map((exp: any) => ({
           id: exp.id,
           pharmacy_id: exp.pharmacy_id,
           category: exp.category || 'General',
@@ -615,6 +620,8 @@ export class PharmacyService {
           expense_date: exp.expense_date || '2026-11-01',
           created_at: formatDateDeterministic(exp.created_at)
         }));
+        if(cacheKey)await writeOfflineCache(cacheKey,mapped).catch(()=>{});
+        return mapped;
       }
     } catch (e) {
       console.warn('Failed to fetch expenses:', e);
@@ -1034,6 +1041,9 @@ export class PharmacyService {
 export class EntryService {
   static async registerBusiness(row: Record<string,string>) {
     const {data,error}=await supabase.rpc('admin_register_business',{_payload:row});fail(error);if(row['email'])try{await sendRecordEmail({data:{kind:'pharmacies',id:String(data),invite:false}});}catch(e){toast.error(e instanceof Error?e.message:'Business saved; confirmation email failed.');}return String(data);
+  }
+  static workspaceProduct(row:EntryRow):WsProduct {
+    return {id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
   }
   static async staffDetails(pid:string) {
     const {data,error}=await supabase.from('pharmacy_memberships').select('*').eq('pharmacy_id',pid);fail(error);return data ?? [];
@@ -1881,5 +1891,11 @@ export class SupplierPortalService {
       .or(`pharmacy_id.eq.${pid},pharmacy_id.is.null`).order('created_at', { ascending: false }).limit(500);
     fail(error);
     return (data ?? []) as AppNotification[];
+  }
+}
+export class ProfileService {
+  static async update(values: { full_name: string; phone: string }): Promise<void> {
+    const { updateOwnProfile } = await import('./profile.functions');
+    await updateOwnProfile({ data: values });
   }
 }

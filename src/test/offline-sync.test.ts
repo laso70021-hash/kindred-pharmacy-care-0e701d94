@@ -1,0 +1,136 @@
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OfflineOperation } from "@/lib/offline-store";
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { auth: { getSession: vi.fn() }, rpc: vi.fn() },
+}));
+let store: typeof import("@/lib/offline-store");
+let sync: typeof import("@/lib/offline-sync");
+const operation = (overrides: Partial<OfflineOperation> = {}): OfflineOperation => ({
+  id: crypto.randomUUID(),
+  userId: "user-a",
+  pharmacyId: "business-a",
+  branchId: "hq",
+  kind: "sale",
+  payload: { items: [{ product_id: "product", quantity: 2, unit_price: 100 }], method: "cash" },
+  summary: "Sale",
+  capturedAt: new Date().toISOString(),
+  status: "pending",
+  attempts: 0,
+  ...overrides,
+});
+beforeEach(async () => {
+  vi.resetModules();
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  store = await import("@/lib/offline-store");
+  sync = await import("@/lib/offline-sync");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+describe("durable offline outbox", () => {
+  it("isolates accounts and preserves queued transactions across cache/sign-out clearing", async () => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    await store.writeOfflineCache("queries:user-a", { products: ["private"] });
+    expect(await store.offlineOperations("user-b")).toEqual([]);
+    await store.removeOfflineCache("queries:user-a");
+    expect(await store.offlineOperations("user-a")).toEqual([item]);
+  });
+  it("replays the same identity after an ambiguous lost response without a second server transaction", async () => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    let serverWrites = 0;
+    let first = true;
+    const accepted = new Map<string, string>();
+    const transport = {
+      currentUser: async () => item.userId,
+      send: vi.fn(async (o: OfflineOperation) => {
+        if (!accepted.has(o.id)) {
+          serverWrites++;
+          accepted.set(o.id, "confirmed-sale");
+        }
+        if (first) {
+          first = false;
+          throw new TypeError("Failed to fetch");
+        }
+        return { id: accepted.get(o.id)!, synced_at: new Date().toISOString() };
+      }),
+    };
+    await sync.replayOfflineOperations(item.userId, transport);
+    expect((await store.offlineOperations(item.userId))[0]?.status).toBe("pending");
+    await sync.replayOfflineOperations(item.userId, transport);
+    expect(serverWrites).toBe(1);
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
+      status: "synced",
+      serverId: "confirmed-sale",
+      attempts: 2,
+    });
+    expect(transport.send.mock.calls.map(([o]) => o.id)).toEqual([item.id, item.id]);
+  });
+  it("stops a queue when the authenticated account differs", async () => {
+    await store.addOfflineOperation(operation());
+    const send = vi.fn();
+    await expect(
+      sync.replayOfflineOperations("user-a", { currentUser: async () => "user-b", send }),
+    ).rejects.toThrow("original account");
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("keeps rejected stock/pricing operations for review without automatically retrying", async () => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    const send = vi.fn(async () => {
+      throw { code: "P0001", message: "Price changed" };
+    });
+    await sync.replayOfflineOperations("user-a", { currentUser: async () => "user-a", send });
+    expect((await store.offlineOperations("user-a"))[0]).toMatchObject({
+      status: "review",
+      rejectionCode: "P0001",
+      error: "Price changed",
+    });
+    await sync.replayOfflineOperations("user-a", { currentUser: async () => "user-a", send });
+    expect(send).toHaveBeenCalledOnce();
+  });
+  it("cannot replace an uncertain transaction, but atomically replaces a rejected one with a new identity", async () => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    await expect(
+      store.replaceRejectedOperation(item.id, item.userId, { items: [] }, "Review"),
+    ).rejects.toThrow("Only a rejected");
+    await store.patchOfflineOperation(item.id, item.userId, {
+      status: "review",
+      rejectionCode: "P0001",
+    });
+    await store.replaceRejectedOperation(
+      item.id,
+      item.userId,
+      { ...item.payload, discount: 10 },
+      "Payment reconciled",
+    );
+    const rows = await store.offlineOperations(item.userId);
+    expect(rows.find((o) => o.id === item.id)?.status).toBe("cancelled");
+    const replacement = rows.find((o) => o.id !== item.id)!;
+    expect(replacement).toMatchObject({
+      userId: item.userId,
+      pharmacyId: item.pharmacyId,
+      branchId: item.branchId,
+      status: "pending",
+      attempts: 0,
+      capturedAt: item.capturedAt,
+    });
+    expect(replacement.payload["discount"]).toBe(10);
+  });
+  it("never downgrades a confirmed operation when another tab reports an older failure", async () => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    await store.patchOfflineOperation(item.id, item.userId, { status: "synced", serverId: "sale" });
+    await store.patchOfflineOperation(item.id, item.userId, {
+      status: "pending",
+      error: "stale network error",
+    });
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
+      status: "synced",
+      serverId: "sale",
+    });
+  });
+});

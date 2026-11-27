@@ -4,6 +4,7 @@ import { BRAND } from '@/lib/brand';
 import { formatNumber } from '@/lib/utils';
 
 export type ReceiptData = {
+  pending?: boolean;
   invoice: string; business: string; branch: string; cashier: string; date: Date;
   items: { name: string; strength?: string | undefined; qty: number; price: number }[];
   subtotal: number; discount: number; total: number; method: string; tendered?: number | undefined; change?: number | null; reference?: string; logoUrl?: string | null;
@@ -36,6 +37,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData; onClose: ()
         </div>
         <div className="overflow-auto p-6 bg-slate-50">
           <div id="print-area" className="mx-auto bg-white text-slate-900">
+            {data.pending&&<p className="border-2 border-amber-600 p-3 text-center text-xs font-bold">PENDING SYNC — provisional device receipt. This transaction is not yet confirmed by the database.</p>}
             {fmt === 'thermal' ? <Thermal d={data} when={when} /> : <A4 d={data} when={when} />}
           </div>
         </div>

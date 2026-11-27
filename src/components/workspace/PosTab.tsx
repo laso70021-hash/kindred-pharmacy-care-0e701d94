@@ -1,3 +1,5 @@
+import {useOffline} from '@/components/pwa/OfflineProvider';
+import {useOnline} from '@/hooks/useOnline';
 import { ProductImage, ProductImageCredit } from '@/components/common/ProductImage';
 import { hasPermission } from '@/lib/access';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,6 +25,7 @@ type Line = { id: string; qty: number };
 
 export function PosTab({ ws }: { ws: Workspace }) {
   const pid = ws.id;
+  const offline=useOffline(),online=useOnline();
   const qc = useQueryClient();
   const { products, branches, branch, setBranch, key } = useInventoryScope(ws, true);
   const { data: sales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : []), enabled: !!branch });
@@ -64,11 +67,14 @@ export function PosTab({ ws }: { ws: Workspace }) {
 
   const checkout = async () => {
     if (method === 'cash' && tendered && change === null) { toast.error('Cash given is less than the total'); return; }
+    if(deliver&&!online){toast.error('Delivery dispatch needs internet. Record a collection sale or reconnect.');return;}
     if (deliver && !dl.address.trim()) { toast.error('Enter the delivery address'); return; }
     setBusy(true);
     try {
-      const saleId = await PosService.createSale({ pharmacyId: pid, branchId: branch, items: cart.map((l) => ({ product_id: l.id, quantity: l.qty })), method, discount: disc, reference });
-      if (deliver) {
+      const saved=await offline.capture({pharmacyId:pid,branchId:branch,kind:'sale',payload:{items:cart.map(l=>({product_id:l.id,name:byId.get(l.id)?.name??'',quantity:l.qty,unit_price:byId.get(l.id)?.selling_price??0})),method,discount:disc,reference,...(deliver?{delivery:dl}:{})},summary:`Sale · ${cart.reduce((n,l)=>n+l.qty,0)} items · TZS ${formatNumber(total)} (${open.find(b=>b.id===branch)?.name??''})`});
+      const queued=saved.status!=='synced';const saleId=saved.serverId??saved.id;
+      if(deliver&&queued)toast.info('Sale is queued. Delivery was not dispatched; details are retained with the queued sale.');
+      if (deliver&&!queued) {
         const { data: jobId, error: dErr } = await supabase.rpc('create_sale_delivery', { _sale: saleId, _dropoff: dl.address, _recipient: dl.name, _phone: dl.phone, _note: dl.note });
         if (dErr) toast.error(`Sale saved, but delivery failed: ${dErr.message}`);
         else {
@@ -77,8 +83,8 @@ export function PosTab({ ws }: { ws: Workspace }) {
         }
         setDeliver(false); setDl({ address: '', name: '', phone: '', note: '' });
       }
-      toast.success(change ? `Sale saved. Change: TZS ${formatNumber(change)}` : 'Sale saved');
-      setReceipt({ invoice: `INV-${saleId.slice(0, 8).toUpperCase()}`, business: ws.name, branch: open.find((b) => b.id === branch)?.name || '', logoUrl: await BrandingService.getLogoUrls(ws.id).then((l) => l.branches[branch] || l.main).catch(() => null), cashier: auth.user?.email || 'Cashier', date: new Date(),
+      toast.success(queued?'Sale saved on this device — pending database sync/review':change ? `Sale saved. Change: TZS ${formatNumber(change)}` : 'Sale saved');
+      setReceipt({ pending:queued, invoice: `${queued?'PENDING':'INV'}-${saleId.slice(0, 8).toUpperCase()}`, business: ws.name, branch: open.find((b) => b.id === branch)?.name || '', logoUrl: online?await BrandingService.getLogoUrls(ws.id).then((l) => l.branches[branch] || l.main).catch(() => null):null, cashier: auth.user?.email || 'Cashier', date: new Date(),
         items: cart.map((l) => { const p = byId.get(l.id); return { name: p?.name || '', strength: p?.strength, qty: l.qty, price: p?.selling_price || 0 }; }),
         subtotal, discount: disc, total, method, tendered: Number(tendered) || undefined, change, reference });
       setCart([]); setDiscount(''); setTendered(''); setReference('');
