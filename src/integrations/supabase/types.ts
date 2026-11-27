@@ -1355,6 +1355,57 @@ export type Database = {
           },
         ]
       }
+      offline_operations: {
+        Row: {
+          branch_id: string | null
+          captured_at: string
+          id: string
+          kind: string
+          pharmacy_id: string | null
+          request_hash: string
+          result: Json
+          synced_at: string
+          user_id: string
+        }
+        Insert: {
+          branch_id?: string | null
+          captured_at: string
+          id: string
+          kind: string
+          pharmacy_id?: string | null
+          request_hash: string
+          result: Json
+          synced_at?: string
+          user_id: string
+        }
+        Update: {
+          branch_id?: string | null
+          captured_at?: string
+          id?: string
+          kind?: string
+          pharmacy_id?: string | null
+          request_hash?: string
+          result?: Json
+          synced_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offline_operations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offline_operations_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pharmacies: {
         Row: {
           address: string | null
@@ -1448,11 +1499,54 @@ export type Database = {
           },
         ]
       }
+      pharmacy_access_roles: {
+        Row: {
+          code: string
+          id: string
+          is_default: boolean
+          legacy_role: Database["public"]["Enums"]["user_role"]
+          name: string
+          permissions: string[]
+          pharmacy_id: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          id?: string
+          is_default?: boolean
+          legacy_role?: Database["public"]["Enums"]["user_role"]
+          name: string
+          permissions?: string[]
+          pharmacy_id: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          id?: string
+          is_default?: boolean
+          legacy_role?: Database["public"]["Enums"]["user_role"]
+          name?: string
+          permissions?: string[]
+          pharmacy_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_access_roles_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pharmacy_invites: {
         Row: {
           accepted_at: string | null
+          access_role_id: string | null
           branch_id: string | null
           branch_ids: string[] | null
+          branch_permissions: Json
           created_at: string
           email: string
           employment_status: string | null
@@ -1460,6 +1554,7 @@ export type Database = {
           id: string
           invited_by: string | null
           job_title: string | null
+          organization_access: boolean
           pharmacy_id: string
           phone: string | null
           role: Database["public"]["Enums"]["user_role"]
@@ -1468,8 +1563,10 @@ export type Database = {
         }
         Insert: {
           accepted_at?: string | null
+          access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
+          branch_permissions?: Json
           created_at?: string
           email: string
           employment_status?: string | null
@@ -1477,6 +1574,7 @@ export type Database = {
           id?: string
           invited_by?: string | null
           job_title?: string | null
+          organization_access?: boolean
           pharmacy_id: string
           phone?: string | null
           role: Database["public"]["Enums"]["user_role"]
@@ -1485,8 +1583,10 @@ export type Database = {
         }
         Update: {
           accepted_at?: string | null
+          access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
+          branch_permissions?: Json
           created_at?: string
           email?: string
           employment_status?: string | null
@@ -1494,6 +1594,7 @@ export type Database = {
           id?: string
           invited_by?: string | null
           job_title?: string | null
+          organization_access?: boolean
           pharmacy_id?: string
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
@@ -1501,6 +1602,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "pharmacy_invites_access_role_id_fkey"
+            columns: ["access_role_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_access_roles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pharmacy_invites_branch_id_fkey"
             columns: ["branch_id"]
@@ -1519,13 +1627,17 @@ export type Database = {
       }
       pharmacy_memberships: {
         Row: {
+          access_revision: number
+          access_role_id: string | null
           branch_id: string | null
           branch_ids: string[] | null
+          branch_permissions: Json
           created_at: string
           employment_status: string | null
           id: string
           is_active: boolean | null
           job_title: string | null
+          organization_access: boolean
           pharmacy_id: string
           phone: string | null
           role: Database["public"]["Enums"]["user_role"]
@@ -1533,13 +1645,17 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          access_revision?: number
+          access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
+          branch_permissions?: Json
           created_at?: string
           employment_status?: string | null
           id?: string
           is_active?: boolean | null
           job_title?: string | null
+          organization_access?: boolean
           pharmacy_id: string
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
@@ -1547,13 +1663,17 @@ export type Database = {
           user_id: string
         }
         Update: {
+          access_revision?: number
+          access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
+          branch_permissions?: Json
           created_at?: string
           employment_status?: string | null
           id?: string
           is_active?: boolean | null
           job_title?: string | null
+          organization_access?: boolean
           pharmacy_id?: string
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
@@ -1561,6 +1681,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "pharmacy_memberships_access_role_id_fkey"
+            columns: ["access_role_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_access_roles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pharmacy_memberships_branch_id_fkey"
             columns: ["branch_id"]
@@ -3163,8 +3290,15 @@ export type Database = {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
+      business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
+      business_permission_codes: { Args: never; Returns: string[] }
       can_access_branch: {
         Args: { _branch: string; _pharmacy: string }
+        Returns: boolean
+      }
+      can_manage_delivery: { Args: { _job: string }; Returns: boolean }
+      can_receive_business_report: {
+        Args: { _pharmacy: string; _recipient: string }
         Returns: boolean
       }
       can_see_delivery: { Args: { _job: string }; Returns: boolean }
@@ -3267,6 +3401,10 @@ export type Database = {
             }
             Returns: string
           }
+      delete_expense_record: {
+        Args: { _confirmation: string; _id: string }
+        Returns: string
+      }
       delivery_exception: {
         Args: { _action: string; _job: string; _reason: string }
         Returns: undefined
@@ -3281,6 +3419,19 @@ export type Database = {
         Returns: undefined
       }
       get_public_delivery_tracking: { Args: { _job: string }; Returns: Json }
+      has_any_business_permission: {
+        Args: { _permission: string; _pharmacy: string; _write?: boolean }
+        Returns: boolean
+      }
+      has_business_permission: {
+        Args: {
+          _branch: string
+          _permission: string
+          _pharmacy: string
+          _write?: boolean
+        }
+        Returns: boolean
+      }
       has_pharmacy_role: {
         Args: {
           _pharmacy_id: string
@@ -3443,6 +3594,15 @@ export type Database = {
         }
         Returns: string
       }
+      require_business_permission: {
+        Args: {
+          _branch: string
+          _permission: string
+          _pharmacy: string
+          _write?: boolean
+        }
+        Returns: undefined
+      }
       respond_wholesale_quote: {
         Args: {
           _accept: boolean
@@ -3483,10 +3643,20 @@ export type Database = {
         Args: { _decision: string; _note: string; _order: string }
         Returns: undefined
       }
+      save_access_profile: {
+        Args: {
+          _id?: string
+          _name: string
+          _permissions: string[]
+          _pharmacy: string
+        }
+        Returns: string
+      }
       save_business_entry: {
         Args: { _id?: string; _module: string; _pharmacy: string; _row: Json }
         Returns: string
       }
+      seed_business_access: { Args: { _pharmacy: string }; Returns: undefined }
       send_wholesale_quote: {
         Args: {
           _decline?: boolean
@@ -3498,6 +3668,18 @@ export type Database = {
       }
       set_document_status: {
         Args: { _id: string; _note?: string; _status: string }
+        Returns: undefined
+      }
+      set_staff_access: {
+        Args: {
+          _active: boolean
+          _branches: string[]
+          _membership: string
+          _organization: boolean
+          _overrides: Json
+          _pharmacy: string
+          _profile: string
+        }
         Returns: undefined
       }
       set_wholesale_order_delivery: {
@@ -3523,6 +3705,26 @@ export type Database = {
       }
       shift_close_summary: { Args: { _shift: string }; Returns: Json }
       shift_summary: { Args: { _shift: string }; Returns: Json }
+      staff_access_history: {
+        Args: { _pharmacy: string }
+        Returns: {
+          action: string
+          created_at: string
+          details: Json | null
+          entity: string
+          entity_id: string | null
+          id: string
+          ip_address: string | null
+          pharmacy_id: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "audit_logs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       start_shift: {
         Args: {
           _branch: string
@@ -3572,6 +3774,21 @@ export type Database = {
           phone: string
         }[]
       }
+      suspend_staff_access: {
+        Args: { _membership: string; _pharmacy: string; _suspended: boolean }
+        Returns: undefined
+      }
+      sync_offline_operation: {
+        Args: {
+          _branch: string
+          _captured_at: string
+          _id: string
+          _kind: string
+          _payload: Json
+          _pharmacy: string
+        }
+        Returns: Json
+      }
       transfer_available_qty: {
         Args: { _branch: string; _exclude?: string; _product: string }
         Returns: number
@@ -3588,6 +3805,25 @@ export type Database = {
       validate_delivery_coordinates: {
         Args: { _lat: number; _lng: number }
         Returns: undefined
+      }
+      workspace_batches: {
+        Args: {
+          _branches?: string[]
+          _from?: number
+          _pharmacy: string
+          _to?: number
+        }
+        Returns: Json[]
+      }
+      workspace_products: {
+        Args: {
+          _branches?: string[]
+          _catalogue?: boolean
+          _from?: number
+          _pharmacy: string
+          _to?: number
+        }
+        Returns: Json[]
       }
     }
     Enums: {
