@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductImage, DEFAULT_PRODUCT_IMAGE } from "@/components/common/ProductImage";
+import { ProductImage } from "@/components/common/ProductImage";
 import { PublicProductImageScan } from "@/components/common/PublicProductImageScan";
 import { publicImageQueryKey } from "@/lib/public-product-images";
 const detect = vi.hoisted(() => vi.fn());
@@ -25,21 +25,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("automatic product images", () => {
-  it("shows the supplied medicine photo immediately while automatic lookup is pending", () => {
+  it("shows no default photo while automatic lookup is pending", () => {
     detect.mockImplementationOnce(() => new Promise(() => {}));
     mount(<ProductImage product={product} />);
-    expect(screen.getByRole("img", { name: "Panadol" })).toHaveAttribute(
-      "src",
-      DEFAULT_PRODUCT_IMAGE,
-    );
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
-  it("falls back to the medicine photo if a detected public image cannot load", async () => {
+  it("removes a detected public image if it cannot load", async () => {
     detect.mockResolvedValue([{ image, error: null }]);
     mount(<ProductImage product={product} />);
     await waitFor(() => expect(screen.getByRole("img")).toHaveAttribute("src", image.url));
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.getByRole("img")).toHaveAttribute("src", DEFAULT_PRODUCT_IMAGE);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
@@ -70,11 +67,11 @@ describe("automatic product images", () => {
     detect.mockResolvedValue([{ image: null, error: "Library unavailable" }]);
     const { unmount } = mount(<ProductImage product={product} />);
     await waitFor(() => expect(detect).toHaveBeenCalledOnce());
-    expect(screen.getByRole("img")).toHaveAttribute("src", DEFAULT_PRODUCT_IMAGE);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     unmount();
     mount(<ProductImage product={product} src="https://our-storage.test/broken" />);
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.getByRole("img")).toHaveAttribute("src", DEFAULT_PRODUCT_IMAGE);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
   it("scans old imports once per public identity, skips uploaded images, and fills the shared display cache", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

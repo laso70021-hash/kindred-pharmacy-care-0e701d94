@@ -8,7 +8,6 @@ import {
   type PublicProductImage,
 } from "@/lib/public-product-images";
 
-export const DEFAULT_PRODUCT_IMAGE = "/images/default-medicine.jpg";
 
 function ImageCredit({ image, className }: { image: PublicProductImage; className: string }) {
   return (
@@ -94,14 +93,14 @@ export function ProductImage({
   });
   const candidate = src || lookup.data?.url;
   const isDefault = !candidate || candidate === failed;
-  const image = isDefault ? DEFAULT_PRODUCT_IMAGE : candidate;
+  const image = isDefault ? null : candidate;
   return (
     <span
       ref={host}
       className={`${className} relative block`}
-      title={isDefault ? "AfyaDawa default medicine photo" : undefined}
+      title={isDefault ? "No product photo" : undefined}
     >
-      <img
+      {image && <img
         src={image}
         alt={product.name}
         className="w-full h-full object-contain"
@@ -110,7 +109,7 @@ export function ProductImage({
         onError={() => {
           if (!isDefault) setFailed(image);
         }}
-      />
+      />}
       {!isDefault && !src && lookup.data && showCredit && (
         <ImageCredit
           image={lookup.data}
