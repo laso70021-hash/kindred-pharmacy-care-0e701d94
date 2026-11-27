@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Download } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { CovloService } from "@/lib/pharmacy-service";
 import { askCovlo } from "@/lib/covlo.functions";
 import { readCovloStream, type CovloAttachment } from "@/lib/covlo-client";
 import { covloPrompts } from "@/lib/covlo";
@@ -31,7 +31,6 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
       : ws.role === "admin"
         ? "platform_admin"
         : ws.role;
-  const scopeTag = `[${ws.active_branch_id || "all"}] `;
   const [active, setActive] = useState<string | null>(null);
   const [pending, setPending] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
@@ -50,32 +49,12 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
   const { data: threads = [], error: threadError } = useQuery({
     queryKey: key,
     enabled: online,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("covlo_threads")
-        .select("id,title,updated_at")
-        .eq("pharmacy_id", ws.id)
-        .eq("user_id", userId)
-        .like("title", scopeTag + "%")
-        .order("updated_at", { ascending: false })
-        .limit(50);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => CovloService.threads(ws.id, userId, ws.active_branch_id || null),
   });
   const { data: messages = [], error: messageError } = useQuery({
     queryKey: ["covlo-msgs", userId, ws.id, ws.active_branch_id, active],
     enabled: !!active && online,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("covlo_messages")
-        .select("role,content")
-        .eq("thread_id", active!)
-        .eq("user_id", userId)
-        .order("created_at");
-      if (error) throw error;
-      return data as Msg[];
-    },
+    queryFn: () => CovloService.messages(ws.id, userId, ws.active_branch_id || null, active!),
   });
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
@@ -179,7 +158,7 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
                 }}
                 className="flex-1 min-w-0 text-left text-sm px-2 py-2 truncate"
               >
-                {t.title.slice(scopeTag.length)}
+                {t.title.replace(/^\[(all|[a-f0-9-]{36})\] /, "")}
               </button>
               <button
                 disabled={busy}
@@ -187,13 +166,9 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
                 className="p-2 text-slate-400 hover:text-red-600"
                 onClick={async () => {
                   if (!window.confirm("Delete this conversation?")) return;
-                  const { error } = await supabase
-                    .from("covlo_threads")
-                    .delete()
-                    .eq("id", t.id)
-                    .eq("user_id", userId)
-                    .eq("pharmacy_id", ws.id);
-                  if (error) {
+                  try {
+                    await CovloService.remove(ws.id, userId, t.id);
+                  } catch {
                     toast.error("Could not delete conversation.");
                     return;
                   }

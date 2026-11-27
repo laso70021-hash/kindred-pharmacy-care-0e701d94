@@ -1,5 +1,7 @@
 # Lovable backend handoff
 
+Status: the payment, immutable-scope, audit-ledger and configurable-quota changes below were authored and applied by Lovable on 27 November 2026 to `jegvtxmdxdpedqfptwiv`, then merged locally. The application uses the resulting service-only `admit_covlo_request` and `finalize_covlo_request` contracts. The completed rollback suite in `supabase/tests/covlo-governance.sql` passed 23 checks. The clinical integration inputs remain outstanding product dependencies, rather than implemented clinical checks.
+
 AGENTS.md reserves database schema/function changes for Lovable. Apply and validate the following changes through the Lovable editor/MCP; preserve existing migration history.
 
 ## Payment confirmation must be idempotent

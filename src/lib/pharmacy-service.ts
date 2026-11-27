@@ -1899,3 +1899,25 @@ export class ProfileService {
     await updateOwnProfile({ data: values });
   }
 }
+
+/** Caller-owned chat history. Database fields and RLS enforce immutable scope. */
+export class CovloService {
+  static async threads(pharmacyId: string, userId: string, branchId: string | null) {
+    let query = typedSupabase.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', pharmacyId).eq('user_id', userId).order('updated_at', { ascending: false }).limit(50);
+    query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []).map(t => ({ ...t, title: t.title.replace(/^\[(all|[a-f0-9-]{36})\] /, '') }));
+  }
+  static async messages(pharmacyId: string, userId: string, branchId: string | null, threadId: string) {
+    let query = typedSupabase.from('covlo_messages').select('role,content').eq('pharmacy_id', pharmacyId).eq('user_id', userId).eq('thread_id', threadId).order('created_at');
+    query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []).map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+  }
+  static async remove(pharmacyId: string, userId: string, threadId: string) {
+    const { error } = await typedSupabase.from('covlo_threads').delete().eq('id', threadId).eq('user_id', userId).eq('pharmacy_id', pharmacyId);
+    if (error) throw error;
+  }
+}

@@ -71,22 +71,26 @@ export const askCovlo = createServerFn({ method: "POST" })
     if (!role) throw new Error("You do not have access to this business.");
     const { requirePlanFeature } = await import("./plan-access.server");
     const plan = await requirePlanFeature(sb, pid, "ai");
-    const scopeTag = `[${branchId || "all"}] `;
     let threadId = data.threadId;
     if (threadId) {
       const { data: thread, error } = await sb
         .from("covlo_threads")
-        .select("id,title")
+        .select("id,branch_id")
         .eq("id", threadId)
         .eq("user_id", uid)
         .eq("pharmacy_id", pid)
         .maybeSingle();
-      if (error || !thread || !thread.title.startsWith(scopeTag))
+      if (error || !thread || thread.branch_id !== branchId)
         throw new Error("Start a new conversation for this business and branch.");
     } else {
       const { data: thread, error } = await sb
         .from("covlo_threads")
-        .insert({ pharmacy_id: pid, user_id: uid, title: scopeTag + data.message.slice(0, 60) })
+        .insert({
+          pharmacy_id: pid,
+          branch_id: branchId,
+          user_id: uid,
+          title: data.message.slice(0, 60),
+        })
         .select("id")
         .single();
       if (error || !thread) throw new Error("Could not start a conversation.");
@@ -108,7 +112,14 @@ export const askCovlo = createServerFn({ method: "POST" })
         : "");
     const { error: saveError } = await sb
       .from("covlo_messages")
-      .insert({ thread_id: threadId, user_id: uid, role: "user", content: storedMessage });
+      .insert({
+        thread_id: threadId,
+        pharmacy_id: pid,
+        branch_id: branchId,
+        user_id: uid,
+        role: "user",
+        content: storedMessage,
+      });
     if (saveError) throw new Error("Could not save your message.");
     const { loadCovloContext } = await import("./covlo-context.server");
     const { facts, sources } = await loadCovloContext(
@@ -121,6 +132,25 @@ export const askCovlo = createServerFn({ method: "POST" })
     const { AI_MODEL } = await import("./openrouter.server");
     const { COVLO_TOOLS, executeCovloTool } = await import("./covlo-tools.server");
     const { runCovloTools } = await import("./covlo-gateway.server");
+    const {
+      admitCovloRequest,
+      covloTokenReservation,
+      finalizeCovloRequest,
+      recordUncertainCovloRequest,
+    } = await import("./covlo-audit.server");
+    const auditId = await admitCovloRequest(
+      uid,
+      pid,
+      branchId,
+      threadId,
+      covloTokenReservation(
+        facts,
+        (history || []).map((m) => m.content),
+        storedMessage,
+      ),
+    );
+    const toolsUsed: string[] = [];
+    let usageConfirmed = false;
     const encoder = new TextEncoder();
     const id = threadId;
     const abort = new AbortController();
@@ -153,7 +183,10 @@ export const askCovlo = createServerFn({ method: "POST" })
               tools: COVLO_TOOLS,
               execute: (name, args) => executeCovloTool(name, args, facts, sources),
               onText: (text) => emit({ type: "text", text }),
-              onTool: (name) => emit({ type: "tool", name }),
+              onTool: (name) => {
+                toolsUsed.push(name);
+                emit({ type: "tool", name });
+              },
               messages: [
                 {
                   role: "system",
@@ -176,6 +209,8 @@ export const askCovlo = createServerFn({ method: "POST" })
                 },
               ],
             });
+            await finalizeCovloRequest(auditId, result.usage, toolsUsed);
+            usageConfirmed = true;
             const uniqueSources = [...new Set(sources)];
             const content =
               result.answer +
@@ -183,7 +218,14 @@ export const askCovlo = createServerFn({ method: "POST" })
               uniqueSources.map((s) => `• ${s}`).join("\n");
             const { error } = await sb
               .from("covlo_messages")
-              .insert({ thread_id: id, user_id: uid, role: "assistant", content });
+              .insert({
+                thread_id: id,
+                pharmacy_id: pid,
+                branch_id: branchId,
+                user_id: uid,
+                role: "assistant",
+                content,
+              });
             if (error)
               throw new Error(
                 "Answer generated, but history could not be saved. Copy it before leaving.",
@@ -197,6 +239,8 @@ export const askCovlo = createServerFn({ method: "POST" })
             console.info("covlo_usage", { threadId: id, ...result.usage });
             emit({ type: "done", sources: uniqueSources });
           } catch (err) {
+            if (!usageConfirmed)
+              await recordUncertainCovloRequest(auditId, toolsUsed).catch(() => {});
             emit({
               type: "error",
               message: abort.signal.aborted

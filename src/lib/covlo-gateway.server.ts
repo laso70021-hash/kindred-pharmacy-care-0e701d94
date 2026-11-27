@@ -72,7 +72,18 @@ export async function runCovloTools({
 }) {
   const conversation = [...messages];
   const usage = { promptTokens: 0, completionTokens: 0, model: AI_MODEL };
+  let usageReports = 0;
   const track = (u?: { prompt_tokens?: number; completion_tokens?: number }) => {
+    if (
+      typeof u?.prompt_tokens !== "number" ||
+      typeof u?.completion_tokens !== "number" ||
+      !Number.isFinite(u.prompt_tokens) ||
+      !Number.isFinite(u.completion_tokens) ||
+      u.prompt_tokens < 0 ||
+      u.completion_tokens < 0
+    )
+      return;
+    usageReports++;
     usage.promptTokens += u?.prompt_tokens || 0;
     usage.completionTokens += u?.completion_tokens || 0;
   };
@@ -153,5 +164,9 @@ export async function runCovloTools({
   }
   if (!finished || !answer.trim())
     throw new Error("AI did not finish its response. The incomplete answer was not saved.");
+  if (usageReports < 2)
+    throw new Error(
+      "AI usage could not be confirmed. The request remains reserved for administrator review.",
+    );
   return { answer, usage };
 }
