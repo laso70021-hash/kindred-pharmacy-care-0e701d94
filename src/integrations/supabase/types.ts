@@ -614,30 +614,50 @@ export type Database = {
       }
       covlo_messages: {
         Row: {
+          branch_id: string | null
           content: string
           created_at: string
           id: string
+          pharmacy_id: string
           role: string
           thread_id: string
           user_id: string
         }
         Insert: {
+          branch_id?: string | null
           content: string
           created_at?: string
           id?: string
+          pharmacy_id: string
           role: string
           thread_id: string
           user_id?: string
         }
         Update: {
+          branch_id?: string | null
           content?: string
           created_at?: string
           id?: string
+          pharmacy_id?: string
           role?: string
           thread_id?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "covlo_messages_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_messages_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "covlo_messages_thread_id_fkey"
             columns: ["thread_id"]
@@ -649,6 +669,7 @@ export type Database = {
       }
       covlo_threads: {
         Row: {
+          branch_id: string | null
           created_at: string
           id: string
           pharmacy_id: string
@@ -657,6 +678,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          branch_id?: string | null
           created_at?: string
           id?: string
           pharmacy_id: string
@@ -665,6 +687,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          branch_id?: string | null
           created_at?: string
           id?: string
           pharmacy_id?: string
@@ -674,10 +697,96 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "covlo_threads_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "covlo_threads_pharmacy_id_fkey"
             columns: ["pharmacy_id"]
             isOneToOne: false
             referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      covlo_usage_audits: {
+        Row: {
+          actor_user_id: string
+          branch_id: string | null
+          completion_tokens: number
+          created_at: string
+          feature_slug: string
+          finalized_at: string | null
+          id: string
+          model: string | null
+          period_start: string
+          pharmacy_id: string
+          prompt_tokens: number
+          reserved_tokens: number
+          status: string
+          thread_id: string | null
+          tool_names: string[]
+          total_tokens: number
+        }
+        Insert: {
+          actor_user_id: string
+          branch_id?: string | null
+          completion_tokens?: number
+          created_at?: string
+          feature_slug?: string
+          finalized_at?: string | null
+          id?: string
+          model?: string | null
+          period_start?: string
+          pharmacy_id: string
+          prompt_tokens?: number
+          reserved_tokens?: number
+          status?: string
+          thread_id?: string | null
+          tool_names?: string[]
+          total_tokens?: number
+        }
+        Update: {
+          actor_user_id?: string
+          branch_id?: string | null
+          completion_tokens?: number
+          created_at?: string
+          feature_slug?: string
+          finalized_at?: string | null
+          id?: string
+          model?: string | null
+          period_start?: string
+          pharmacy_id?: string
+          prompt_tokens?: number
+          reserved_tokens?: number
+          status?: string
+          thread_id?: string | null
+          tool_names?: string[]
+          total_tokens?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "covlo_usage_audits_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_usage_audits_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_usage_audits_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_threads"
             referencedColumns: ["id"]
           },
         ]
@@ -2738,6 +2847,7 @@ export type Database = {
       }
       subscription_plans: {
         Row: {
+          covlo_monthly_token_limit: number | null
           created_at: string
           display_order: number | null
           features: Json | null
@@ -2758,6 +2868,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          covlo_monthly_token_limit?: number | null
           created_at?: string
           display_order?: number | null
           features?: Json | null
@@ -2778,6 +2889,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          covlo_monthly_token_limit?: number | null
           created_at?: string
           display_order?: number | null
           features?: Json | null
@@ -3270,6 +3382,26 @@ export type Database = {
         }
         Returns: undefined
       }
+      admit_covlo_request: {
+        Args: {
+          _actor_user_id: string
+          _branch_id?: string
+          _estimated_tokens?: number
+          _feature_slug?: string
+          _model?: string
+          _pharmacy_id: string
+          _thread_id?: string
+        }
+        Returns: {
+          admitted: boolean
+          audit_id: string
+          period_start: string
+          plan_limit: number
+          reason: string
+          tokens_remaining: number
+          tokens_used: number
+        }[]
+      }
       advance_delivery_job: {
         Args: {
           _job: string
@@ -3293,6 +3425,10 @@ export type Database = {
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
       business_permission_codes: { Args: never; Returns: string[] }
       can_access_branch: {
+        Args: { _branch: string; _pharmacy: string }
+        Returns: boolean
+      }
+      can_access_covlo_scope: {
         Args: { _branch: string; _pharmacy: string }
         Returns: boolean
       }
@@ -3416,6 +3552,18 @@ export type Database = {
       }
       extend_trial: {
         Args: { _days: number; _pharmacy_id: string }
+        Returns: undefined
+      }
+      finalize_covlo_request: {
+        Args: {
+          _audit_id: string
+          _completion_tokens?: number
+          _model?: string
+          _prompt_tokens?: number
+          _status: string
+          _tool_names?: string[]
+          _total_tokens?: number
+        }
         Returns: undefined
       }
       get_public_delivery_tracking: { Args: { _job: string }; Returns: Json }
