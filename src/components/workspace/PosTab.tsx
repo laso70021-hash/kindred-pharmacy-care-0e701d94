@@ -105,15 +105,15 @@ export function PosTab({ ws }: { ws: Workspace }) {
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-start">
         {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No in-stock products in this branch.</Empty> : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2">
             {shown.map((p) => { const s = stockHere(p); return (
               <div key={p.id} className="min-w-0"><button disabled={s <= 0 || readOnly} onClick={() => add(p.id, 1)}
                 className={`${cardCls} w-full overflow-hidden text-left flex flex-col disabled:opacity-50 hover:border-blue-400 transition-colors`}>
-                <div className="aspect-[4/3] bg-slate-100 flex items-center justify-center w-full">
+                <div className="h-20 sm:h-24 bg-slate-100 flex items-center justify-center w-full">
                   {<ProductImage product={p} src={p.image_src} showCredit={false}/>}
                 </div>
-                <div className="p-2.5 space-y-0.5">
-                  <div className="font-bold text-sm leading-tight">{p.name} {p.strength}</div>
+                <div className="p-2 space-y-0.5">
+                  <div className="font-bold text-xs leading-tight break-words">{p.name} {p.strength}</div>
                   <div className="text-sm font-black text-blue-600">TZS {formatNumber(p.selling_price)}</div>
                   <div className={`text-[11px] font-bold ${s > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{s > 0 ? `${s} left` : 'Out of stock'}{p.is_prescription_required ? ' · Rx' : ''}</div>
                 </div>

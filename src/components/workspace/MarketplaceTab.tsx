@@ -137,18 +137,18 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
               <div className="relative"><Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                 <input autoFocus className={`${inputCls} pl-9`} placeholder={`Search ${current.name}'s products`} value={q} onChange={(e) => setQ(e.target.value)} /></div>
               {shown.length === 0 ? <Empty>No products found for this supplier.</Empty> : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2">
                   {shown.map((c) => {
                     const inCart = cart.find((l) => l.product_id === c.product_id)?.quantity ?? 0;
                     return (
                       <div key={c.product_id} className={`${cardCls} overflow-hidden flex flex-col ${inCart ? 'border-blue-500 ring-1 ring-blue-500' : ''} ${c.stock <= 0 ? 'opacity-50' : ''}`}>
-                        <button disabled={c.stock <= 0 || readOnly} onClick={() => add(c, 1)} className="aspect-[4/3] bg-slate-100 flex items-center justify-center w-full relative">
+                        <button disabled={c.stock <= 0 || readOnly} onClick={() => add(c, 1)} className="h-20 sm:h-24 bg-slate-100 flex items-center justify-center w-full relative">
                           {<ProductImage product={c} src={c.image_src} showCredit={false}/>}
                           {inCart > 0 && <span className="absolute top-2 right-2 bg-blue-600 text-white text-[11px] font-black rounded-full min-w-6 h-6 px-1.5 flex items-center justify-center">{inCart}</span>}
                         </button>
                         <ProductImageCredit product={c} src={c.image_src}/>
-                        <div className="p-2.5 flex-1 flex flex-col gap-0.5">
-                          <div className="font-bold text-sm leading-tight">{c.name} {c.strength}</div>
+                        <div className="p-2 flex-1 flex flex-col gap-0.5">
+                          <div className="font-bold text-xs leading-tight break-words">{c.name} {c.strength}</div>
                           {c.dosage_form && <div className="text-[11px] text-slate-500">{c.dosage_form}</div>}
                           <div className="text-sm font-black text-blue-600">TZS {formatNumber(c.unit_price)}</div>
                           <div className={`text-[11px] font-bold ${c.stock > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{c.stock > 0 ? `${c.stock} available` : 'Out of stock'}{c.is_prescription_required ? ' · Rx' : ''}</div>
