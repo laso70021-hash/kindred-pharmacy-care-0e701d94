@@ -1,3 +1,4 @@
+import type { BusinessDayReport } from './business-hours';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -1195,6 +1196,12 @@ function daysUntil(dateStr: string): number {
 }
 
 export class WorkspaceService {
+  static async businessDaySummary(pharmacyId:string,day:string|null,branch:string|null,calendar=false):Promise<BusinessDayReport> {
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('business_day_summary',{_pharmacy:pharmacyId,_day:day,_branch:branch,_calendar:calendar});
+    if(error)throw new Error(error.message);
+    if(!data)throw new Error('Business-day report unavailable');
+    return data as BusinessDayReport;
+  }
   static async getPlanFeatures(pharmacyId: string) {
     const { data: business, error } = await supabase.from('pharmacies').select('status,trial_ends_at,subscription_ends_at,subscription_plans!pharmacies_plan_id_fkey(has_ai_insights,has_prescription_stt_ttt,has_advanced_ai_forecasting,has_bulk_import_ocr,has_delivery_management)').eq('id', pharmacyId).single();
     fail(error);

@@ -1,3 +1,4 @@
+import { BusinessOperatingStatus } from './BusinessOperatingStatus';
 import { canManageSubscription } from '@/lib/dashboard-roles';
 import { AccessService } from '@/lib/access-service';
 import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
@@ -167,7 +168,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
             <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><ShiftHeaderWidget ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}

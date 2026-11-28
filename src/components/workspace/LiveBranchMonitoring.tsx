@@ -1,3 +1,4 @@
+import { operatingStatus } from '@/lib/business-hours';
 import { useQuery } from "@tanstack/react-query";
 import { useOnline } from "@/hooks/useOnline";
 import { ShiftService } from "@/lib/shift-service";
@@ -81,7 +82,7 @@ export function LiveBranchMonitoring({ ws }: { ws: Workspace }) {
               <div key={b.id} className="border-t pt-4 space-y-2">
                 <div className="flex flex-wrap justify-between gap-2">
                   <h3 className="font-bold">
-                    {b.name}
+                    {b.name} · {operatingStatus(Date.parse(snapshot.server_time),snapshot.rules,b.id).label}
                     {!b.is_active && " · Closed branch"}
                   </h3>
                   <span

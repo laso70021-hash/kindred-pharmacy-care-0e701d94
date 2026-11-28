@@ -1,3 +1,4 @@
+import { BusinessDayReport } from './BusinessDayReport';
 import { useQuery } from '@tanstack/react-query';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import type { Workspace } from '@/lib/pharmacy-types';
@@ -35,6 +36,7 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
           {actions}
         </div>
       </div>
+      {showFinance && ready && <BusinessDayReport ws={ws} branch={branch}/>}
       <OverviewAnalytics ws={ws} range={range} isMounted={isMounted} allSales={allSales} allExpenses={allExpenses} products={products} batches={batches} branches={branches} branchId={branch} onBranchChange={setBranch} allowAll={allowAll} staff={staff} showFinance={showFinance} canSeeStaff={canSeeStaff} />
     </div>
   );

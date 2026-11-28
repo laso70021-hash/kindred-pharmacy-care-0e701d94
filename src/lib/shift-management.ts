@@ -1,9 +1,11 @@
 import type { Shift } from './shifts';
 import { workedSeconds } from './shifts';
 import { presetRange, type DateRange } from './date-range';
+import { operatingStatus, type DayHours } from './business-hours';
 
-export interface OperatingHours { open: string; close: string; always_open: boolean; days: number[] }
+export interface OperatingHours { open: string; close: string; always_open: boolean; days: number[]; weekly?: DayHours[] }
 export interface ShiftRules extends OperatingHours {
+  operating_configured?: boolean; turnover_time?: string;
   default_shift_minutes?: number; employee_minutes?: Record<string, number>;
   timezone: string; overtime_minutes: number; manager_review_minutes: number; forgotten_hours: number;
   inactivity_minutes: number; closing_reminder_minutes: number; branches: Record<string, OperatingHours>;
@@ -49,6 +51,7 @@ export function businessDateRange(range: DateRange | null, serverNow: number | n
   return presetRange(range.preset, new Date(year!, month! - 1, day!));
 }
 export function closingReminder(now: number, rules: ShiftRules, branchId?: string | null): boolean {
+  if (rules.weekly || branchId && rules.branches[branchId]?.weekly) return operatingStatus(now,rules,branchId).closing;
   const hours = branchId && rules.branches[branchId] || rules;
   if (hours.always_open) return false;
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: rules.timezone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(new Date(now));
