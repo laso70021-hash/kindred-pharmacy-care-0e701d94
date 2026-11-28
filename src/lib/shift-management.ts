@@ -4,6 +4,7 @@ import { presetRange, type DateRange } from './date-range';
 
 export interface OperatingHours { open: string; close: string; always_open: boolean; days: number[] }
 export interface ShiftRules extends OperatingHours {
+  default_shift_minutes?: number; employee_minutes?: Record<string, number>;
   timezone: string; overtime_minutes: number; manager_review_minutes: number; forgotten_hours: number;
   inactivity_minutes: number; closing_reminder_minutes: number; branches: Record<string, OperatingHours>;
 }

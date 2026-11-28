@@ -1,3 +1,4 @@
+import { isShiftReportPath } from '@/lib/shift-report-link';
 import { readOfflineIdentity } from '@/lib/offline-auth';
 import { isNetworkFailure } from '@/lib/offline-sync';
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
@@ -10,6 +11,8 @@ export const Route = createFileRoute("/_authenticated")({
     const { data,error } = await supabase.auth.getUser();
     if(error&&isNetworkFailure(error)){const saved=await readOfflineIdentity().catch(()=>null);if(saved)return {user:saved.user};}
     if (!data.user) {
+      const path=window.location.pathname+window.location.search+window.location.hash;
+      if(isShiftReportPath(path))sessionStorage.setItem('afyadawa-shift-return',path);
       throw redirect({ to: "/auth" });
     }
     return { user: data.user };

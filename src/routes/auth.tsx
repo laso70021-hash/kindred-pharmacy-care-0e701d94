@@ -1,3 +1,4 @@
+import { isShiftReportPath } from '@/lib/shift-report-link';
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -68,6 +69,8 @@ export function AuthPage() {
       void supabase.from('account_onboarding').select('password_required').eq('user_id',user.id).maybeSingle().then(({data,error})=>{
         if(error){toast.error('Could not check account setup. Please try again.');return;}
         if(data?.password_required){void navigate({to:'/set-password',replace:true});return;}
+        const reportPath=sessionStorage.getItem('afyadawa-shift-return');
+        if(reportPath&&isShiftReportPath(reportPath)){sessionStorage.removeItem('afyadawa-shift-return');window.location.assign(reportPath);return;}
         if(isSuperAdmin){void navigate({to:'/admin',replace:true});return;}
         void WorkspaceService.listWorkspaces(user.id,false).then((list)=>{
           const ws=landingWorkspace(list);

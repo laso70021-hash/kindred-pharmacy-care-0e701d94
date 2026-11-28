@@ -37,7 +37,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const rules = state.snapshot?.rules ?? DEFAULT_SHIFT_RULES;
   const fmt = (value: string | null) => formatShiftTime(value,rules.timezone);
   const [branch, setBranch] = useState('');
-  const [planned, setPlanned] = useState(8);
+  const planned = (rules.employee_minutes?.[userId] ?? rules.default_shift_minutes ?? 480) / 60;
   const [openingCash, setOpeningCash] = useState('0');
   const [drawer, setDrawer] = useState('');
   const [receivedCash, setReceivedCash] = useState('');
@@ -46,6 +46,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const [mins, setMins] = useState(30); const [note, setNote] = useState('');
   const [closing, setClosing] = useState<null | 'end' | 'transfer'>(null);
   const [busy, setBusy] = useState(false); const [report, setReport] = useState<string | null>(null);
+  useEffect(() => { const open = () => { const match = /^#shifts\/([a-zA-Z0-9-]+)$/.exec(window.location.hash); if (match) setReport(match[1]!); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
   const name = (id: string | null) => shifts.find(s => s.user_id === id)?.employee_name || staff.find(s => s.user_id === id)?.full_name || (id === userId ? 'You' : `Unresolved employee (${id ?? 'missing ID'})`);
   useEffect(() => { setBranch(ws.active_branch_id || ''); }, [ws.active_branch_id]);
   const pendingId = pending?.id;
@@ -105,7 +106,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                 <Field label="Opening cash (TZS)"><input type="number" min={0} step={1} className={`${inputCls} w-36`} value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} /></Field>
                 <Field label="Drawer label (optional)"><input className={`${inputCls} w-40`} value={drawer} onChange={(e) => setDrawer(e.target.value)} /></Field>
               </>}
-              <Field label="Planned hours"><input type="number" min={1} max={16} className={`${inputCls} w-28`} value={planned} onChange={(e) => setPlanned(Number(e.target.value))} /></Field>
+              <Field label="Planned hours (set by owner)"><output className="block px-3 py-2 font-bold">{planned} hours</output></Field>
               {pending && <Field label="Cash received (TZS)"><input type="number" min={0} step={1} className={`${inputCls} w-36`} value={receivedCash} onChange={(e) => setReceivedCash(e.target.value)} /></Field>}
               <button className={primaryBtn} disabled={busy || !canStart} onClick={() => void startShift()}><Play className="w-3.5 h-3.5" /> {pending ? 'Accept handover' : 'Start shift'}</button>
             </div>
@@ -158,6 +159,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           <button className={primaryBtn} disabled={busy || state.stale || state.isError || !note.trim() || !Number.isInteger(mins) || mins < 1 || mins > 720} onClick={async () => { if (!mine) return; setBusy(true); try { await ShiftService.extension(mine.id,mins,note,Boolean(state.snapshot?.can_manage)); toast.success(state.snapshot?.can_manage ? 'Extension approved' : 'Extension requested — waiting for approval'); setDialog(null); void qc.invalidateQueries({queryKey:['shift',pid]}); } catch(err) { toast.error(errorText(err)); } finally { setBusy(false); } }}>{state.snapshot?.can_manage ? 'Approve extension' : 'Request extension'}</button>
         </div></Modal>}
       {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
+      {report && state.snapshot && !shifts.some(s=>s.id===report) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">This report is not in the current branch’s most recent 500 visible shifts. Select the matching branch or ask the owner to review access. <button className={ghostBtn} onClick={()=>setReport(null)}>Dismiss</button></div>}
       {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
     </div>);
 }

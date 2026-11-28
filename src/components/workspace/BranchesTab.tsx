@@ -1,3 +1,5 @@
+import { LiveBranchMonitoring } from './LiveBranchMonitoring';
+import { ShiftSettings } from './ShiftSettings';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -51,6 +53,7 @@ export function BranchesTab({ ws }: { ws: Workspace }) {
           )
         }
       />
+      {ws.role === 'owner' && <><LiveBranchMonitoring ws={ws}/><details className={`${cardCls} p-4`}><summary className="cursor-pointer font-bold">Business operating hours &amp; reminders</summary><div className="mt-4"><ShiftSettings ws={ws}/></div></details></>}
       {full && editable && (
         <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5 font-semibold">
           You&apos;ve used all branches on the {ws.plan_name} plan. Upgrade from My Account to open more.

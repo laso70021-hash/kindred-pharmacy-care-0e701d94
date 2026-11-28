@@ -1,10 +1,12 @@
 import { sendAppEmail } from './resend.server';
-import { hours, workedSeconds } from './shifts';
+import { shiftReportEmail } from './shift-email-template';
+import { BRAND } from './brand';
 import type { Shift } from './shifts';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 export async function processShiftReports(shiftId?: string) {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const db = supabaseAdmin as any;
+  const db = supabaseAdmin as SupabaseClient;
   const { data, error } = await db.rpc('claim_shift_reports', { _shift: shiftId ?? null });
   if (error) throw new Error(error.message);
   let sent = 0, failed = 0;
@@ -12,13 +14,15 @@ export async function processShiftReports(shiftId?: string) {
     const s = delivery.payload.shift as Shift;
     const summary = delivery.payload.summary;
     const label = delivery.revision > 1 || delivery.payload.correction ? 'Corrected shift report' : delivery.payload.administrative ? 'Administrative shift closure' : 'Shift sales report';
-    const lines = [label, delivery.business, `Employee: ${delivery.employee || 'Unresolved employee — review required'}`,
-      `Branch: ${delivery.branch || 'Historical branch not assigned'}`, `Shift: ${s.id}`, `Start: ${s.started_at}`, `End: ${s.ended_at}`,
-      `Recorded worked hours: ${hours(workedSeconds(s))}`, `Planned hours: ${s.scheduled_minutes / 60}`, `Approved extension minutes: ${s.extended_minutes}`,
-      `Review: ${s.review_status || 'none'}`, `Review note: ${s.review_note || '—'}`,
-      ...Object.entries(summary).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`)];
     try {
-      await sendAppEmail(delivery.recipient, `${label} · ${delivery.business}`, lines.join('\n'), `shift-report-${delivery.id}`);
+      const required = ['sales_count','gross','discounts','net','cash','mobile','card','bank','other','refunds','paid_outs','drops','opening_cash','expected_cash'];
+      if (!summary || required.some(key => typeof summary[key] !== 'number' || !Number.isFinite(summary[key]))) throw new Error('Shift report financial data is incomplete; review required');
+      if (!s.ended_at || !s.pharmacy_id) throw new Error('A closed shift and business are required for the report');
+      const { data: business, error: businessError } = await db.from('pharmacies').select('settings').eq('id', delivery.pharmacy_id ?? s.pharmacy_id).single();
+      if (businessError) throw businessError;
+      const message = shiftReportEmail({ shift: s, summary, business: delivery.business, employee: delivery.employee, branch: delivery.branch, label,
+        timezone: business?.settings?.shifts?.timezone || 'Africa/Dar_es_Salaam', origin: process.env['APP_ORIGIN'] || BRAND.website });
+      await sendAppEmail(delivery.recipient, `${label} · ${delivery.business}`, message.text, `shift-report-${delivery.id}`, message.html);
       const { error: saveError } = await db.from('shift_report_deliveries').update({ status: 'sent', sent_at: new Date().toISOString(), lease_until: null, last_error: null }).eq('id', delivery.id).eq('status', 'sending');
       if (saveError) throw saveError;
       sent++;

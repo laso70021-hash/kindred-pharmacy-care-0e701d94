@@ -23,6 +23,7 @@ export function ShiftSettings({ ws }: { ws: Workspace }) {
   const rules = useQuery({ queryKey: ['shift',ws.id,'rules'], queryFn: () => ShiftService.rules(ws.id), enabled: allowed });
   const history = useQuery({ queryKey: ['shift',ws.id,'emails'], queryFn: () => ShiftService.emailHistory(ws.id), enabled: allowed, refetchInterval: 60_000 });
   const { data: branches = [] } = useQuery({ queryKey: ['ws',ws.id,'branches'], queryFn: () => WorkspaceService.getBranches(ws.id), enabled: allowed });
+  const { data: staff = [] } = useQuery({ queryKey: ['ws',ws.id,'staff'], queryFn: () => WorkspaceService.getStaff(ws.id), enabled: allowed });
   const [value, setValue] = useState<ShiftRules>(DEFAULT_SHIFT_RULES);
   const [branch, setBranch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,10 @@ export function ShiftSettings({ ws }: { ws: Workspace }) {
     <h3 className="font-black">Business operating hours &amp; shift reminders</h3>
     <p className="text-xs text-slate-500">Owner-controlled settings. Overnight hours are supported. Closing time and planned shift duration only trigger reminders; neither closes shifts. Daily sales always use calendar midnight in the business timezone.</p>
     {rules.isLoading && <p>Loading settings…</p>}{rules.error && <p role="alert">{errorText(rules.error)}</p>}
+    <div className="border rounded-xl p-4 space-y-3"><h4 className="font-bold">Employee planned working hours</h4><p className="text-xs text-slate-500">Applies to new shifts and handovers. Employees cannot change these durations. Opening hours and reporting dates remain independent.</p>
+      <Field label="Default shift hours"><input type="number" min={1} max={16} step={0.25} className={inputCls} value={(value.default_shift_minutes ?? 480)/60} onChange={e=>setValue({...value,default_shift_minutes:Math.round(Number(e.target.value)*60)})}/></Field>
+      {staff.filter(s=>s.user_id).map(person=><Field key={person.user_id} label={`${person.full_name || 'Team member'} — hours (blank inherits default)`}><input type="number" min={1} max={16} step={0.25} className={inputCls} value={value.employee_minutes?.[person.user_id!] == null ? '' : value.employee_minutes[person.user_id!]! / 60} placeholder="Use business default" onChange={e=>{const employee_minutes={...value.employee_minutes};if(e.target.value==='')delete employee_minutes[person.user_id!];else employee_minutes[person.user_id!]=Math.round(Number(e.target.value)*60);setValue({...value,employee_minutes});}}/></Field>)}
+    </div>
     <Field label="Business timezone (IANA)"><input className={inputCls} value={value.timezone} onChange={e => setValue({ ...value, timezone: e.target.value })} placeholder="Africa/Dar_es_Salaam" /></Field>
     <Field label="Hours for"><select className={inputCls} value={branch} onChange={e => setBranch(e.target.value)}><option value="">Whole business (default)</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
     {branch && <label className="block text-sm"><input type="checkbox" checked={Boolean(hours)} onChange={e => { const overrides = { ...value.branches }; if (e.target.checked) overrides[branch] = { open: value.open, close: value.close, days: [...value.days], always_open: value.always_open }; else delete overrides[branch]; setValue({ ...value, branches: overrides }); }} /> Override inherited branch hours</label>}
