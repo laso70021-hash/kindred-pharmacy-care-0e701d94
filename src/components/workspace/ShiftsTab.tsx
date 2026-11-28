@@ -6,12 +6,15 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import { ShiftService } from '@/lib/shift-service';
 import { breakSeconds, clock, hours, plannedMinutes, workedSeconds, type Shift } from '@/lib/shifts';
-import { can } from '@/lib/workspace';
+import { hasPermission } from '@/lib/access';
 import { formatNumber } from '@/lib/utils';
 import { CloseShiftModal } from './ShiftControl';
+import { useShiftState } from '@/hooks/useShiftState';
+import { ShiftTeamPanel } from './ShiftTeamPanel';
+import { shiftHours, DEFAULT_SHIFT_RULES, type ShiftRules, type ManagedShift } from '@/lib/shift-management';
 import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
 
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const formatShiftTime = (iso: string | null, timezone: string) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone:timezone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const money = (value: number | null | undefined) => value == null ? '—' : `TZS ${formatNumber(Number(value))}`;
 function noteText(value: unknown): string {
   if (typeof value === 'string') return value || '—';
@@ -21,32 +24,30 @@ function noteText(value: unknown): string {
 }
 const STATUS: Record<Shift['status'], string> = { active: 'On shift', on_break: 'On break', ended: 'Ended', transferred: 'Handed over' };
 
-function useNow(on: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (!on) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
-  return now;
-}
-
 export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const pid = ws.id; const qc = useQueryClient();
-  const manager = ws.role === 'owner' || ws.role === 'manager' || ws.role === 'admin';
-  const { data: mine } = useQuery({ queryKey: ['shift', pid, 'mine', userId], queryFn: () => ShiftService.mine(pid, userId) });
+  const manager = hasPermission(ws,'shifts.manage',ws.active_branch_id ?? null);
+  const state = useShiftState(pid,userId,ws.active_branch_id ?? null);
+  const mine = state.mine;
   const { data: pending } = useQuery({ queryKey: ['shift', pid, 'pending', userId], queryFn: () => ShiftService.pendingHandover(pid, userId) });
-  const { data: shifts = [] } = useQuery({ queryKey: ['shift', pid, 'list'], queryFn: () => ShiftService.list(pid) });
+  const shifts = state.snapshot?.shifts ?? [];
   const { data: branches = [] } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
-  const now = useNow(true);
+  const now = state.now ?? 0;
+  const rules = state.snapshot?.rules ?? DEFAULT_SHIFT_RULES;
+  const fmt = (value: string | null) => formatShiftTime(value,rules.timezone);
   const [branch, setBranch] = useState('');
   const [planned, setPlanned] = useState(8);
   const [openingCash, setOpeningCash] = useState('0');
   const [drawer, setDrawer] = useState('');
   const [receivedCash, setReceivedCash] = useState('');
   const [receivedNote, setReceivedNote] = useState('');
-  const [dialog, setDialog] = useState<null | 'extend' | 'transfer'>(null);
-  const [mins, setMins] = useState(30); const [to, setTo] = useState(''); const [note, setNote] = useState('');
+  const [dialog, setDialog] = useState<null | 'extend'>(null);
+  const [mins, setMins] = useState(30); const [note, setNote] = useState('');
   const [closing, setClosing] = useState<null | 'end' | 'transfer'>(null);
   const [busy, setBusy] = useState(false); const [report, setReport] = useState<string | null>(null);
-  const name = (id: string | null) => staff.find((s) => s.user_id === id)?.full_name ?? (id === userId ? 'You' : 'Team member');
+  const name = (id: string | null) => shifts.find(s => s.user_id === id)?.employee_name || staff.find(s => s.user_id === id)?.full_name || (id === userId ? 'You' : `Unresolved employee (${id ?? 'missing ID'})`);
+  useEffect(() => { setBranch(ws.active_branch_id || ''); }, [ws.active_branch_id]);
   const pendingId = pending?.id;
   const pendingCash = pending?.handover_cash;
   useEffect(() => {
@@ -79,7 +80,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const receivedMismatch = pending && receivedAmount !== null && receivedAmount !== Number(pending.handover_cash ?? 0);
   const receivedNeedsNote = Boolean(receivedMismatch && !receivedNote.trim());
   const openingAmount = Number(openingCash);
-  const canStart = Number.isFinite(planned) && planned >= 1 && planned <= 16
+  const canStart = Boolean(state.snapshot && !state.stale && !state.isError && (branch || pending || hasPermission(ws,'shifts.view',null,true))) && Number.isFinite(planned) && planned >= 1 && planned <= 16
     && (pending ? receivedAmount !== null && receivedAmount >= 0 && !receivedNeedsNote
       : Number.isFinite(openingAmount) && openingAmount >= 0);
 
@@ -90,13 +91,17 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   return (
     <div className="space-y-5">
       <SectionHeader title="Shifts" subtitle="Start, pause, extend and hand over your shift — times come from the server clock" />
+      {state.isLoading && <p role="status">Loading authoritative shift information…</p>}
+      {state.isError && <p role="alert" className="text-sm text-rose-700">Shift status could not be verified: {errorText(state.error)} <button className={ghostBtn} onClick={() => void state.refetch()}>Retry</button></p>}
+      {state.snapshot?.scope_warning && <p role="alert" className="text-sm text-amber-800">{state.snapshot.scope_warning}</p>}
+      {state.stale && <p role="status" className="text-sm text-amber-800">Offline or stale shift information. Reconnect before starting or changing a shift.</p>}
       {pending && !mine && <div className="text-xs bg-blue-50 border border-blue-200 text-blue-900 rounded-xl px-4 py-2.5 font-semibold">{name(pending.user_id)} handed a shift to you at {fmt(pending.ended_at)}. Confirm the cash received to start your shift. Handover cash: {money(pending.handover_cash)}. {noteText(pending.handover_notes) !== '—' ? `Details: ${noteText(pending.handover_notes)}` : ''}</div>}
       <div className={`${cardCls} p-5`}>
         {!mine ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-end gap-3">
               {!pending && <>
-                <Field label="Branch"><select className={`${inputCls} w-48`} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">No branch</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+                <Field label="Branch"><select className={`${inputCls} w-48`} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">{hasPermission(ws,'shifts.view',null,true) ? 'Organization / non-branch shift' : 'Choose assigned branch'}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
                 <Field label="Opening cash (TZS)"><input type="number" min={0} step={1} className={`${inputCls} w-36`} value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} /></Field>
                 <Field label="Drawer label (optional)"><input className={`${inputCls} w-40`} value={drawer} onChange={(e) => setDrawer(e.target.value)} /></Field>
               </>}
@@ -115,8 +120,8 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
             </div>
             <div className="flex flex-wrap gap-2">
               {mine.status === 'on_break'
-                ? <button className={primaryBtn} disabled={busy} onClick={() => void act('resume', {}, 'Shift resumed')}><RotateCcw className="w-3.5 h-3.5" /> Resume shift</button>
-                : <button className={ghostBtn} disabled={busy} onClick={() => void act('break', {}, 'Break started')}><Coffee className="w-3.5 h-3.5" /> Take break</button>}
+                ? <button className={primaryBtn} disabled={busy || state.stale || state.isError || Boolean(state.snapshot?.scope_warning)} onClick={() => void act('resume', {}, 'Shift resumed')}><RotateCcw className="w-3.5 h-3.5" /> Resume shift</button>
+                : <button className={ghostBtn} disabled={busy || state.stale || state.isError || Boolean(state.snapshot?.scope_warning)} onClick={() => void act('break', {}, 'Break started')}><Coffee className="w-3.5 h-3.5" /> Take break</button>}
               <button className={ghostBtn} disabled={busy} onClick={() => setDialog('extend')}><Timer className="w-3.5 h-3.5" /> Extend shift</button>
               <button className={ghostBtn} disabled={busy} onClick={() => setClosing('transfer')}><ArrowRightLeft className="w-3.5 h-3.5" /> Transfer shift</button>
               <button className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50" disabled={busy} onClick={() => setClosing('end')}><Square className="w-3.5 h-3.5" /> End shift</button>
@@ -124,6 +129,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           </div>)}
       </div>
 
+      {state.snapshot && state.now !== null && <ShiftTeamPanel snapshot={{...state.snapshot,shifts:manager ? shifts : shifts.filter(s=>s.user_id===userId),can_manage:state.snapshot.can_manage&&manager,owner:state.snapshot.owner&&ws.role==='owner'}} now={now} pharmacyId={pid} onReport={setReport} />}
       <div className={`${cardCls} p-5 overflow-x-auto`}>
         <h3 className="font-black text-slate-900 text-sm mb-3">{manager ? 'Team shift history' : 'My shift history'}</h3>
         {visible.length === 0 ? <Empty>No shifts yet.</Empty> : (
@@ -133,7 +139,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
               {visible.map((s) => { const w = workedSeconds(s, now); return (
                 <tr key={s.id}>
                   <td className="py-2.5 font-bold text-slate-900">{name(s.user_id)}</td><td>{branches.find((b) => b.id === s.branch_id)?.name ?? '—'}</td>
-                  <td>{fmt(s.started_at)}</td><td>{fmt(s.ended_at)}</td><td>{(plannedMinutes(s) / 60).toFixed(2)}</td><td className="font-bold">{hours(w)}</td>
+                  <td>{fmt(s.started_at)}</td><td>{fmt(s.ended_at)}</td><td>{(s.scheduled_minutes / 60).toFixed(2)}</td><td className="font-bold">{hours(w)}<span className="block text-[10px] text-amber-700">{shiftHours(s,now,rules).review ? 'Requires Review' : !s.ended_at ? 'Provisional' : 'Confirmed'}</span></td>
                   <td>{hours(breakSeconds(s, now))}</td><td>{(s.extended_minutes / 60).toFixed(2)}</td>
                   <td>{s.handover_to ? `→ ${name(s.handover_to)}${s.accepted_at ? ` (accepted ${fmt(s.accepted_at)})` : ' (waiting)'}` : s.handover_from_shift ? 'Took over' : '—'}</td>
                   <td>{STATUS[s.status]}</td>
@@ -143,38 +149,36 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           </table>)}
       </div>
 
-      {manager && <EmployeeSummary shifts={shifts} name={name} now={now} />}
+      {manager && <EmployeeSummary shifts={shifts} name={name} now={now} rules={rules} />}
 
       {dialog === 'extend' && <Modal title="Extend shift" onClose={() => setDialog(null)}>
         <div className="space-y-3">
           <Field label="Extra minutes"><input type="number" min={1} max={720} className={inputCls} value={mins} onChange={(e) => setMins(Number(e.target.value))} /></Field>
-          <Field label={manager ? 'Reason (optional)' : 'Authorised by (manager name)'}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <button className={primaryBtn} disabled={busy} onClick={() => void act('extend', { minutes: mins, note }, 'Shift extended')}>Save extension</button>
-        </div></Modal>}
-      {dialog === 'transfer' && <Modal title="Transfer shift" onClose={() => setDialog(null)}>
-        <div className="space-y-3">
-          <Field label="Incoming employee"><select className={inputCls} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose…</option>{staff.filter((s) => s.user_id !== userId && s.is_active).map((s) => <option key={s.user_id} value={s.user_id}>{s.full_name}</option>)}</select></Field>
-          <Field label="Handover notes"><textarea className={inputCls} rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <p className="text-[11px] text-slate-500">Your shift ends now. Their cover starts from this moment; their own acceptance time is recorded when they start.</p>
-          <button className={primaryBtn} disabled={busy || !to} onClick={() => void act('transfer', { to, note }, 'Shift handed over')}>Hand over</button>
+          <Field label={manager ? 'Approval reason' : 'Extension request reason'}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <button className={primaryBtn} disabled={busy || state.stale || state.isError || !note.trim() || !Number.isInteger(mins) || mins < 1 || mins > 720} onClick={async () => { if (!mine) return; setBusy(true); try { await ShiftService.extension(mine.id,mins,note,Boolean(state.snapshot?.can_manage)); toast.success(state.snapshot?.can_manage ? 'Extension approved' : 'Extension requested — waiting for approval'); setDialog(null); void qc.invalidateQueries({queryKey:['shift',pid]}); } catch(err) { toast.error(errorText(err)); } finally { setBusy(false); } }}>{state.snapshot?.can_manage ? 'Approve extension' : 'Request extension'}</button>
         </div></Modal>}
       {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
-      {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} onClose={() => setReport(null)} />}
+      {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
     </div>);
 }
 
-function EmployeeSummary({ shifts, name, now }: { shifts: Shift[]; name: (id: string) => string; now: number }) {
-  const by = new Map<string, { n: number; w: number; b: number; e: number; h: number }>();
-  for (const s of shifts) { const r = by.get(s.user_id) ?? { n: 0, w: 0, b: 0, e: 0, h: 0 }; r.n++; r.w += workedSeconds(s, now); r.b += breakSeconds(s, now); r.e += s.extended_minutes; if (s.handover_to) r.h++; by.set(s.user_id, r); }
-  return (
-    <div className={`${cardCls} p-5 overflow-x-auto`}>
-      <h3 className="font-black text-slate-900 text-sm mb-3">Hours by employee</h3>
-      <table className="w-full text-left text-xs min-w-[560px]"><thead><tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold"><th className="py-2">Employee</th><th>Shifts</th><th>Worked h</th><th>Break h</th><th>Extended h</th><th>Handovers</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{[...by.entries()].map(([id, r]) => <tr key={id}><td className="py-2.5 font-bold">{name(id)}</td><td>{r.n}</td><td className="font-bold">{hours(r.w)}</td><td>{hours(r.b)}</td><td>{(r.e / 60).toFixed(2)}</td><td>{r.h}</td></tr>)}</tbody></table>
-    </div>);
+function EmployeeSummary({ shifts, name, now, rules }: { shifts: ManagedShift[]; name: (id: string) => string; now: number; rules: ShiftRules }) {
+  const by = new Map<string, { n: number; confirmed: number; provisional: number; review: number; approved: number; unapproved: number }>();
+  for (const s of shifts) {
+    const r = by.get(s.user_id) ?? { n:0,confirmed:0,provisional:0,review:0,approved:0,unapproved:0 };
+    const m=shiftHours(s,now,rules);r.n++;r.confirmed+=m.confirmed;r.provisional+=m.provisional;r.review+=m.reviewHours;r.approved+=m.approved;r.unapproved+=m.unapproved;by.set(s.user_id,r);
+  }
+  return <div className={`${cardCls} p-5 overflow-x-auto`}><h3 className="font-black text-sm mb-2">Hours by employee</h3>
+    <p className="text-xs text-slate-500 mb-3">Only confirmed closed hours are eligible for finalized reporting. Provisional and review-required hours are excluded. Most recent 500 visible shifts; this is not a complete payroll export.</p>
+    <table className="w-full text-left text-xs min-w-[740px]"><thead><tr className="border-b text-slate-500"><th>Employee</th><th>Shifts</th><th>Confirmed closed h</th><th>Provisional active h</th><th>Requires Review h</th><th>Approved overtime h</th><th>Unapproved overtime h</th></tr></thead>
+      <tbody>{[...by].map(([id,r])=><tr key={id} className="border-b"><td className="py-3 font-bold">{name(id)}</td><td>{r.n}</td><td>{hours(r.confirmed)}</td><td>{hours(r.provisional)}</td><td className="text-amber-800">{hours(r.review)}</td><td>{hours(r.approved)}</td><td>{hours(r.unapproved)}</td></tr>)}</tbody>
+    </table></div>;
 }
 
-function ShiftReport({ ws, shift, name, now, onClose }: { ws: Workspace; shift: Shift; name: (id: string | null) => string; now: number; onClose: () => void }) {
+function ShiftReport({ ws, shift, name, now, rules, canReview, onClose }: { ws: Workspace; shift: ManagedShift; name: (id: string | null) => string; now: number; rules: ShiftRules; canReview: boolean; onClose: () => void }) {
+  const qc=useQueryClient();
+  const [reviewNote,setReviewNote]=useState('');
+  const [reviewing,setReviewing]=useState(false);
   const { data: a, isLoading, error: activityError } = useQuery({
     queryKey: ['shift', ws.id, 'activity', shift.id],
     queryFn: () => ShiftService.activity(ws.id, shift.user_id, shift.started_at, shift.ended_at, shift.id),
@@ -183,9 +187,14 @@ function ShiftReport({ ws, shift, name, now, onClose }: { ws: Workspace; shift: 
     queryKey: ['shift', ws.id, 'summary', shift.id],
     queryFn: () => ShiftService.summary(shift.id),
   });
+  const fmt = (value: string | null) => formatShiftTime(value,rules.timezone);
+  const metrics = useQuery({ queryKey:['shift',ws.id,'metrics',shift.id],queryFn:()=>ShiftService.timeMetrics(shift.id) });
   const rows: [string, string][] = [
+    ...shift.daily_sales.map(d => [`Sales ${d.day} (${rules.timezone})`,`${d.transactions} transactions · TZS ${formatNumber(d.net)}`] as [string,string]),
     ['Shift number', shift.shift_number || '—'], ['Employee', name(shift.user_id)], ['Start', fmt(shift.started_at)], ['End', fmt(shift.ended_at)],
-    ['Planned hours', (plannedMinutes(shift) / 60).toFixed(2)], ['Worked hours', hours(workedSeconds(shift, now))], ['Break', clock(breakSeconds(shift, now))],
+    ['Server-confirmed worked hours',metrics.data ? hours(metrics.data.confirmed_seconds) : 'Awaiting server verification'], ['Provisional worked hours',metrics.data ? hours(metrics.data.provisional_seconds) : 'Awaiting server verification'], ['Review-required hours',metrics.data ? hours(metrics.data.review_seconds) : 'Awaiting server verification'], ['Void records','Not tracked by the current sales schema'],
+    ['Branch',shift.branch_name || 'Historical branch unresolved'], ['Hours classification',shiftHours(shift,now,rules).review ? 'Requires Review — excluded from finalized calculations' : shift.ended_at ? 'Confirmed closed' : 'Provisional active'],
+    ['Planned hours', (shift.scheduled_minutes / 60).toFixed(2)], ['Recorded worked hours', hours(workedSeconds(shift, now))], ['Approved overtime hours',hours(shiftHours(shift,now,rules).approved)], ['Unapproved overtime hours',hours(shiftHours(shift,now,rules).unapproved)], ['Break', clock(breakSeconds(shift, now))],
     ['Extended', `${shift.extended_minutes} min`], ['Drawer', shift.drawer_label || '—'],
     ['Opening cash', money(shift.opening_cash ?? summary?.opening_cash)],
     ['Expected cash', money(shift.expected_cash ?? summary?.expected_cash)],
@@ -206,11 +215,17 @@ function ShiftReport({ ws, shift, name, now, onClose }: { ws: Workspace; shift: 
   ];
   return <Modal title="Shift report" onClose={onClose} contained>
     <div className="min-h-0 overflow-y-auto p-4 sm:p-5">
+      {metrics.error && <p role="alert" className="text-xs text-rose-700">Could not verify worked hours: {errorText(metrics.error)}</p>}
       {summaryError && <p role="alert" className="mb-3 text-xs text-rose-600">Could not load shift totals: {errorText(summaryError)}</p>}
       {activityError && <p role="alert" className="mb-3 text-xs text-rose-600">Could not load activity totals: {errorText(activityError)}</p>}
       {a?.unlinkedSales && <p role="alert" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
         Some sales in this shift period are not linked to the shift. Linked sales totals and expected cash may be incomplete.
       </p>}
+      {canReview && shift.ended_at && <div className="my-3 rounded-lg border border-amber-200 p-3 space-y-2">
+        <Field label="Verified review reason (required)"><textarea className={inputCls} value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/></Field>
+        <p className="text-xs text-slate-500">Approving confirms the original recorded hours after verification. It does not shorten or rewrite historical timestamps.</p>
+        <div className="flex flex-wrap gap-2">{(['approved','flagged','explanation_requested'] as const).map(decision=><button key={decision} className={ghostBtn} disabled={reviewing || !reviewNote.trim()} onClick={async()=>{setReviewing(true);try{await ShiftService.review(shift.id,decision,reviewNote);toast.success('Review and audit record saved');await qc.invalidateQueries({queryKey:['shift',ws.id]});}catch(err){toast.error(errorText(err));}finally{setReviewing(false);}}}>{decision==='approved'?'Approve verified hours':decision==='flagged'?'Flag for review':'Request explanation'}</button>)}</div>
+      </div>}
       <dl className="divide-y divide-slate-100 text-sm">{rows.map(([k, v]) => <div key={k} className="py-2 flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className="font-bold text-slate-900 text-right">{v}</dd></div>)}</dl>
     </div>
     <div className="shrink-0 flex justify-end border-t border-slate-200 p-4">

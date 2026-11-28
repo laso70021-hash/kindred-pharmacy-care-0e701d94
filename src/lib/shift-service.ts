@@ -1,6 +1,7 @@
 import { supabase as typed } from '@/integrations/supabase/client';
 import { z } from 'zod';
 import { summarizeShiftActivity, type Shift, type ShiftActivity, type ShiftSummary } from './shifts';
+import type { ShiftSnapshot, ShiftRules } from './shift-management';
 // Tables are newer than the generated types; keep the cast local to this file.
 type DbResponse<T = unknown> = { data: T; error: { message: string } | null; count?: number | null };
 type Query = PromiseLike<DbResponse> & {
@@ -26,6 +27,30 @@ const shiftSummarySchema = z.object({
 });
 
 export const ShiftService = {
+  async currentForSignOut(): Promise<{ shift: Shift; business: string; business_type: 'pharmacy' | 'supplier'; status: string } | null> {
+    return ok(await db.rpc('my_open_shift', {})) as { shift: Shift; business: string; business_type: 'pharmacy' | 'supplier'; status: string } | null;
+  },
+  async snapshot(pid: string, branch: string | null = null): Promise<ShiftSnapshot> {
+    return ok(await db.rpc('shift_snapshot', { _pharmacy: pid, _branch: branch })) as ShiftSnapshot;
+  },
+  async rules(pid: string): Promise<ShiftRules> { return ok(await db.rpc('shift_rules', { _pharmacy: pid })) as ShiftRules; },
+  async saveRules(pid: string, rules: ShiftRules) { ok(await db.rpc('save_shift_rules', { _pharmacy: pid, _rules: rules })); },
+  async heartbeat(pid: string) { ok(await db.rpc('shift_heartbeat', { _pharmacy: pid })); },
+  async timeMetrics(shift: string) {
+    return ok(await db.rpc('shift_time_metrics', { _shift: shift })) as { confirmed_seconds: number; provisional_seconds: number; review_seconds: number; requires_review: boolean; worked_seconds: number; approved_overtime_seconds: number; unapproved_overtime_seconds: number };
+  },
+  async extension(shift: string, minutes: number, note: string, approved: boolean) {
+    ok(await db.rpc(approved ? 'approve_shift_extension' : 'request_shift_extension', { _shift: shift, _minutes: minutes, _note: note }));
+  },
+  async administrativeClose(shift: string, end: string, reason: string) {
+    ok(await db.rpc('administratively_close_shift', { _shift: shift, _end: end, _reason: reason }));
+  },
+  async review(shift: string, decision: 'approved' | 'flagged' | 'explanation_requested', note: string) {
+    ok(await db.rpc('review_shift', { _shift: shift, _decision: decision, _note: note }));
+  },
+  async emailHistory(pid: string) {
+    return ok(await db.from('shift_report_deliveries').select('id,shift_id,revision,status,attempts,last_error,sent_at,created_at').eq('pharmacy_id', pid).order('created_at', { ascending: false }).limit(30)) as { id: string; shift_id: string; revision: number; status: string; attempts: number; last_error: string | null; sent_at: string | null }[];
+  },
   async list(pid: string, fromIso?: string): Promise<Shift[]> {
     let q = db.from('employee_shifts').select('*').eq('pharmacy_id', pid).order('started_at', { ascending: false }).limit(500);
     if (fromIso) q = q.gte('started_at', fromIso);
@@ -41,7 +66,7 @@ export const ShiftService = {
     return ok(await db.rpc('shift_action', { _pharmacy: pid, _action: action, _branch: o.branch || null, _minutes: o.minutes ?? null, _to_user: o.to || null, _note: o.note || null }));
   },
   async start(pid: string, branch: string | null, minutes: number, openingCash = 0, drawer: string | null = null) {
-    return ok(await db.rpc('start_shift', { _pharmacy: pid, _branch: branch, _minutes: minutes, _opening_cash: openingCash, _drawer: drawer }));
+    return ok(await db.rpc('manual_start_shift', { _pharmacy: pid, _branch: branch, _minutes: minutes, _opening_cash: openingCash, _drawer: drawer }));
   },
   async acceptHandover(shiftId: string, received: number, note: string, minutes: number) {
     return ok(await db.rpc('accept_handover', { _shift: shiftId, _received: received, _note: note, _minutes: minutes }));
@@ -49,8 +74,9 @@ export const ShiftService = {
   async summary(shiftId: string): Promise<ShiftSummary> {
     return shiftSummarySchema.parse(ok(await db.rpc('shift_summary', { _shift: shiftId })));
   },
-  async close(counted: number, o: { to?: string; note?: string; handoverCash?: number; handoverNotes?: string } = {}) {
-    return ok(await db.rpc('close_shift', {
+  async close(counted: number, o: { to?: string; note?: string; handoverCash?: number; handoverNotes?: string } = {}, shiftId?: string) {
+    return ok(await db.rpc(shiftId ? 'close_shift_checked' : 'close_shift', {
+      ...(shiftId ? { _shift: shiftId } : {}),
       _counted: counted,
       _note: o.note ?? '',
       _to_user: o.to ?? null,
@@ -58,7 +84,6 @@ export const ShiftService = {
       _handover: o.handoverNotes ? { note: o.handoverNotes } : {},
     }));
   },
-  async markAutoStarted(pid: string) { ok(await db.rpc('mark_shift_auto_started', { _pharmacy: pid })); },
   /** Branch the employee is assigned to (first of branch_ids, then branch_id, else main branch). */
   async assignedBranch(pid: string, uid: string): Promise<string | null> {
     const m = ok(await db.from('pharmacy_memberships').select('branch_id, branch_ids').eq('pharmacy_id', pid).eq('user_id', uid).maybeSingle()) as { branch_id: string | null; branch_ids: string[] | null } | null;
@@ -69,7 +94,8 @@ export const ShiftService = {
   },
   /** Work done by one employee during a shift window, from real records. */
   async activity(pid: string, uid: string, from: string, to: string | null, shiftId?: string): Promise<ShiftActivity> {
-    const end = to ?? new Date().toISOString();
+    if (shiftId) return ok(await db.rpc('shift_report_activity', { _shift: shiftId })) as ShiftActivity;
+    const end = to ?? (await this.snapshot(pid)).server_time;
     const [s, rx, mv] = await Promise.all([
       db.from('sales').select('total').eq('pharmacy_id', pid).eq('cashier_id', uid).gte('created_at', from).lte('created_at', end),
       db.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('dispensed_by', uid).gte('dispensed_at', from).lte('dispensed_at', end),

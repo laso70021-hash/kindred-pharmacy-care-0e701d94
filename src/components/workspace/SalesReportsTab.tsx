@@ -6,6 +6,9 @@ import { can } from '@/lib/workspace';
 import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter';
 import { OverviewAnalytics } from './OverviewAnalytics';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
+import { useAuth } from '@/hooks/useAuth';
+import { useShiftState } from '@/hooks/useShiftState';
+import { businessDateRange } from '@/lib/shift-management';
 
 export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }: {
   ws: Workspace; range: DateRange | null; onRangeChange: (r: DateRange | null) => void; isMounted: boolean; actions?: React.ReactNode;
@@ -14,6 +17,9 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
   const showFinance = can(ws, 'viewFinance', ws.status);
   const canSeeStaff = can(ws, 'manageBranches', 'active');
   const { products, batches, branches, branch, setBranch, allowAll, key, queryIds, ready } = useInventoryScope(ws);
+  const {user}=useAuth();
+  const shiftState=useShiftState(pid,user?.id ?? '',ws.active_branch_id ?? null);
+  const reportRange=businessDateRange(range,shiftState.now,shiftState.snapshot?.rules.timezone);
   const { data: allSales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,queryIds), enabled: ready, refetchInterval: 60000 });
   const { data: allExpenses = [] } = useQuery({ queryKey: key('expenses',branch), queryFn: () => WorkspaceService.getExpenses(pid), enabled: ready && !branch && showFinance && (ws.role === 'owner' || ws.role === 'admin') });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid), enabled: canSeeStaff });
@@ -25,7 +31,7 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
           <p className="text-sm text-slate-500">Detailed sales, branch, payment, product and inventory reports with CSV export.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <DateRangeFilter value={range} onChange={onRangeChange} />
+          <DateRangeFilter value={reportRange} onChange={onRangeChange} />
           {actions}
         </div>
       </div>

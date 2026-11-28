@@ -1,10 +1,14 @@
 import { clearOfflineIdentity, readOfflineIdentity, saveOfflineIdentity } from "@/lib/offline-auth";
 import { isNetworkFailure } from "@/lib/offline-sync";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, lazy, Suspense, type ReactNode } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { ShiftService } from "@/lib/shift-service";
+const ShiftSignOutPrompt = lazy(() => import("@/components/workspace/ShiftSignOutPrompt").then(m => ({default:m.ShiftSignOutPrompt})));
+import type { Shift } from "@/lib/shifts";
+import type { Workspace } from "@/lib/pharmacy-types";
 import type { UserProfile, UserRole } from "@/lib/pharmacy-types";
 
 interface AuthContextType {
@@ -165,7 +169,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile, queryClient, router]);
 
-  const signOut = useCallback(async () => {
+  const [shiftSignOut, setShiftSignOut] = useState<{shift: Shift | null; ws: Workspace | null; error: string | null} | null>(null);
+  const performSignOut = useCallback(async () => {
+    setShiftSignOut(null);
     await queryClient.cancelQueries();
     queryClient.clear();
     await clearOfflineIdentity(user?.id).catch(() => {});
@@ -178,6 +184,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     navigate({ to: "/auth", replace: true });
   }, [navigate, queryClient, user?.id]);
 
+  const signOut = useCallback(async () => {
+    try {
+      if (!navigator.onLine) throw new Error('You are offline. An active shift could not be verified. Signing out will leave any recorded shift open.');
+      const active = await ShiftService.currentForSignOut();
+      if (active) {
+        const ws: Workspace = { id:active.shift.pharmacy_id,name:active.business,business_type:active.business_type,city:null,role:'cashier',status:'active',plan_name:'',plan_slug:'',limits:{max_branches:0,max_employees:0},trial_ends_at:null,subscription_ends_at:null };
+        setShiftSignOut({shift:active.shift,ws,error:null}); return;
+      }
+      await performSignOut();
+    } catch (err) {
+      setShiftSignOut({shift:null,ws:null,error:err instanceof Error ? err.message : 'Unable to verify shift status. Signing out will leave any recorded shift open.'});
+    }
+  }, [performSignOut]);
+
   const refreshProfile = useCallback(async () => {
     await loadProfile(user);
   }, [loadProfile, user]);
@@ -187,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{ user, session, profile, isSuperAdmin, isLoading, signOut, refreshProfile }}
     >
       {children}
+      {shiftSignOut && <Suspense fallback={<p role="status">Loading shift sign-out options…</p>}><ShiftSignOutPrompt {...shiftSignOut} onCancel={() => setShiftSignOut(null)} onSignOut={() => void performSignOut()} /></Suspense>}
     </AuthContext.Provider>
   );
 }

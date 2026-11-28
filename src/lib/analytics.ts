@@ -1,4 +1,5 @@
 import { recordDayKey } from './date-range';
+import { businessDayKey } from './shift-management';
 import type { WsSale, WsExpense, WsBatch } from './pharmacy-types';
 
 export type Granularity = 'day' | 'week' | 'month';
@@ -27,11 +28,11 @@ export function filterSales(sales: WsSale[], f: SaleFilter): WsSale[] {
 
 export interface TrendPoint { key: string; sales: number; gross: number; expenses: number; net: number; count: number }
 
-export function trend(sales: WsSale[], expenses: WsExpense[], g: Granularity, productIds?: Set<string> | null): TrendPoint[] {
+export function trend(sales: WsSale[], expenses: WsExpense[], g: Granularity, productIds?: Set<string> | null, timezone?: string): TrendPoint[] {
   const m = new Map<string, TrendPoint>();
   const get = (k: string) => m.get(k) ?? (m.set(k, { key: k, sales: 0, gross: 0, expenses: 0, net: 0, count: 0 }), m.get(k)!);
   for (const s of sales) {
-    const d = recordDayKey(s.created_at); if (!d) continue;
+    const d = timezone ? businessDayKey(s.created_at, timezone) : recordDayKey(s.created_at); if (!d) continue;
     const p = get(bucketKey(d, g)); const f = saleFigures(s, productIds);
     p.sales += f.revenue; p.gross += f.revenue - f.cost; p.count += 1;
   }

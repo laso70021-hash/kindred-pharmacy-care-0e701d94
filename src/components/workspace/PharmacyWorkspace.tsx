@@ -31,7 +31,7 @@ import { OrdersTab } from './OrdersTab';
 import { PosTab } from './PosTab';
 import { DispenserTab } from './DispenserTab';
 import { ShiftsTab } from './ShiftsTab';
-import { ShiftAutoStartBanner, ShiftHeaderWidget } from './ShiftControl';
+import { ShiftReminders, ShiftHeaderWidget } from './ShiftControl';
 import { DocumentsTab } from './DocumentsTab';
 import { StockAlertsTab } from './StockAlertsTab';
 import { RoleHome } from './RoleHome';
@@ -153,7 +153,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
       <div className="hidden xl:flex fixed inset-y-0 left-0 z-40 w-60 h-[100dvh]">{navigation}</div>
 
       <div className="flex-1 min-w-0 flex flex-col xl:ml-60 overflow-x-hidden">
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
           <MobileNavigation>{navigation}</MobileNavigation>
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
             {all.length > 1 ? (
@@ -164,7 +164,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
             <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
           </div>
-          <div className="flex items-center gap-2 shrink-0">{!viewAs && <ShiftHeaderWidget ws={ws} userId={userId} onOpen={() => setTab('shifts')} />}<NotificationBell extra={extra} />{canPreview ? (
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><ShiftHeaderWidget ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
@@ -187,7 +187,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <span>Previewing what a {roleLabel(viewAs)} sees. Actions still use your own permissions.</span>
               <button onClick={() => { setViewAs(null); setTabRaw('overview'); }} className="px-3 py-1 rounded-lg bg-amber-600 text-white">Back to full view</button>
             </div>)}
-          <ShiftAutoStartBanner ws={realWs} userId={userId} disabled={!!viewAs || readOnly} />
+          <ShiftReminders ws={{...realWs,active_branch_id:scope.branch||null}} userId={userId} disabled={readOnly} />
           {readOnly && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-900">
               <div className="flex items-center gap-2 font-bold"><AlertTriangle className="w-4 h-4" />

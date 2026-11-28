@@ -6,7 +6,9 @@ import type { Workspace, WsSale, WsExpense, WsProduct, WsBatch, WsBranch, WsStaf
 import { filterByRange, formatDayKey, type DateRange } from '@/lib/date-range';
 import { filterSales, trend, sumBy, productSales, expiryAnalysis, toCsv, saleFigures, type Granularity } from '@/lib/analytics';
 import { ShiftService } from '@/lib/shift-service';
-import { workedSeconds } from '@/lib/shifts';
+import { businessDateRange, businessDayKey, shiftHours } from '@/lib/shift-management';
+import { useShiftState } from '@/hooks/useShiftState';
+import { useAuth } from '@/hooks/useAuth';
 import { formatNumber } from '@/lib/utils';
 import { cardCls } from './ws-ui';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
@@ -41,7 +43,11 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
   const [g, setG] = useState<Granularity>('day');
   const [category, setCategory] = useState('');
   const [productId, setProductId] = useState('');
-  const { data: shifts = [] } = useQuery({ queryKey: ['shift', ws.id, 'list'], queryFn: () => ShiftService.list(ws.id), enabled: canSeeStaff });
+  const { user } = useAuth();
+  const shiftState = useShiftState(ws.id,user?.id ?? '',ws.active_branch_id ?? null);
+  const shifts = shiftState.snapshot?.shifts ?? [];
+  const timezone = shiftState.snapshot?.rules.timezone ?? 'Africa/Dar_es_Salaam';
+  const reportRange = businessDateRange(range,shiftState.now,timezone);
 
   const categories = useMemo(() => [...new Set(products.map((p) => p.category || 'Uncategorised'))].sort(), [products]);
   const productIds = useMemo(() => {
@@ -50,11 +56,11 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
     return null;
   }, [productId, category, products]);
 
-  const ranged = filterByRange(allSales, (s) => s.created_at, range);
+  const ranged = filterByRange(allSales, (s) => businessDayKey(s.created_at,timezone), reportRange);
   const sales = filterSales(ranged, { branchId: branchId || null, productIds });
   // Expenses are not tied to products, so they apply only when no product/category slice is chosen.
-  const expenses = productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, range);
-  const points = trend(sales, expenses, g, productIds).map((p) => ({ ...p, label: g === 'month' ? p.key : formatDayKey(p.key).slice(0, 6) }));
+  const expenses = productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, reportRange);
+  const points = trend(sales, expenses, g, productIds,timezone).map((p) => ({ ...p, label: g === 'month' ? p.key : formatDayKey(p.key).slice(0, 6) }));
 
   const bName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? 'No branch';
   const pName = new Map(products.map((p) => [p.id, p.name]));
@@ -69,9 +75,9 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
   const stockBatches = batches.filter((b) => (!branchId || b.branch_id === branchId) && (!productIds || productIds.has(b.product_id)));
   const expiry = expiryAnalysis(stockBatches);
   const stockByCat = sumBy(stockBatches.filter((b) => b.quantity > 0 && b.days_to_expiry >= 0), (b) => products.find((p) => p.id === b.product_id)?.category || 'Uncategorised', (b) => b.quantity * b.cost_per_unit);
-  const staffName = (uid: string) => staff.find((s) => s.user_id === uid)?.full_name || 'Staff';
-  const shiftRows = filterByRange(shifts, (s) => s.started_at, range).filter((s) => !branchId || s.branch_id === branchId);
-  const staffPerf = sumBy(shiftRows, (s) => staffName(s.user_id), (s) => workedSeconds(s) / 3600).map((r) => ({ name: r.name, hours: Math.round(r.value * 10) / 10 }));
+  const staffName = (uid: string) => shifts.find(s => s.user_id === uid)?.employee_name || staff.find((s) => s.user_id === uid)?.full_name || `Unresolved employee (${uid})`;
+  const shiftRows = filterByRange(shifts, (s) => businessDayKey(s.started_at,timezone), reportRange).filter((s) => !branchId || s.branch_id === branchId);
+  const staffPerf = sumBy(shiftRows, (s) => staffName(s.user_id), (s) => shiftHours(s,shiftState.now ?? 0,shiftState.snapshot?.rules).confirmed / 3600).map((r) => ({ name: r.name, hours: Math.round(r.value * 10) / 10 }));
 
   const filtered = branchId || category || productId;
   const ready = isMounted;
@@ -187,7 +193,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
           ) : <NoData />}
         </Box>
         {canSeeStaff && (
-          <Box title="Staff hours worked (shifts)" onExport={() => download('staff-hours', staffPerf.map((s) => ({ staff: s.name, hours: s.hours })))}>
+          <Box title="Confirmed closed shift hours (review hours excluded)" onExport={() => download('staff-hours', staffPerf.map((s) => ({ staff: s.name, hours: s.hours })))}>
             {ready && staffPerf.length ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={staffPerf}>

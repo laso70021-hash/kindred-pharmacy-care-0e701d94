@@ -10,7 +10,8 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { BrandingService, PosService, WorkspaceService } from '@/lib/pharmacy-service';
 import { changeDue, drawerSummary, isReadOnly } from '@/lib/workspace';
-import { recordDayKey } from '@/lib/date-range';
+import { businessDayKey } from '@/lib/shift-management';
+import { useShiftState } from '@/hooks/useShiftState';
 import { formatNumber } from '@/lib/utils';
 import { ReceiptModal, type ReceiptData } from './ReceiptModal';
 import { useAuth } from '@/hooks/useAuth';
@@ -42,6 +43,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const [drawer, setDrawer] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const auth = useAuth();
+  const shiftState = useShiftState(pid,auth.user?.id ?? '',ws.active_branch_id ?? null);
   const readOnly = isReadOnly(ws.status, ws.role);
 
   const stockHere = (p: (typeof products)[number]) => p.stock_by_branch[branch] || 0;
@@ -101,7 +103,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
         <InventoryBranchSelect branches={open} className={`${inputCls} sm:w-52`} value={branch} onChange={setBranch} allowAll={false} />
         <button className={ghostBtn} onClick={() => setDrawer((v) => !v)}><Wallet className="w-3.5 h-3.5" /> Cash drawer</button>
       </div>
-      {drawer && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && recordDayKey(s.created_at) === recordDayKey(new Date().toISOString()))} />}
+      {drawer && shiftState.now !== null && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && businessDayKey(s.created_at,shiftState.snapshot?.rules.timezone) === businessDayKey(shiftState.now ?? s.created_at,shiftState.snapshot?.rules.timezone))} />}
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-start">
         {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No in-stock products in this branch.</Empty> : (

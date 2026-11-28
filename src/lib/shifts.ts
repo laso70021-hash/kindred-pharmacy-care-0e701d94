@@ -9,13 +9,15 @@ export interface Shift {
 }
 
 /** Seconds worked = elapsed minus breaks (including a break still running). */
-export function workedSeconds(s: Pick<Shift, 'started_at' | 'ended_at' | 'break_seconds' | 'break_started_at'>, now: number = Date.now()): number {
-  const end = s.ended_at ? Date.parse(s.ended_at) : now;
+export function workedSeconds(s: Pick<Shift, 'started_at' | 'ended_at' | 'break_seconds' | 'break_started_at'>, now?: number): number {
+  if (!s.ended_at && (now === undefined || !Number.isFinite(now))) throw new Error('A synchronized server time is required for an open shift');
+  const end = s.ended_at ? Date.parse(s.ended_at) : now!;
   const openBreak = s.break_started_at ? Math.max(0, (end - Date.parse(s.break_started_at)) / 1000) : 0;
   return Math.max(0, Math.floor((end - Date.parse(s.started_at)) / 1000 - s.break_seconds - openBreak));
 }
-export function breakSeconds(s: Pick<Shift, 'ended_at' | 'break_seconds' | 'break_started_at'>, now: number = Date.now()): number {
-  const end = s.ended_at ? Date.parse(s.ended_at) : now;
+export function breakSeconds(s: Pick<Shift, 'ended_at' | 'break_seconds' | 'break_started_at'>, now?: number): number {
+  if (!s.ended_at && (now === undefined || !Number.isFinite(now))) throw new Error('A synchronized server time is required for an open shift');
+  const end = s.ended_at ? Date.parse(s.ended_at) : now!;
   return s.break_seconds + (s.break_started_at ? Math.max(0, Math.floor((end - Date.parse(s.break_started_at)) / 1000)) : 0);
 }
 /** Planned minutes including approved extensions. */
@@ -25,14 +27,6 @@ export function clock(sec: number) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
 }
 export const hours = (sec: number) => (sec / 3600).toFixed(2);
-
-/** Grace period before a forgotten shift starts automatically. */
-export const AUTO_START_SECONDS = 120;
-export function autoStartRemaining(loginAt: number, now: number): number {
-  return Math.max(0, AUTO_START_SECONDS - Math.floor((now - loginAt) / 1000));
-}
-/** Roles that run a shift and get the automatic start; owners and admins do not. */
-export const shiftRequired = (role: string) => !['owner', 'admin'].includes(role);
 
 export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', mpesa: 'M-Pesa', tigopesa: 'Tigo Pesa', airtel: 'Airtel Money', card: 'Card' };
 export interface ShiftSummary {

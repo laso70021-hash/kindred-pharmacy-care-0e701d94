@@ -1,78 +1,66 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShiftState } from '@/hooks/useShiftState';
+import { closingReminder, shiftHours } from '@/lib/shift-management';
+import { deliverShiftReport } from '@/lib/shift.functions';
+import { useServerFn } from '@tanstack/react-start';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Play, Coffee, Clock, Square } from 'lucide-react';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import { ShiftService } from '@/lib/shift-service';
-import { autoStartRemaining, cashDifference, clock, shiftRequired, workedSeconds, type Shift } from '@/lib/shifts';
+import { hasPermission } from '@/lib/access';
+import { cashDifference, clock, plannedMinutes, workedSeconds, type Shift } from '@/lib/shifts';
 import { formatNumber } from '@/lib/utils';
 import { Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
 
-function useNow() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  return now;
-}
-const useMine = (pid: string, uid: string) => useQuery({ queryKey: ['shift', pid, 'mine', uid], queryFn: () => ShiftService.mine(pid, uid), refetchInterval: 60_000 });
-
-/** Always-visible status pill in the top bar. */
-export function ShiftHeaderWidget({ ws, userId, onOpen }: { ws: Workspace; userId: string; onOpen: () => void }) {
-  const { data: mine, isLoading } = useMine(ws.id, userId);
-  const now = useNow();
-  if (isLoading) return null;
-  const state = !mine ? 'off' : mine.status === 'on_break' ? 'break' : 'on';
-  const cls = state === 'on' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : state === 'break' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-700 border-slate-200';
-  return (
-    <button onClick={onOpen} title="Open shifts" className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-full border ${cls}`}>
-      {state === 'on' ? <Clock className="w-3.5 h-3.5" /> : state === 'break' ? <Coffee className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-      <span className="hidden sm:inline">{state === 'on' ? 'On Shift' : state === 'break' ? 'On Break' : 'Off Shift'}</span>
-      {mine && <span className="tabular-nums">{clock(workedSeconds(mine, now))}</span>}
-      {!mine && <span className="sm:hidden">Start</span>}
-    </button>);
+/** Header never interprets a failed or stale lookup as confirmed Off Shift. */
+export function ShiftHeaderWidget({ ws, userId, onOpen, employeeName = 'Your shift' }: { ws: Workspace; userId: string; onOpen: () => void; employeeName?: string }) {
+  const state = useShiftState(ws.id, userId, ws.active_branch_id ?? null);
+  const mine = state.mine;
+  const label = state.isLoading ? 'Loading shift…' : state.isError && !state.snapshot ? 'Shift unavailable — retry' :
+    state.stale ? 'Shift status offline / stale' : !mine ? 'Off Shift' : mine.status === 'on_break' ? 'On Break' : 'On Shift';
+  const next = state.snapshot?.shifts.filter(s => s.status === 'transferred' && !s.accepted_at);
+  const active = state.snapshot?.shifts.filter(s => !s.ended_at) ?? [];
+  const anotherBranch = mine?.branch_id && ws.active_branch_id && mine.branch_id !== ws.active_branch_id;
+  return <button onClick={onOpen} title={`My shift · ${employeeName} · user ${userId}`} className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-full border bg-slate-50 text-slate-700 max-w-sm">
+    <Clock className="w-3.5 h-3.5" /><span>{employeeName} · My shift: {label}{anotherBranch ? ' · another branch' : ''}</span>
+    {mine && state.now !== null && <span className="tabular-nums">{clock(workedSeconds(mine, state.now))}</span>}
+    {hasPermission(ws,'shifts.manage',ws.active_branch_id ?? null) && state.snapshot && <span className="w-full text-left text-[10px] font-semibold">{active.length} on shift · Next: {next?.length ? next.map(s => s.handover_name || 'Unresolved employee').join(', ') : 'No pending handover'}</span>}
+  </button>;
 }
 
-/** 2-minute banner: if staff forget to start, the shift starts on their assigned branch. */
-export function ShiftAutoStartBanner({ ws, userId, disabled }: { ws: Workspace; userId: string; disabled?: boolean }) {
-  const pid = ws.id; const qc = useQueryClient();
-  const { data: mine, isFetched } = useMine(pid, userId);
-  const { data: branch } = useQuery({ queryKey: ['shift', pid, 'branch', userId], queryFn: () => ShiftService.assignedBranch(pid, userId) });
-  const { data: pending } = useQuery({ queryKey: ['shift', pid, 'pending', userId], queryFn: () => ShiftService.pendingHandover(pid, userId) });
-  const [loginAt, setLoginAt] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false); const fired = useRef(false);
-  const now = useNow();
-  const active = !disabled && shiftRequired(ws.role) && isFetched && !mine && !pending;
+/** Reminders only. Login, role changes, inactivity and reconnect never start or close shifts. */
+export function ShiftReminders({ ws, userId, disabled }: { ws: Workspace; userId: string; disabled?: boolean }) {
+  const state = useShiftState(ws.id, userId, ws.active_branch_id ?? null);
+  const [idle, setIdle] = useState(false);
+  const lastActivity = useRef(performance.now());
+  const lastSent = useRef(-Infinity);
   useEffect(() => {
-    if (!active) return;
-    const k = `afyadawa:shift-login:${pid}:${userId}`;
-    const saved = Number(sessionStorage.getItem(k));
-    const t = saved && Date.now() - saved < 12 * 3600_000 ? saved : Date.now();
-    sessionStorage.setItem(k, String(t)); setLoginAt(t);
-  }, [active, pid, userId]);
-  const left = loginAt ? autoStartRemaining(loginAt, now) : null;
-  const start = async (auto: boolean) => {
-    if (busy) return; setBusy(true);
-    try {
-      await ShiftService.start(pid, branch ?? null, 480);
-      if (auto) await ShiftService.markAutoStarted(pid);
-      toast.success(auto ? 'Your shift started automatically' : 'Shift started');
-      sessionStorage.removeItem(`afyadawa:shift-login:${pid}:${userId}`);
-      await qc.invalidateQueries({ queryKey: ['shift', pid] });
-    } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
-  };
-  useEffect(() => { if (active && left === 0 && !fired.current) { fired.current = true; void start(true); } });
-  if (!active || left === null) return null;
-  return (
-    <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-blue-900">
-      <div className="flex items-center gap-2 font-bold"><Clock className="w-4 h-4" />
-        You have not started your shift. It starts automatically in <span className="tabular-nums font-black">{clock(left).slice(3)}</span>.
-      </div>
-      <button className={primaryBtn} disabled={busy} onClick={() => void start(false)}><Play className="w-3.5 h-3.5" /> Start shift now</button>
-    </div>);
+    if (!state.mine || disabled) return;
+    const activity = () => {
+      lastActivity.current = performance.now(); setIdle(false);
+      if (performance.now() - lastSent.current > 60_000) {
+        lastSent.current = performance.now(); void ShiftService.heartbeat(ws.id).catch(() => {});
+      }
+    };
+    const check = setInterval(() => setIdle(performance.now() - lastActivity.current > (state.snapshot?.rules.inactivity_minutes ?? 30) * 60_000), 15_000);
+    window.addEventListener('pointerdown', activity); window.addEventListener('keydown', activity);
+    return () => { clearInterval(check); window.removeEventListener('pointerdown', activity); window.removeEventListener('keydown', activity); };
+  }, [ws.id, state.mine?.id, disabled, state.snapshot?.rules.inactivity_minutes]);
+  if (disabled || !state.mine || state.now === null || !state.snapshot || state.stale) return null;
+  const metrics = shiftHours(state.mine, state.now, state.snapshot.rules);
+  const complete = metrics.worked >= plannedMinutes(state.mine) * 60;
+  const closing = closingReminder(state.now, state.snapshot.rules, state.mine.branch_id);
+  if (!complete && !idle && !closing) return null;
+  return <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    {metrics.review ? 'This shift requires owner review. Recorded hours remain provisional.' : metrics.unapproved >= state.snapshot.rules.overtime_minutes * 60 ? 'Overtime warning: your shift remains open with unapproved extra time. End it when finished or request an extension.' : complete ? 'Planned hours reached. Your shift is still open: end it when finished or request an extension.' : idle ? 'Are you still working? Your shift remains open. Take a break or end the shift when appropriate.' : 'Business closing time is approaching. Your shift will remain open until you end it.'}
+  </div>;
 }
 
 /** End-of-shift or handover: server totals, payment breakdown and counted cash. */
-export function CloseShiftModal({ ws, userId, shift, mode, onClose }: { ws: Workspace; userId: string; shift: Shift; mode: 'end' | 'transfer'; onClose: () => void }) {
+export function CloseShiftModal({ ws, userId, shift, mode, onClose, onClosed }: { ws: Workspace; userId: string; shift: Shift; mode: 'end' | 'transfer'; onClose: () => void; onClosed?: () => void }) {
+  const sendReport = useServerFn(deliverShiftReport);
   const pid = ws.id; const qc = useQueryClient();
   const { data: sum, error, isLoading } = useQuery({ queryKey: ['shift', pid, 'summary', shift.id], queryFn: () => ShiftService.summary(shift.id) });
   const { data: activity, error: activityError } = useQuery({
@@ -96,9 +84,10 @@ export function CloseShiftModal({ ws, userId, shift, mode, onClose }: { ws: Work
       const options = mode === 'transfer'
         ? { to, note, handoverCash: Number(handoverCash), handoverNotes: handoverNote }
         : { note, handoverCash: 0 };
-      await ShiftService.close(Number(counted), options);
+      await ShiftService.close(Number(counted), options, shift.id);
+      try { const delivery = await sendReport({ data: { shiftId: shift.id } }); if (delivery.failed) toast.warning('Shift closed; report email is queued for retry.'); } catch { toast.warning('Shift closed; report email is queued for retry.'); }
       toast.success(mode === 'transfer' ? 'Shift handed over' : 'Shift closed');
-      void qc.invalidateQueries({ queryKey: ['shift', pid] }); onClose();
+      void qc.invalidateQueries({ queryKey: ['shift', pid] }); onClose(); onClosed?.();
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
   return (
