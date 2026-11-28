@@ -19,6 +19,7 @@ import { can, stockState, EXPIRY_WARNING_DAYS } from '@/lib/workspace';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
 import { hasPermission } from '@/lib/access';
+import { productStockEdit } from '@/lib/product-stock-edit';
 
 export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: string; onImport?: (() => void) | undefined }) {
   const pid = ws.id;
@@ -77,9 +78,9 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
     const base = entryProducts.find((p) => p.id === id);
     if (!base) return undefined;
     const today = new Date().toISOString().slice(0, 10);
-    const b = batches.filter((x) => x.product_id === id).sort((x, y) => (y.received_date || y.created_at || '').localeCompare(x.received_date || x.created_at || ''))[0];
+    const b = batches.filter((x) => x.product_id === id && (!branch || x.branch_id === branch)).sort((x, y) => (y.received_date || y.created_at || '').localeCompare(x.received_date || x.created_at || ''))[0];
     const code = b ? branches.find((x) => x.id === b.branch_id)?.code ?? '' : '';
-    return { ...base, quantity: b && b.expiry_date >= today ? String(b.quantity) : '', branch_code: code, batch_number: b?.batch_number ?? '', expiry_date: b?.expiry_date ?? '' };
+    return { ...base, quantity: b && b.expiry_date >= today ? String(b.quantity) : '', branch_code: code || branches.find(x => x.id === branch)?.code || '', batch_number: b?.batch_number ?? '', expiry_date: b?.expiry_date ?? '' };
   };
   const qty = (p: WsProduct) => (branch ? p.stock_by_branch[branch] || 0 : p.stock);
   const shown = products.filter((p) => `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()));
@@ -129,7 +130,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
                     <div className="text-[11px] text-slate-400">{[p.strength, p.dosage_form].filter(Boolean).join(' ') || p.generic_name}</div>
                     <div className="text-sm font-black text-blue-600">{selling ? `TZS ${formatNumber(p.selling_price)}` : 'Price restricted'}</div>
                     <span className={`self-start text-[10px] font-bold px-2 py-0.5 rounded-md ${st === 'out' ? 'bg-rose-100 text-rose-700' : st === 'low' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
-                      {st === 'out' ? 'Out of stock' : `${qty(p)} in stock`}
+                      {st === 'out' ? 'Out of stock' : `${qty(p)} in stock${st === 'low' ? ' · Low stock' : ''}`}
                     </span>
                     {editable && <div className="flex flex-wrap gap-1.5 pt-1 mt-auto">
                       <button className={ghostBtn} onClick={() => setEditing(p)}>Edit</button>
@@ -164,7 +165,20 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
 
       {pendingDelete&&canDelete&&pendingDelete.pid===pid&&pendingDelete.branch===branch&&<DeleteProductsDialog key={pendingDelete.products.map(p=>p.id).join()} products={pendingDelete.products} busy={busy} onCancel={()=>setPendingDelete(null)} onConfirm={()=>void confirmDelete()}/>}
       {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
-      {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const prev=editing.id?editInitial(editing.id):undefined;const out=prev&&prev['batch_number']&&row['batch_number']===prev['batch_number']&&row['branch_code']===prev['branch_code']?{...row,quantity:''}:row;await EntryService.save(pid,'products',out,editing.id);toast.success(editing.id?'Product updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
+      {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{if (!editing.id) {
+        await EntryService.save(pid,'products',row);
+      } else {
+        const stock = productStockEdit(row,editing.id,batches,branches);
+        if (stock.kind !== 'none' && !hasPermission(ws,stock.kind === 'correct' ? 'inventory.adjust' : 'inventory.receive',stock.branchId,true)) throw new Error('You do not have permission to update stock in this branch');
+        await EntryService.save(pid,'products',{...row,quantity:''},editing.id);
+        try {
+          if (stock.kind === 'correct') await WorkspaceService.adjustBatch(pid,userId,stock.batch,stock.quantity,'Counted stock updated from product edit');
+          if (stock.kind === 'receive') await EntryService.save(pid,'batches',stock.row);
+        } catch (error) {
+          throw new Error(`Product details saved, but stock was not updated: ${errorText(error)}`);
+        } finally { refresh(); }
+      }
+      toast.success(editing.id?'Product and stock updated':'Product added');refresh();void qc.invalidateQueries({queryKey:['entry',pid]});}} />}
       {receiving !== null && <EntryForm module="batches" initial={{product_sku:products.find(p=>p.id===receiving)?.sku??'',branch_code:branches.find(b=>b.id===branch)?.code??''}} references={refs} onClose={()=>setReceiving(null)} onSave={async row=>{const target=branches.find(b=>b.code.toLowerCase()===row['branch_code']?.trim().toLowerCase());if(!target)throw new Error('Choose an available branch');const saved=await offline.capture({pharmacyId:pid,branchId:target.id,kind:'receive',payload:row,summary:`Receive ${row['quantity']} × ${row['product_sku']} (${target.name})`});toast.success(saved.status==='synced'?'Stock received':'Stock receipt saved on device — pending sync/review');refresh();}} />}
 
     </div>
