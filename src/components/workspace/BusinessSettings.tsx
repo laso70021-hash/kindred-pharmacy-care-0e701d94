@@ -3,10 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Clock, Users, GitBranch, Timer, ArrowLeft, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { EntryService } from "@/lib/pharmacy-service";
-import { ENTRY_MODELS } from "@/lib/entry-model";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { can } from "@/lib/workspace";
-import { EntryForm } from "./EntryForm";
+import { BusinessProfileEditor, BusinessProfileDetails } from "./BusinessProfileEditor";
 import { ShiftSettings } from "./ShiftSettings";
 import { cardCls, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
@@ -35,11 +34,7 @@ export function BusinessSettings({
     queryFn: () => EntryService.list(ws.id, "settings"),
     enabled: authorized && page === "profile",
   });
-  const refs = useQuery({
-    queryKey: ["entry-refs", ws.id],
-    queryFn: () => EntryService.references(ws.id),
-    enabled: authorized && editing,
-  });
+
   if (!authorized)
     return <p role="alert">Business settings are available to the business owner.</p>;
   const record = profile.data?.[0];
@@ -162,14 +157,7 @@ export function BusinessSettings({
           ) : profile.error ? (
             <p role="alert">{errorText(profile.error)}</p>
           ) : (
-            <dl className="grid sm:grid-cols-2 gap-4">
-              {ENTRY_MODELS.settings.fields.map((f) => (
-                <div key={f.key}>
-                  <dt className="text-xs font-bold text-slate-500 mb-1">{f.label}</dt>
-                  <dd className="text-sm break-words">{record?.[f.key] || "Not provided"}</dd>
-                </div>
-              ))}
-            </dl>
+            <BusinessProfileDetails record={record??{}}/>
           )}
         </section>
       )}
@@ -209,11 +197,8 @@ export function BusinessSettings({
       {page === "hours" && owner && <ShiftSettings ws={ws} section="hours" />}
       {page === "shifts" && owner && <ShiftSettings ws={ws} section="shifts" />}
       {editing && (
-        <EntryForm
-          module="settings"
+        <BusinessProfileEditor
           initial={record}
-          references={refs.data ?? {}}
-          existing={profile.data ?? []}
           onClose={() => setEditing(false)}
           onSave={async (row) => {
             await EntryService.save(ws.id, "settings", row, record?.["id"]);

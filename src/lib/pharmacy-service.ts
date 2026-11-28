@@ -1,3 +1,4 @@
+import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
@@ -1077,6 +1078,7 @@ export class EntryService {
     const refs = module === 'products' || module === 'batches' || module === 'staff' ? await this.referenceRows(pid) : null;
     return (data ?? []).map((row: Record<string, unknown>) => {
       const mapped = Object.fromEntries(Object.entries(row).map(([k,v]) => [k, v == null ? '' : String(v)])) as EntryRow & { id: string };
+      if (module === 'settings') Object.assign(mapped,businessProfileValues(row['settings']));
       if (module === 'products' && refs) {
         mapped['category_name'] = refs.categories.find(r => r['id'] === row['category_id'])?.['name'] ?? '';
         mapped['supplier_name'] = refs.suppliers.find(r => r['id'] === row['supplier_id'])?.['name'] ?? '';

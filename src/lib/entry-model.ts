@@ -1,3 +1,4 @@
+import { profileValidation } from './business-profile';
 export type EntryModule = 'products' | 'batches' | 'suppliers' | 'categories' | 'branches' | 'staff' | 'settings';
 export type EntryRow = Record<string, string>;
 export interface EntryField { key: string; label: string; type?: 'number' | 'integer' | 'date' | 'email' | 'boolean'; required?: boolean; reference?: string; options?: string[]; default?: string }
@@ -11,7 +12,7 @@ export const ENTRY_MODELS: Record<EntryModule, { label: string; fields: EntryFie
  categories: { label: 'Categories', unique: ['slug'], fields:[text('name','Category name',true),text('slug','Category code',true),text('description','Description'),active] },
  branches: { label: 'Branches', unique: ['code'], fields:[text('name','Branch name',true),text('code','Branch code',true),text('address','Address'),text('phone','Phone'),{key:'is_main',label:'Main branch',type:'boolean',default:'false'},text('manager_id','Branch manager'),active] },
  staff: { label: 'Staff invitations', unique: ['email'], fields:[text('full_name','Full name',true),{key:'email',label:'Email',type:'email',required:true},text('phone','Phone'),text('staff_id','Staff ID'),text('job_title','Job title'),{key:'role',label:'Role',required:true,options:['manager','pharmacist','cashier','accountant','inventory_manager','delivery_rider'],default:'cashier'},text('branch_codes','Assigned branch codes (separate with ;)'),{key:'employment_status',label:'Employment status',options:['active','on_leave','inactive'],default:'active'}] },
- settings: { label: 'Business settings',unique:[],fields:[text('name','Business name',true),text('registration_number','Registration number'),text('tax_number','Tax number'),text('owner_name','Owner name',true),{key:'email',label:'Contact email',type:'email'},text('phone','Phone'),text('address','Address'),text('city','City'),text('country','Country')] },
+ settings: { label: 'Business settings',unique:[],fields:[text('name','Business name',true),text('registration_number','Registration number'),text('tax_number','Tax number'),text('owner_name','Owner name',true),{key:'email',label:'Contact email',type:'email'},text('phone','Phone'),text('address','Address'),text('city','City'),text('country','Country'),text('website','Website'),text('whatsapp','Business WhatsApp'),text('instagram','Instagram'),text('facebook','Facebook'),text('landmarks','Landmarks / directions'),text('latitude','Latitude'),text('longitude','Longitude')] },
 };
 export interface EntryReferences { [field: string]: { value: string; label: string }[] }
 export interface EntryError { row: number; column: string; reason: string }
@@ -38,6 +39,7 @@ export function validateEntries(module: EntryModule, rows: EntryRow[], existing:
     for(const v of values){const matches=(references[f.key] ?? []).filter(o=>o.value.toLowerCase()===v.toLowerCase());if(matches.length!==1)add(f.key,`Unknown or ambiguous reference: ${v}`);}
    }
   }
+  if(module==='settings')for(const error of profileValidation(r))add(error.column,error.reason);
   if(module==='batches'&&r['manufacturing_date']&&r['expiry_date']&&r['manufacturing_date']>r['expiry_date'])add('manufacturing_date','Manufacturing date must not be after expiry date');
   if(module==='products'&&Number(r['quantity'])>0){for(const k of ['branch_code','batch_number','expiry_date'])if(!(r[k]??'').trim())add(k,'Required when opening stock quantity is entered');}
   if((module==='products'||module==='batches')&&Number(r['quantity'])>0&&/^\d{4}-\d{2}-\d{2}$/.test(r['expiry_date']??'')&&(r['expiry_date']??'')<new Date().toISOString().slice(0,10))add('expiry_date','Batch already expired; remove the row or set quantity to 0');
