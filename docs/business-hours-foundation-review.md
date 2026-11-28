@@ -18,7 +18,7 @@ The browser service validates responses and drafts with shared schemas. Existing
 
 ## Deployment gate and remaining phases
 
-The attached workflow requires a verified Vercel deployment after each phase before advancing. At the latest plugin check Vercel was not installed, so deployment and browser verification remain outstanding.
+The attached workflow requires a verified Vercel deployment after each phase before advancing. This gate was initially blocked by unavailable deployment access. After CLI sign-in, foundation commit `e10941a` was verified production READY on the correct Git-linked Vercel project, with HTTP 200 from its production domain. See `business-hours-ui-review.md` for the subsequent UI phase and remaining browser-verification limitations.
 
 This is the backend foundation, not completion of the requested dashboard. The new content-area UI, quick presets, unsaved-change protection and live server preview remain next. Existing Opening Hours UI is retained until that phase. Actual-owner editing is implemented; delegated custom-role editing is not added.
 

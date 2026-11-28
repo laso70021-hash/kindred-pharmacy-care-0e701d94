@@ -12,6 +12,9 @@ vi.mock("@/lib/pharmacy-service", () => ({
 vi.mock("@/components/workspace/ShiftSettings", () => ({
   ShiftSettings: ({ section }: { section: string }) => <div>Settings section: {section}</div>,
 }));
+vi.mock("@/components/workspace/BusinessHoursDashboard", () => ({
+  BusinessHoursDashboard: () => <div>Business Hours dashboard</div>,
+}));
 vi.mock("@/components/workspace/ShelvesTab", () => ({
   ShelvesTab: () => <div>Shelf management</div>,
 }));
@@ -45,8 +48,8 @@ function mount(ws = owner) {
 }
 it("opens the dedicated opening-hours editor and returns to settings cards", () => {
   mount();
-  fireEvent.click(screen.getByRole("button", { name: "Manage Opening Hours" }));
-  expect(screen.getByText("Settings section: hours")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Manage Business Hours" }));
+  expect(screen.getByText("Business Hours dashboard")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
   expect(screen.getByRole("button", { name: "Manage Business Profile" })).toBeTruthy();
 });
@@ -61,7 +64,7 @@ it("reuses profile data and only lists businesses actually owned by this user", 
 });
 it("links staff and branches to existing modules and keeps owner controls out of platform views", () => {
   const { navigate } = mount({ ...owner, role: "admin" });
-  expect(screen.queryByRole("button", { name: "Manage Opening Hours" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Manage Business Hours" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Manage Staff & Roles" }));
   expect(navigate).toHaveBeenCalledWith("staff");
 });

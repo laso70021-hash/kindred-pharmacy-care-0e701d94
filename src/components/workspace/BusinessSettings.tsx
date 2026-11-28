@@ -19,6 +19,7 @@ import type { Workspace } from "@/lib/pharmacy-types";
 import { can } from "@/lib/workspace";
 import { BusinessProfileEditor, BusinessProfileDetails } from "./BusinessProfileEditor";
 import { ShiftSettings } from "./ShiftSettings";
+import { BusinessHoursDashboard } from "./BusinessHoursDashboard";
 import { cardCls, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
 type Page = "home" | "profile" | "businesses" | "hours" | "shifts" | "shelves" | "riders";
@@ -71,8 +72,8 @@ export function BusinessSettings({
       show: owner,
     },
     {
-      title: "Opening Hours",
-      description: "Weekly hours, 24/7 operation, branch schedules and reporting turnover.",
+      title: "Business Hours",
+      description: "Weekly hours, breaks and daily reporting periods for all branches.",
       Icon: Clock,
       open: () => setPage("hours"),
       show: owner,
@@ -118,7 +119,7 @@ export function BusinessSettings({
     home: "Settings",
     profile: "Business Profile",
     businesses: "My Businesses",
-    hours: "Opening Hours",
+    hours: "Business Hours",
     shifts: "Working Hours & Shifts",
     shelves: "Shelves",
     riders: "Delivery Riders",
@@ -137,12 +138,14 @@ export function BusinessSettings({
         )}
       </div>
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900">{titles[page]}</h1>
-          <p className="text-sm text-slate-500">
-            {page === "home" ? "Manage your business profile, opening hours and team." : ws.name}
-          </p>
-        </div>
+        {page !== "hours" && (
+          <div>
+            <h1 className="text-2xl font-black text-slate-900">{titles[page]}</h1>
+            <p className="text-sm text-slate-500">
+              {page === "home" ? "Manage your business profile, opening hours and team." : ws.name}
+            </p>
+          </div>
+        )}
         {page !== "home" && (
           <button className={ghostBtn} onClick={() => setPage("home")}>
             <ArrowLeft className="w-4 h-4" />
@@ -223,9 +226,7 @@ export function BusinessSettings({
           ))}
         </section>
       )}
-      {page === "hours" && owner && (
-        <ShiftSettings ws={ws} section="hours" onCancel={() => setPage("home")} />
-      )}
+      {page === "hours" && owner && <BusinessHoursDashboard key={ws.id} ws={ws} />}
       {page === "shifts" && owner && <ShiftSettings ws={ws} section="shifts" />}
       {page === "shelves" && <ShelvesTab ws={ws} />}
       {page === "riders" && <StaffTab ws={ws} roleFilter="delivery_rider" />}
