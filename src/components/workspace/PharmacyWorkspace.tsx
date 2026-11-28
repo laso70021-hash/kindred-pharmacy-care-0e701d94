@@ -66,7 +66,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const canPreview = realWs.role === 'owner' || realWs.role === 'admin';
   const isMounted = useSyncExternalStore(sub, () => true, () => false);
   const [tab, setTabRaw] = useState('overview');
-  useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
+  useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); else if (window.location.hash === '#settings/business-hours') setTabRaw('settings'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
   const [alertView, setAlertView] = useState<'restock' | 'expiry'>('restock');
   const setTab = (t: string) => { if (t.startsWith('stock-alerts')) { setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw('stock-alerts'); } else setTabRaw(t); };
   const [prefill, setPrefill] = useState<RestockPrefill | null>(null);

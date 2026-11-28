@@ -202,6 +202,10 @@ export function BusinessHoursDashboard({ ws }: { ws: Workspace }) {
     queryKey: ["business-hours", ws.id],
     queryFn: () => BusinessHoursService.load(ws.id),
   });
+  const savedPreview = useMemo(
+    () => (saved.data ? { status: saved.data.status, receivedAt: performance.now() } : null),
+    [saved.data],
+  );
   const [draft, setDraft] = useState<BusinessHoursDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [copyDay, setCopyDay] = useState(1);
@@ -255,8 +259,11 @@ export function BusinessHoursDashboard({ ws }: { ws: Workspace }) {
     gcTime: 0,
     retry: false,
   });
+  const currentStatus = preview.data?.status ?? saved.data?.status;
+  const canEdit = saved.data?.can_edit;
+  const refetchSaved = saved.refetch;
   useEffect(() => {
-    const status = preview.data?.status;
+    const status = currentStatus;
     if (!status) return;
     const wait = status.next_change_at
       ? Math.min(
@@ -264,9 +271,12 @@ export function BusinessHoursDashboard({ ws }: { ws: Workspace }) {
           Math.max(1000, Date.parse(status.next_change_at) - Date.parse(status.server_time) + 100),
         )
       : 60_000;
-    const timer = window.setTimeout(() => setTick((n) => n + 1), wait);
+    const timer = window.setTimeout(() => {
+      if (canEdit) setTick((n) => n + 1);
+      else void refetchSaved();
+    }, wait);
     return () => window.clearTimeout(timer);
-  }, [preview.data]);
+  }, [currentStatus, canEdit, refetchSaved]);
   const zones = useMemo(
     () =>
       [
@@ -352,7 +362,8 @@ export function BusinessHoursDashboard({ ws }: { ws: Workspace }) {
       </header>
       {!saved.data?.can_edit && (
         <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">
-          Only the business owner with an active account can edit these settings.
+          Read-only view. Only the actual business owner with an active account can edit these
+          settings. Switching role previews does not grant ownership.
         </p>
       )}
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1.5fr]">
@@ -650,8 +661,11 @@ export function BusinessHoursDashboard({ ws }: { ws: Workspace }) {
             <p role="alert" className={`${cardCls} p-5 text-sm text-red-700`}>
               Preview unavailable: {errorText(preview.error)}
             </p>
-          ) : preview.data ? (
-            <Preview status={preview.data.status} receivedAt={preview.data.receivedAt} />
+          ) : (preview.data ?? savedPreview) ? (
+            <Preview
+              status={(preview.data ?? savedPreview)!.status}
+              receivedAt={(preview.data ?? savedPreview)!.receivedAt}
+            />
           ) : (
             <p className={`${cardCls} p-5 text-sm`}>Preview requires owner access.</p>
           )}

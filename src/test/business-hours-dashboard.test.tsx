@@ -158,6 +158,8 @@ it("exposes no write controls when server permission is denied", async () => {
   expect(screen.getByRole("button", { name: "Open 24/7" })).toBeDisabled();
   expect(screen.getByRole("switch", { name: "Enable business hours" })).toBeDisabled();
   expect(service.preview).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "Schedule Preview" })).toBeTruthy();
+  expect(screen.getByText("Open now")).toBeTruthy();
 });
 it("renders server time and refreshes preview at the next schedule boundary", async () => {
   service.preview.mockResolvedValue({ ...status, next_change_at: "2026-11-28T09:00:01Z" });

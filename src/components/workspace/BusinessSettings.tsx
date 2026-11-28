@@ -1,6 +1,6 @@
 import { ShelvesTab } from "./ShelvesTab";
 import { StaffTab } from "./StaffTab";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -36,8 +36,24 @@ export function BusinessSettings({
   onNavigate: (tab: string) => void;
   allowedTabs: string[];
 }) {
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>(() =>
+    typeof window !== "undefined" && window.location.hash === "#settings/business-hours"
+      ? "hours"
+      : "home",
+  );
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    const openHours = () => {
+      if (window.location.hash === "#settings/business-hours") setPage("hours");
+    };
+    window.addEventListener("hashchange", openHours);
+    return () => window.removeEventListener("hashchange", openHours);
+  }, []);
+  const goHome = () => {
+    setPage("home");
+    if (window.location.hash === "#settings/business-hours")
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  };
   const [search, setSearch] = useState("");
   const qc = useQueryClient();
   const authorized = ws.role === "owner" || ws.role === "admin";
@@ -75,8 +91,11 @@ export function BusinessSettings({
       title: "Business Hours",
       description: "Weekly hours, breaks and daily reporting periods for all branches.",
       Icon: Clock,
-      open: () => setPage("hours"),
-      show: owner,
+      open: () => {
+        setPage("hours");
+        window.history.replaceState(window.history.state, "", "#settings/business-hours");
+      },
+      show: true,
     },
     {
       title: "Branches & Locations",
@@ -129,7 +148,7 @@ export function BusinessSettings({
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <span>{ws.name}</span>
         <span>/</span>
-        <button onClick={() => setPage("home")}>Settings</button>
+        <button onClick={goHome}>Settings</button>
         {page !== "home" && (
           <>
             <span>/</span>
@@ -147,7 +166,7 @@ export function BusinessSettings({
           </div>
         )}
         {page !== "home" && (
-          <button className={ghostBtn} onClick={() => setPage("home")}>
+          <button className={ghostBtn} onClick={goHome}>
             <ArrowLeft className="w-4 h-4" />
             Back to Settings
           </button>
@@ -226,7 +245,7 @@ export function BusinessSettings({
           ))}
         </section>
       )}
-      {page === "hours" && owner && <BusinessHoursDashboard key={ws.id} ws={ws} />}
+      {page === "hours" && <BusinessHoursDashboard key={ws.id} ws={ws} />}
       {page === "shifts" && owner && <ShiftSettings ws={ws} section="shifts" />}
       {page === "shelves" && <ShelvesTab ws={ws} />}
       {page === "riders" && <StaffTab ws={ws} roleFilter="delivery_rider" />}

@@ -21,7 +21,10 @@ vi.mock("@/components/workspace/ShelvesTab", () => ({
 vi.mock("@/components/workspace/StaffTab", () => ({
   StaffTab: ({ roleFilter }: { roleFilter?: string }) => <div>Staff filter: {roleFilter}</div>,
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 const owner = {
   id: "a",
   name: "Fixture pharmacy",
@@ -62,11 +65,18 @@ it("reuses profile data and only lists businesses actually owned by this user", 
   expect(screen.queryByText("Other business")).toBeNull();
   expect(screen.getByRole("button", { name: "Open business" })).toBeTruthy();
 });
-it("links staff and branches to existing modules and keeps owner controls out of platform views", () => {
+it("shows Business Hours in platform admin Settings while reusing existing modules", () => {
   const { navigate } = mount({ ...owner, role: "admin" });
-  expect(screen.queryByRole("button", { name: "Manage Business Hours" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Manage Business Hours" }));
+  expect(screen.getByText("Business Hours dashboard")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Manage Staff & Roles" }));
   expect(navigate).toHaveBeenCalledWith("staff");
+});
+it("opens Business Hours directly from its URL fragment", () => {
+  window.history.replaceState(null, "", "/#settings/business-hours");
+  mount({ ...owner, role: "admin" });
+  expect(screen.getByText("Business Hours dashboard")).toBeTruthy();
 });
 
 it("opens shelf management and the filtered rider workflow from Settings", () => {
