@@ -1,3 +1,4 @@
+import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
@@ -1198,6 +1199,19 @@ function daysUntil(dateStr: string): number {
   return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000);
 }
 
+export class BusinessHoursService {
+  static async load(pharmacyId:string){
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('business_hours_configuration',{_pharmacy:pharmacyId});if(error)throw new Error(error.message);return businessHoursSnapshotSchema.parse(data);
+  }
+  static async preview(pharmacyId:string,draft:BusinessHoursDraft){
+    const configuration=businessHoursDraftSchema.parse(draft);
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('preview_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);return businessHoursStatusSchema.parse(data);
+  }
+  static async save(pharmacyId:string,draft:BusinessHoursDraft){
+    const configuration=businessHoursDraftSchema.parse(draft);
+    const {error}=await (typedSupabase as SupabaseClient).rpc('save_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);
+  }
+}
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}
 const shelfSchema=z.object({id:z.string().uuid(),name:z.string(),code:z.string(),description:z.string(),branch_id:z.string().uuid(),is_active:z.boolean(),created_at:z.string(),updated_at:z.string()});
 export class WorkspaceService {

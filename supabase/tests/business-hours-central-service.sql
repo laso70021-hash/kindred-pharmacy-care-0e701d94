@@ -1,0 +1,70 @@
+-- Transactional fixtures only; production shifts, sales and emails are never altered.
+BEGIN;
+DO $$
+DECLARE users uuid[]; admin_id uuid; plan uuid; org uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); b1 uuid:=gen_random_uuid(); b2 uuid:=gen_random_uuid(); ob uuid:=gen_random_uuid(); role_id uuid; s1 uuid; s2 uuid; n int; checks int:=0; snap jsonb; original jsonb; closed timestamptz; rules jsonb; week jsonb; report jsonb; d date; expected_start timestamptz; expected_end timestamptz; dst_org uuid:=gen_random_uuid(); original_history jsonb; test_definition text; draft jsonb; status jsonb; before_report jsonb; after_report jsonb; new_branch uuid; open_shift uuid;
+BEGIN
+ SELECT user_id INTO admin_id FROM user_roles WHERE role='super_admin' LIMIT 1;
+ SELECT array_agg(id) INTO users FROM (SELECT p.id FROM profiles p JOIN auth.users u ON u.id=p.id WHERE p.id<>admin_id AND NOT EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=p.id AND r.role='super_admin') AND u.email_confirmed_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM employee_shifts s WHERE s.user_id=p.id AND s.ended_at IS NULL) ORDER BY p.created_at LIMIT 3)x;
+ IF cardinality(users)<3 THEN RAISE EXCEPTION 'Three available fixture identities required'; END IF;
+ SELECT id INTO plan FROM subscription_plans WHERE max_branches>=3 AND max_employees>=3 LIMIT 1;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated')::text,true);
+ PERFORM set_config('app.registration_write','on',true);
+ INSERT INTO pharmacies(id,name,owner_name,owner_id,business_type,plan_id,status,trial_ends_at) VALUES(org,'Shift rollback A','Fixture',users[1],'pharmacy',plan,'trial',now()+interval '15 days'),(other_org,'Shift rollback B','Fixture',users[3],'pharmacy',plan,'trial',now()+interval '15 days');
+ INSERT INTO branches(id,pharmacy_id,name,code,is_main,is_active) VALUES(b1,org,'A1','A1',true,true),(b2,org,'A2','A2',false,true),(ob,other_org,'B1','B1',true,true);
+ INSERT INTO pharmacy_access_roles(pharmacy_id,name,code,permissions,legacy_role) VALUES(org,'Shift test','shift_test',ARRAY['shifts.view','sales.pos'],'cashier') RETURNING id INTO role_id;
+ INSERT INTO pharmacy_memberships(pharmacy_id,user_id,role,branch_id,branch_ids,access_role_id,organization_access) VALUES(org,users[2],'cashier',b1,ARRAY[b1],role_id,false);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',users[2],'role','authenticated')::text,true); EXECUTE 'SET LOCAL ROLE authenticated';
+
+
+
+ SELECT jsonb_agg(jsonb_build_object('enabled',true,'open','08:00','close','20:00','always_open',false,'break_start','12:00','break_end','13:00') ORDER BY i) INTO week FROM generate_series(0,6)i;
+ draft:=jsonb_build_object('enabled',true,'timezone','Africa/Dar_es_Salaam','report_mode','calendar','turnover_time','00:00','weekly',week);
+ BEGIN PERFORM save_business_hours(org,draft);RAISE EXCEPTION 'Staff changed central hours';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ BEGIN PERFORM preview_business_hours(org,draft);RAISE EXCEPTION 'Staff previewed editable hours';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ IF (business_hours_configuration(org)->>'can_edit')::boolean THEN RAISE EXCEPTION 'Staff can_edit flag';END IF;checks:=checks+1;
+ EXECUTE 'RESET ROLE';PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',users[1],'role','authenticated')::text,true);EXECUTE 'SET LOCAL ROLE authenticated';
+ PERFORM save_shift_rules(org,shift_rules(org)||jsonb_build_object('default_shift_minutes',420,'employee_minutes',jsonb_build_object(users[2]::text,360),'branches',jsonb_build_object(b1::text,jsonb_build_object('open','09:00','close','18:00','days','[0,1,2,3,4,5,6]'::jsonb,'always_open',false))));
+ PERFORM save_business_hours(org,draft);
+ IF NOT (business_hours_configuration(org)->>'centralized')::boolean OR shift_rules(org)->'branches'<>'{}'::jsonb THEN RAISE EXCEPTION 'Effective hours not centralized';END IF;checks:=checks+1;
+ IF (SELECT settings->'shifts'->'branches'->b1::text FROM pharmacies WHERE id=org) IS NULL THEN RAISE EXCEPTION 'Legacy branch history erased';END IF;checks:=checks+1;
+ IF shift_snapshot(org,b1)->'rules'->'weekly' IS DISTINCT FROM week OR shift_snapshot(org,b2)->'rules'->'weekly' IS DISTINCT FROM week THEN RAISE EXCEPTION 'Existing branches did not inherit';END IF;checks:=checks+1;
+ new_branch:=save_business_entry(org,'branches','{"name":"New branch","code":"NEW","is_active":"true"}'::jsonb,NULL);
+ IF shift_snapshot(org,new_branch)->'rules'->'weekly' IS DISTINCT FROM week THEN RAISE EXCEPTION 'New branch did not inherit';END IF;checks:=checks+1;
+ IF shift_rules(org)->>'default_shift_minutes'<>'420' OR shift_rules(org)->'employee_minutes'->>users[2]::text<>'360' THEN RAISE EXCEPTION 'Employee durations changed';END IF;checks:=checks+1;
+ IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE pharmacy_id=org AND action='business_time_settings_changed') THEN RAISE EXCEPTION 'Hours audit missing';END IF;checks:=checks+1;
+ IF business_hours_configuration(org)->>'updated_by'<>users[1]::text THEN RAISE EXCEPTION 'Updated actor missing';END IF;checks:=checks+1;
+ status:=preview_business_hours(org,draft);IF status->>'server_time' IS NULL OR status->>'local_time' IS NULL THEN RAISE EXCEPTION 'Preview is not clock-based';END IF;checks:=checks+1;
+ BEGIN PERFORM save_business_hours(other_org,draft);RAISE EXCEPTION 'Cross tenant write';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ BEGIN PERFORM business_hours_configuration(other_org);RAISE EXCEPTION 'Cross tenant read';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ EXECUTE 'RESET ROLE';
+ status:=evaluate_business_hours(draft,'2026-11-28T09:00:00Z');IF status->>'status'<>'on_break' OR (status->>'next_opening_at')::timestamptz<>'2026-11-28T10:00:00Z'::timestamptz THEN RAISE EXCEPTION 'Break status incorrect: %',status;END IF;checks:=checks+1;
+ status:=evaluate_business_hours(draft,'2026-11-28T10:00:00Z');IF status->>'status'<>'open' THEN RAISE EXCEPTION 'Break end not inclusive';END IF;checks:=checks+1;
+ status:=evaluate_business_hours(draft,'2026-11-28T17:00:00Z');IF status->>'status'<>'closed' THEN RAISE EXCEPTION 'Closing boundary not exclusive';END IF;checks:=checks+1;
+ SELECT jsonb_agg(jsonb_build_object('enabled',i=6,'open','20:00','close','06:00','always_open',false,'break_start','01:00','break_end','02:00') ORDER BY i) INTO original FROM generate_series(0,6)i;
+ status:=evaluate_business_hours(draft||jsonb_build_object('weekly',original),'2026-11-28T22:30:00Z');IF status->>'status'<>'on_break' THEN RAISE EXCEPTION 'Previous day overnight break incorrect';END IF;checks:=checks+1;
+ status:=evaluate_business_hours(draft||jsonb_build_object('weekly',original),'2026-11-29T00:00:00Z');IF status->>'status'<>'open' THEN RAISE EXCEPTION 'Closed Sunday hid Saturday overnight period';END IF;checks:=checks+1;
+ SELECT jsonb_agg(jsonb_build_object('enabled',true,'open','00:00','close','00:00','always_open',true) ORDER BY i) INTO original FROM generate_series(0,6)i;
+ status:=evaluate_business_hours(draft||jsonb_build_object('weekly',original),'2026-11-29T21:00:00Z');IF status->>'status'<>'open' OR status->>'next_closing_at' IS NOT NULL OR status->>'next_change_at' IS NOT NULL THEN RAISE EXCEPTION '24/7 false midnight closure';END IF;checks:=checks+1;
+ status:=evaluate_business_hours(draft||'{"enabled":false}'::jsonb,'2026-11-28T09:00:00Z');IF status->>'status'<>'disabled' OR NOT (status->>'available')::boolean THEN RAISE EXCEPTION 'Disabled hours still restrict availability';END IF;checks:=checks+1;
+ IF validate_weekly_hours(jsonb_set(week,'{1,break_end}','"07:00"')) THEN RAISE EXCEPTION 'Break outside period accepted';END IF;checks:=checks+1;
+ IF validate_weekly_hours(jsonb_set(week,'{1,break_end}','""')) THEN RAISE EXCEPTION 'Partial break accepted';END IF;checks:=checks+1;
+ EXECUTE 'SET LOCAL ROLE authenticated';before_report:=business_day_summary(org,NULL,b1);
+ PERFORM save_business_hours(org,draft||'{"enabled":false}'::jsonb);after_report:=business_day_summary(org,NULL,b1);
+ IF before_report->>'start_at'<>after_report->>'start_at' OR before_report->>'end_at'<>after_report->>'end_at' OR before_report->>'sales'<>after_report->>'sales' THEN RAISE EXCEPTION 'Disabling hours changed reporting';END IF;checks:=checks+1;
+ IF business_hours_configuration(org)->'configuration'->'weekly' IS DISTINCT FROM week THEN RAISE EXCEPTION 'Disabling hours erased schedule';END IF;checks:=checks+1;
+ PERFORM save_business_hours(org,draft||'{"report_mode":"custom","turnover_time":"06:00"}'::jsonb);
+ IF business_day_summary(org,'2026-01-01',b1)->>'turnover_time'<>'00:00' THEN RAISE EXCEPTION 'Historical reporting rewritten';END IF;checks:=checks+1;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',users[2],'role','authenticated')::text,true);
+ open_shift:=manual_start_shift(org,b1,900,0,NULL);
+ IF (SELECT scheduled_minutes FROM employee_shifts WHERE id=open_shift)<>360 THEN RAISE EXCEPTION 'Central hours changed employee duration';END IF;checks:=checks+1;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',users[1],'role','authenticated')::text,true);
+ PERFORM save_business_hours(org,draft||'{"enabled":false}'::jsonb);
+ IF NOT EXISTS(SELECT 1 FROM employee_shifts WHERE id=open_shift AND ended_at IS NULL) THEN RAISE EXCEPTION 'Changing hours ended employee shift';END IF;checks:=checks+1;
+ EXECUTE 'RESET ROLE';PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated')::text,true);EXECUTE 'SET LOCAL ROLE authenticated';
+ BEGIN PERFORM save_business_hours(org,draft);RAISE EXCEPTION 'Platform imposed schedule without ownership';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ EXECUTE 'RESET ROLE';UPDATE pharmacies SET trial_ends_at=now()-interval '1 day' WHERE id=org;PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',users[1],'role','authenticated')::text,true);EXECUTE 'SET LOCAL ROLE authenticated';
+ BEGIN PERFORM save_business_hours(org,draft);RAISE EXCEPTION 'Expired account wrote configuration';EXCEPTION WHEN insufficient_privilege THEN NULL;END;checks:=checks+1;
+ EXECUTE 'RESET ROLE';PERFORM set_config('app.central_hours_result',jsonb_build_object('passed',checks,'rollback',true)::text,true);
+END $$;
+SELECT current_setting('app.central_hours_result')::jsonb AS result;
+ROLLBACK;
