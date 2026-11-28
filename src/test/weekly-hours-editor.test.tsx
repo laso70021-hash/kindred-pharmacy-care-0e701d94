@@ -24,5 +24,5 @@ it("marks all days explicitly 24 hours and disables ambiguous equal-time editing
   expect(screen.getByLabelText("Monday closes")).toBeDisabled();
   expect(
     screen.getAllByRole("checkbox").filter((c) => (c as HTMLInputElement).checked),
-  ).toHaveLength(14);
+  ).toHaveLength(7);
 });

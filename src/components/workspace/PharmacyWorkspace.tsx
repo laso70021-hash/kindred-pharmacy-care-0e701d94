@@ -1,3 +1,4 @@
+import { BusinessSettings } from './BusinessSettings';
 import { BusinessOperatingStatus } from './BusinessOperatingStatus';
 import { canManageSubscription } from '@/lib/dashboard-roles';
 import { AccessService } from '@/lib/access-service';
@@ -216,7 +217,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}
           {tab === 'imports' && <ImportsTab ws={ws} />}
-          {(['suppliers','categories','settings'] as const).map(module => tab === module && <RecordsTab key={module} ws={ws} module={module} />)}
+          {(['suppliers','categories'] as const).map(module => tab === module && <RecordsTab key={module} ws={ws} module={module} />)}
+          {tab === 'settings' && <BusinessSettings ws={ws} all={all} onSwitch={onSwitch} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)}/>}
           {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
           {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
           {tab === 'pos' && <PosTab ws={ws} />}

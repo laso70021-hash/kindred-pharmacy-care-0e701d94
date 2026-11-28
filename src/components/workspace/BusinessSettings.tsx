@@ -1,0 +1,229 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, Clock, Users, GitBranch, Timer, ArrowLeft, ArrowRight } from "lucide-react";
+import { toast } from "sonner";
+import { EntryService } from "@/lib/pharmacy-service";
+import { ENTRY_MODELS } from "@/lib/entry-model";
+import type { Workspace } from "@/lib/pharmacy-types";
+import { can } from "@/lib/workspace";
+import { EntryForm } from "./EntryForm";
+import { ShiftSettings } from "./ShiftSettings";
+import { cardCls, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
+
+type Page = "home" | "profile" | "businesses" | "hours" | "shifts";
+export function BusinessSettings({
+  ws,
+  all,
+  onSwitch,
+  onNavigate,
+  allowedTabs,
+}: {
+  ws: Workspace;
+  all: Workspace[];
+  onSwitch: (id: string) => void;
+  onNavigate: (tab: string) => void;
+  allowedTabs: string[];
+}) {
+  const [page, setPage] = useState<Page>("home");
+  const [editing, setEditing] = useState(false);
+  const [search, setSearch] = useState("");
+  const qc = useQueryClient();
+  const authorized = ws.role === "owner" || ws.role === "admin";
+  const owner = ws.role === "owner";
+  const profile = useQuery({
+    queryKey: ["entry", ws.id, "settings"],
+    queryFn: () => EntryService.list(ws.id, "settings"),
+    enabled: authorized && page === "profile",
+  });
+  const refs = useQuery({
+    queryKey: ["entry-refs", ws.id],
+    queryFn: () => EntryService.references(ws.id),
+    enabled: authorized && editing,
+  });
+  if (!authorized)
+    return <p role="alert">Business settings are available to the business owner.</p>;
+  const record = profile.data?.[0];
+  const businesses = all.filter(
+    (b) =>
+      b.role === "owner" &&
+      `${b.name} ${b.city ?? ""}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const cards = [
+    {
+      title: "Business Profile",
+      description: "Business details, registration, contact information and address.",
+      Icon: Building2,
+      open: () => setPage("profile"),
+      show: true,
+    },
+    {
+      title: "My Businesses",
+      description: "Find and open businesses under your ownership.",
+      Icon: Building2,
+      open: () => setPage("businesses"),
+      show: owner,
+    },
+    {
+      title: "Opening Hours",
+      description: "Weekly hours, 24/7 operation, branch schedules and reporting turnover.",
+      Icon: Clock,
+      open: () => setPage("hours"),
+      show: owner,
+    },
+    {
+      title: "Branches & Locations",
+      description: "Manage your shops, warehouses and branch activity.",
+      Icon: GitBranch,
+      open: () => onNavigate("branches"),
+      show: allowedTabs.includes("branches"),
+    },
+    {
+      title: "Staff & Roles",
+      description: "Manage employees, access roles and delivery riders.",
+      Icon: Users,
+      open: () => onNavigate("staff"),
+      show: allowedTabs.includes("staff"),
+    },
+    {
+      title: "Working Hours & Shifts",
+      description: "Set employee working durations, reminders and report delivery controls.",
+      Icon: Timer,
+      open: () => setPage("shifts"),
+      show: owner,
+    },
+  ].filter((c) => c.show);
+  const titles: Record<Page, string> = {
+    home: "Settings",
+    profile: "Business Profile",
+    businesses: "My Businesses",
+    hours: "Opening Hours",
+    shifts: "Working Hours & Shifts",
+  };
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <span>{ws.name}</span>
+        <span>/</span>
+        <button onClick={() => setPage("home")}>Settings</button>
+        {page !== "home" && (
+          <>
+            <span>/</span>
+            <span>{titles[page]}</span>
+          </>
+        )}
+      </div>
+      <div className="flex flex-wrap justify-between items-start gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900">{titles[page]}</h1>
+          <p className="text-sm text-slate-500">
+            {page === "home" ? "Manage your business profile, opening hours and team." : ws.name}
+          </p>
+        </div>
+        {page !== "home" && (
+          <button className={ghostBtn} onClick={() => setPage("home")}>
+            <ArrowLeft className="w-4 h-4" />
+            Back to Settings
+          </button>
+        )}
+      </div>
+      {page === "home" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {cards.map(({ title, description, Icon, open }) => (
+            <section key={title} className={`${cardCls} p-5 flex flex-col items-start gap-3`}>
+              <span className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                <Icon className="w-5 h-5" />
+              </span>
+              <h2 className="font-black">{title}</h2>
+              <p className="text-sm text-slate-500 flex-1">{description}</p>
+              <button className={primaryBtn} onClick={open} aria-label={`Manage ${title}`}>
+                Manage
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </section>
+          ))}
+        </div>
+      )}
+      {page === "profile" && (
+        <section className={`${cardCls} p-5 space-y-4`}>
+          <div className="flex justify-between items-center gap-3">
+            <h2 className="font-bold">Business & Contact Details</h2>
+            {can(ws, "manageStaff", ws.status) && (
+              <button
+                className={primaryBtn}
+                disabled={profile.isLoading || profile.isError}
+                onClick={() => setEditing(true)}
+              >
+                Edit Profile
+              </button>
+            )}
+          </div>
+          {profile.isLoading ? (
+            <p>Loading profile…</p>
+          ) : profile.error ? (
+            <p role="alert">{errorText(profile.error)}</p>
+          ) : (
+            <dl className="grid sm:grid-cols-2 gap-4">
+              {ENTRY_MODELS.settings.fields.map((f) => (
+                <div key={f.key}>
+                  <dt className="text-xs font-bold text-slate-500 mb-1">{f.label}</dt>
+                  <dd className="text-sm break-words">{record?.[f.key] || "Not provided"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
+      {page === "businesses" && (
+        <section className={`${cardCls} p-5 space-y-4`}>
+          <label className="block text-sm font-bold">
+            Search businesses
+            <input
+              className={`${inputCls} mt-2`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Name or city"
+            />
+          </label>
+          {!businesses.length && (
+            <p className="text-sm text-slate-500">No owned businesses match this search.</p>
+          )}
+          {businesses.map((b) => (
+            <div
+              key={b.id}
+              className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+            >
+              <div className="font-bold">
+                {b.name}
+                <p className="text-xs font-normal text-slate-500">
+                  {b.city || "Location not provided"} ·{" "}
+                  {b.business_type === "supplier" ? "Supplier" : "Pharmacy"}
+                </p>
+              </div>
+              <button className={ghostBtn} onClick={() => onSwitch(b.id)}>
+                Open business
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {page === "hours" && owner && <ShiftSettings ws={ws} section="hours" />}
+      {page === "shifts" && owner && <ShiftSettings ws={ws} section="shifts" />}
+      {editing && (
+        <EntryForm
+          module="settings"
+          initial={record}
+          references={refs.data ?? {}}
+          existing={profile.data ?? []}
+          onClose={() => setEditing(false)}
+          onSave={async (row) => {
+            await EntryService.save(ws.id, "settings", row, record?.["id"]);
+            await qc.invalidateQueries({ queryKey: ["entry", ws.id] });
+            await qc.invalidateQueries({ queryKey: ["ws", ws.id] });
+            await qc.invalidateQueries({ queryKey: ["workspaces"] });
+            toast.success("Business profile saved");
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -36,18 +36,32 @@ export function WeeklyHoursEditor({
           Mark as 24/7
         </button>
       </div>
-      {[1, 2, 3, 4, 5, 6, 0].map((i) => {
+      <div className="hidden sm:grid grid-cols-5 gap-3 border-t bg-slate-50 p-3 text-xs font-bold uppercase text-slate-500">
+        <span>Day</span>
+        <span>Status</span>
+        <span>Opens</span>
+        <span>Closes</span>
+        <span>24 hours</span>
+      </div>
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => {
         const day = week[i]!;
         return (
           <div key={i} className="grid grid-cols-2 sm:grid-cols-5 gap-3 border-t pt-3 items-center">
             <strong className="text-sm">{WEEKDAYS[i]}</strong>
-            <label className="text-xs">
+            <label className="text-xs inline-flex items-center gap-2 cursor-pointer">
               <input
+                role="switch"
+                aria-label={`${WEEKDAYS[i]} open`}
+                className="peer sr-only"
                 type="checkbox"
                 checked={day.enabled}
                 onChange={(e) => update(i, { enabled: e.target.checked })}
-              />{" "}
-              Open
+              />
+              <span
+                className="relative h-5 w-9 rounded-full bg-slate-300 peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"
+                aria-hidden="true"
+              />
+              {day.enabled ? "Open" : "Closed"}
             </label>
             <label className="text-xs">
               Opens
