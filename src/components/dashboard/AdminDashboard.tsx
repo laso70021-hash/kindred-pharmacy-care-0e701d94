@@ -1,3 +1,5 @@
+import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
+import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
 import {useOffline} from '@/components/pwa/OfflineProvider';
 import { ExpenseDeleteAction } from '@/components/common/ExpenseDeleteAction';
 import { ProductImage } from '@/components/common/ProductImage';
@@ -123,6 +125,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
 
   // Navigation State
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [roleAssignment,setRoleAssignment]=useState<{user:UserProfile;role:DashboardRole}|null>(null);
+  const [platformAssignment,setPlatformAssignment]=useState<UserProfile|null>(null);
   const [productsOpen, setProductsOpen] = useState(false);
 
   // Core Data States (Direct from Supabase)
@@ -1377,12 +1381,14 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           {/* ========================================================
               MODULE 3: USERS & ROLES
              ======================================================== */}
+          {platformAssignment&&<PlatformAdminAssignment user={platformAssignment} onClose={()=>setPlatformAssignment(null)} onSaved={()=>void PharmacyService.getUsers().then(setUsers)}/>}
+          {roleAssignment&&<BusinessRoleAssignment user={roleAssignment.user} initialRole={roleAssignment.role} users={allUsers} actorId={user?.id || ''} onClose={()=>setRoleAssignment(null)} onSaved={()=>void PharmacyService.getUsers().then(setUsers)}/>}
           {activeNav === 'users' && (
             <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
               <div>
                 <h2 className="text-lg font-black text-slate-900">User Profiles & Role Permissions</h2>
                 <p className="text-xs text-slate-500">
-                  Verified accounts and role assignments.
+                  Verified accounts. Business dashboard assignments require a selected business and branch scope; platform administrator access is separate.
                 </p>
               </div>
 
@@ -1405,24 +1411,20 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           <div className="text-[11px] text-slate-400 font-mono">{u.email}</div>
                         </td>
                         <td className="py-3">
+                          <div className="space-y-1 mb-2">{u.business_assignments?.length ? u.business_assignments.map(a=><div key={a.business_id} className="text-[11px]"><strong>{a.label}</strong> · {a.business_name}{!a.active?' · inactive (no dashboard access)':''}</div>) : <span className="text-[11px] text-slate-500">No business dashboard assigned</span>}</div>
                           <select
                             aria-label={`Role for ${u.full_name}`}
                             className="bg-blue-50 text-blue-700 px-2 py-1 rounded-md font-bold text-[11px] border border-blue-100"
-                            value={u.system_role}
+                            value=""
                             onChange={async (e) => {
-                              const role = e.target.value as UserProfile['system_role'];
-                              try {
-                                await PharmacyService.setUserRole(u.id, role);
-                                setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, system_role: role, is_super_admin: role === 'super_admin' } : x)));
-                                toast.success('Role updated');
-                              } catch (err: any) {
-                                toast.error(err?.message || 'Could not change role');
-                              }
+                              const role = e.target.value;
+                              if(role !== 'super_admin') {setRoleAssignment({user:u,role:role as DashboardRole});return;}
+                              setPlatformAssignment(u);
                             }}
                           >
-                            {[['super_admin','Platform Admin'],['pharmacy_owner','Pharmacy Owner'],['supplier','Supplier'],['manager','Manager'],['pharmacist','Pharmacist'],['cashier','Cashier'],['accountant','Accountant'],['inventory_manager','Inventory Manager'],['delivery_rider','Delivery Rider']].map(([v,l]) => (
-                              <option key={v} value={v}>{l}</option>
-                            ))}
+                            <option value="" disabled>Assign dashboard role…</option>
+                            <option value="super_admin">Platform Administrator (all businesses)</option>
+                            {DASHBOARD_ROLES.map(([v,l])=><option key={v} value={v}>{l}</option>)}
                           </select>
                         </td>
                         <td className="py-3 text-slate-600">{u.phone}</td>

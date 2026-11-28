@@ -183,6 +183,8 @@ export interface UserProfile {
   phone?: string;
   avatar_url?: string;
   system_role: UserRole;
+  /** Admin display only, derived from businesses/memberships; never stored on profiles. */
+  business_assignments?: { business_id: string; business_name: string; role: string; label: string; active: boolean }[];
   is_super_admin: boolean;
   pharmacy_id?: string;
   pharmacy_name?: string;

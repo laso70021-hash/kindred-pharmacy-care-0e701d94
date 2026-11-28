@@ -41,6 +41,7 @@ import { formatDateDeterministic } from './utils';
 import { effectiveStatus, yearlyPrice } from './billing';
 import type { EntryModule, EntryRow, EntryReferences } from './entry-model';
 import { inventoryProducts } from './inventory-scope';
+import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles';
 
 // Rows are mapped defensively below (the source app tolerated several schema
 // versions), so this layer reads through an untyped client.
@@ -667,10 +668,13 @@ export class PharmacyService {
   // ==========================================
   static async getUsers(): Promise<UserProfile[]> {
     try {
-      const [{ data, error }, { data: roleRows }] = await Promise.all([
+      const [{ data, error }, { data: roleRows }, {data:businessRows,error:businessError}, {data:membershipRows,error:membershipError}] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('user_roles').select('user_id, role')
+        supabase.from('user_roles').select('user_id, role'),
+        supabase.from('pharmacies').select('id,name,business_type,owner_id'),
+        supabase.from('pharmacy_memberships').select('user_id,pharmacy_id,role,is_active,employment_status,pharmacy_access_roles(name)')
       ]);
+      fail(businessError);fail(membershipError);
 
       if (!error && data) {
         const rolesByUser = new Map<string, string[]>();
@@ -687,6 +691,10 @@ export class PharmacyService {
             phone: u.phone || '—',
             avatar_url: u.avatar_url,
             system_role: (isAdmin ? 'super_admin' : roles[0] || 'pharmacist') as UserProfile['system_role'],
+            business_assignments: [
+              ...(businessRows??[]).filter(b=>b.owner_id===u.id).map(b=>({business_id:b.id,business_name:b.name,role:'owner',label:b.business_type==='supplier'?'Supplier Owner':'Business Owner',active:true})),
+              ...(membershipRows??[]).filter(m=>m.user_id===u.id && !(businessRows??[]).some(b=>b.id===m.pharmacy_id&&b.owner_id===u.id)).map((m:any)=>({business_id:m.pharmacy_id,business_name:(businessRows??[]).find(b=>b.id===m.pharmacy_id)?.name??'Business unavailable',role:m.role,label:m.pharmacy_access_roles?.name??m.role,active:m.is_active!==false&&m.employment_status!=='inactive'})),
+            ],
             is_super_admin: isAdmin,
             created_at: formatDateDeterministic(u.created_at)
           };
@@ -701,6 +709,16 @@ export class PharmacyService {
   static async setUserRole(userId: string, role: UserProfile['system_role']): Promise<void> {
     const { error } = await supabase.rpc('admin_set_user_role', { _user_id: userId, _role: role as any });
     if (error) throw new Error(error.message);
+  }
+  static async businessRoleContext(userId: string): Promise<AdminRoleContext[]> {
+    const {data,error}=await supabase.rpc('admin_business_role_context',{_user:userId});fail(error);return data ?? [];
+  }
+  static async assignBusinessRole(input: BusinessRoleAssignment): Promise<void> {
+    const {error}=await supabase.rpc('admin_assign_business_role',{_user:input.userId,_pharmacy:input.pharmacyId,_role:input.role,_branches:input.branchIds,
+      _organization:input.organization,_active:input.active,_replacement_owner:input.replacementOwnerId || null,_remove_platform_admin:input.removePlatformAdmin});fail(error);
+  }
+  static async dashboardRoleStamp(): Promise<string> {
+    const {data,error}=await supabase.rpc('my_dashboard_roles');fail(error);return JSON.stringify(data);
   }
 
   // ==========================================

@@ -10,11 +10,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("trial lifecycle", () => {
+  it('hides payment actions from staff and legacy global owner labels',()=>{
+    for(const role of ['cashier','pharmacist','accountant','inventory_manager','delivery_rider','admin','pharmacy_owner']){
+      const view=render(<SubscriptionBanner business={{status:'trial',trial_ends_at:'2030-01-01'}} role={role}/>);
+      expect(screen.queryByText('Upgrade to a paid plan')).not.toBeInTheDocument();view.unmount();
+    }
+    render(<SubscriptionBanner business={{status:'trial',trial_ends_at:'2030-01-01'}} role="manager"/>);
+    expect(screen.getByText('Upgrade to a paid plan')).toBeInTheDocument();
+  });
   it("counts down live, expires at the boundary and disappears after paid activation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-27T09:00:00Z"));
     const { rerender } = render(
-      <SubscriptionBanner business={{ status: "trial", trial_ends_at: "2026-11-27T09:01:00Z" }} />,
+      <SubscriptionBanner role="owner" business={{ status: "trial", trial_ends_at: "2026-11-27T09:01:00Z" }} />,
     );
     expect(screen.getByText(/1 day remaining/)).toBeInTheDocument();
     act(() => {
@@ -23,7 +31,7 @@ describe("trial lifecycle", () => {
     expect(screen.getByText(/Subscription expired/)).toBeInTheDocument();
     rerender(
       <SubscriptionBanner
-        business={{
+        role="owner" business={{
           status: "active",
           trial_ends_at: "2026-11-27T09:01:00Z",
           subscription_ends_at: "2027-11-27T09:00:00Z",

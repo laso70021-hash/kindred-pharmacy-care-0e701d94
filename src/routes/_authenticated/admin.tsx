@@ -38,7 +38,7 @@ function AdminPage() {
 
   if (!isSuperAdmin) {
     // Business owners and suppliers manage their registration from their account page.
-    return <Navigate to="/account" replace />;
+    return <Navigate to="/pharmacy" search={{}} replace />;
   }
 
   return (

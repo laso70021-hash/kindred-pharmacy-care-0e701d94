@@ -1,3 +1,4 @@
+import { canManageSubscription } from '@/lib/dashboard-roles';
 import { AccessService } from '@/lib/access-service';
 import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
@@ -106,6 +107,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Supplier Portal', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Team', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
     { s: 'Team', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
+    { s: 'Supplier Portal', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: true },
     { s: 'Team', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
   ].filter(permittedModule);
 
@@ -178,7 +180,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>
             </div></div>
         </header>
-        <SubscriptionBanner business={realWs} />
+        <SubscriptionBanner business={realWs} role={ws.role} permissions={ws.access?.permissions} />
 
 
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
@@ -193,19 +195,21 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <div className="flex items-center gap-2 font-bold"><AlertTriangle className="w-4 h-4" />
                 {ws.status === 'pending' ? 'Waiting for admin approval — you can look around but not make changes yet.' : `This account is ${STATUS_LABELS[ws.status].toLowerCase()}. Everything is read-only until the yearly payment is confirmed.`}
               </div>
-              {ws.role === 'owner' && <Link to="/account" className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap">{ws.status === 'pending' ? 'View status' : 'Pay yearly'}</Link>}
+              {canManageSubscription(ws.role,ws.access?.permissions) && <Link to="/account" hash={ws.role==='manager'?`subscription-${ws.id}`:'subscription'} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap">{ws.status === 'pending' ? 'View status' : 'Pay yearly'}</Link>}
             </div>)}
           {!scope.ready ? <p className="text-sm text-slate-500">Checking branch access…</p> : !nav.some(item=>item.id===tab) ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Access denied. Your current workspace access does not include this module.</div> : <>
           {tab === 'expenses' && (
             <div className="flex justify-end gap-2">{can(ws, 'viewFinance', 'active') && <ReportButton ws={ws} range={range} />}<DateRangeFilter value={range} onChange={setRange} /></div>)}
-          {tab === 'overview' && ws.business_type === 'supplier' && <SupplierDashboard ws={ws} onNavigate={setTab} />}
+          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'business' && <SupplierDashboard ws={ws} onNavigate={setTab} />}
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
           {tab === 'reports' && <SupplierReports ws={ws} />}
           {tab === 'notifications' && <SupplierNotifications ws={ws} />}
           {tab === 'messages' && <SupplierMessages ws={ws} />}
           {tab === 'invoices' && <DocumentsTab ws={ws} />}
-          {tab === 'overview' && homeFor(ws.role) !== 'business' && ws.business_type === 'pharmacy' && <RoleHome ws={ws} userId={userId} kind={homeFor(ws.role) as Exclude<ReturnType<typeof homeFor>, 'business'>} onNavigate={setTab} />}
+          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'inventory' && <div className="space-y-3"><h1 className="text-2xl font-black">Inventory Dashboard</h1><InventoryAvailability ws={ws}/></div>}
+          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'accountant' && <div className="space-y-3"><h1 className="text-2xl font-black">Finance Dashboard</h1><SupplierReports ws={ws}/></div>}
+          {tab === 'overview' && homeFor(ws.role) !== 'business' && !(ws.business_type === 'supplier' && ['inventory','accountant'].includes(homeFor(ws.role))) && <RoleHome ws={ws} userId={userId} kind={homeFor(ws.role) as Exclude<ReturnType<typeof homeFor>, 'business'>} allowedTabs={nav.map(n=>n.id)} onNavigate={setTab} />}
           {tab === 'overview' && homeFor(ws.role) === 'business' && ws.business_type === 'pharmacy' && <OverviewTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} onNavigate={setTab} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}

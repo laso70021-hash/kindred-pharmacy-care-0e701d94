@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
+import { canManageSubscription } from '@/lib/dashboard-roles';
 import { useQuery } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,6 @@ export function PlanFeatureGate({ ws, feature, children }: { ws: Workspace; feat
   return <section className="py-8 space-y-3 text-foreground">
     <h2 className="flex gap-2 items-center font-bold"><LockKeyhole className="size-5" />{PLAN_FEATURES[feature]}</h2>
     <p className="text-sm text-muted-foreground">Not available on your current plan or subscription. Your existing records are unchanged.</p>
-    {ws.role === 'owner' ? <Button asChild><Link to="/account">Manage plan</Link></Button> : <p className="text-sm text-muted-foreground">Ask your business owner to upgrade or renew.</p>}
+    {canManageSubscription(ws.role,ws.access?.permissions) ? <Button asChild><Link to="/account" hash={ws.role==='manager'?`subscription-${ws.id}`:'subscription'}>Manage plan</Link></Button> : <p className="text-sm text-muted-foreground">Ask your business owner or manager to upgrade or renew.</p>}
   </section>;
 }

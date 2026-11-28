@@ -1,3 +1,4 @@
+import { canManageSubscription } from "@/lib/dashboard-roles";
 import { BRAND } from "@/lib/brand";
 import { NotificationBell } from '@/components/common/NotificationBell';
 import { useState } from "react";
@@ -70,7 +71,7 @@ function AccountPage() {
     queryFn: () => WorkspaceService.listWorkspaces(userId, false),
     enabled: Boolean(userId),
   });
-  const staffOf = workspaces.filter((w) => w.role !== "owner" && w.business_type === "pharmacy");
+  const staffOf = workspaces.filter((w) => w.role !== "owner" && w.role !== "admin");
   const isStaff = staffOf.length > 0 || invitations.length > 0;
 
   return (
@@ -101,6 +102,12 @@ function AccountPage() {
             </Link>
           </div>
         )}
+
+        {workspaces.filter(w=>w.role==='manager'&&canManageSubscription(w.role,w.access?.permissions)).map(w=><section id={`subscription-${w.id}`} key={w.id} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+          <h2 className="font-black">{w.name} · Business subscription</h2>
+          <p className="text-sm text-slate-500">Manager access · {w.plan_name} · {STATUS_LABELS[w.status]}. Submit payment proof for platform approval. This does not activate a plan or change the business owner.</p>
+          <PaymentProofForm userId={userId} pharmacyId={w.id} plans={plans} currentPlanSlug={w.plan_slug} onSubmitted={()=>{void queryClient.invalidateQueries({queryKey:['workspaces',userId]});toast.success('Payment proof submitted for approval');}}/>
+        </section>)}
 
         {invitations.map((inv) => (
           <div key={inv.id} className="rounded-2xl border border-blue-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -236,7 +243,7 @@ function BusinessStatus({
 
   return (
     <div id="subscription" className="space-y-6 scroll-mt-24">
-      <SubscriptionBanner business={business} />
+      <SubscriptionBanner business={business} role="owner" />
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

@@ -10,8 +10,9 @@ import { InventoryBranchSelect } from './InventoryBranchSelect';
 const tzs = (n: number) => `TZS ${Math.round(n).toLocaleString()}`;
 type Kpi = { label: string; value: string; Icon: typeof ShoppingCart; tone: string; tab?: string };
 
-export function RoleHome({ ws, userId, kind, onNavigate }: { ws: Workspace; userId: string; kind: Exclude<HomeKind, 'business'>; onNavigate: (tab: string) => void }) {
+export function RoleHome({ ws, userId, kind, onNavigate, allowedTabs }: { ws: Workspace; userId: string; kind: Exclude<HomeKind, 'business'>; onNavigate: (tab: string) => void; allowedTabs?: string[] }) {
   const copy = HOME_COPY[kind];
+  const allowed=(tab:string)=>!allowedTabs || allowedTabs.includes(tab.split(':')[0]!);
   const scope=useInventoryScope(ws);
   const branchSensitive=['cashier','pharmacist','inventory','accountant'].includes(kind);
   const { data, isLoading, error } = useQuery({ queryKey: scope.key(`role-home-${kind}`,branchSensitive?scope.branch:''), queryFn: () => RoleHomeService.load(ws.id, userId, kind,branchSensitive?scope.queryIds:null),enabled:scope.ready });
@@ -55,7 +56,7 @@ export function RoleHome({ ws, userId, kind, onNavigate }: { ws: Workspace; user
       {error && <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800">{error instanceof Error ? error.message : 'Could not load your dashboard'}</div>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.filter(k => !(kind==='accountant' && scope.branch && ['Expenses this month','Sales minus expenses'].includes(k.label))).map((k) => (
-          <button key={k.label} disabled={!k.tab} onClick={() => k.tab && onNavigate(k.tab)} className={`${cardCls} p-4 text-left flex items-center gap-3 enabled:hover:border-blue-300`}>
+          <button key={k.label} disabled={!k.tab || !allowed(k.tab)} onClick={() => k.tab && onNavigate(k.tab)} className={`${cardCls} p-4 text-left flex items-center gap-3 enabled:hover:border-blue-300`}>
             <span className={`w-10 h-10 rounded-xl flex items-center justify-center ${k.tone}`}><k.Icon className="w-5 h-5" /></span>
             <span><span className="block text-[11px] font-bold text-slate-500">{k.label}</span><span className="block text-lg font-black text-slate-900">{isLoading ? '…' : k.value}</span></span>
           </button>))}
@@ -63,7 +64,7 @@ export function RoleHome({ ws, userId, kind, onNavigate }: { ws: Workspace; user
       <div className="grid lg:grid-cols-3 gap-4">
         <div className={`${cardCls} p-4 space-y-2`}>
           <h2 className="font-black text-slate-900">Quick actions</h2>
-          {copy.actions.map((a) => (
+          {copy.actions.filter(a=>allowed(a.tab)).map((a) => (
             <button key={a.tab} onClick={() => onNavigate(a.tab)} className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-left">
               <span><span className="block text-sm font-bold text-blue-800">{a.label}</span><span className="block text-[11px] text-blue-600">{a.hint}</span></span><ArrowRight className="w-4 h-4 text-blue-600" />
             </button>))}

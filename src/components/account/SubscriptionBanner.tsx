@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { daysLeft, effectiveStatus } from "@/lib/billing";
+import { canManageSubscription } from '@/lib/dashboard-roles';
 
 export function SubscriptionBanner({
   business,
+  role,
+  permissions,
 }: {
-  business: { status: string; trial_ends_at?: string | null; subscription_ends_at?: string | null };
+  business: { id?: string; status: string; trial_ends_at?: string | null; subscription_ends_at?: string | null };
+  role?: string;
+  permissions?: string[] | undefined;
 }) {
   const [now, setNow] = useState<Date | undefined>();
   useEffect(() => {
@@ -26,9 +31,9 @@ export function SubscriptionBanner({
           ? `Free trial · ${remaining} day${remaining === 1 ? "" : "s"} remaining`
           : "Subscription expired · your workspace is read-only"}
       </span>
-      <Link to="/account" hash="subscription" className="font-bold underline">
+      {canManageSubscription(role,permissions) ? <Link to="/account" hash={role==='manager'&&business.id?`subscription-${business.id}`:'subscription'} className="font-bold underline">
         {status === "trial" ? "Upgrade to a paid plan" : "Renew your subscription"}
-      </Link>
+      </Link> : status === 'expired' ? <span className="text-xs">Contact your business owner or manager.</span> : null}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutDashboard, LogOut, Settings, UserRound, RefreshCw, CreditCard } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useQuery } from '@tanstack/react-query';
+import { WorkspaceService } from '@/lib/pharmacy-service';
+import { canManageSubscription } from '@/lib/dashboard-roles';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +15,8 @@ import {
 
 export function AccountMenu({ onDashboard }: { onDashboard: () => void }) {
   const { user, profile, signOut } = useAuth();
+  const {data:workspaces=[]}=useQuery({queryKey:['workspaces',user?.id ?? '',false],queryFn:()=>WorkspaceService.listWorkspaces(user!.id,false),enabled:Boolean(user),refetchInterval:30000});
+  const billing=workspaces.find(w=>w.role==='owner') ?? workspaces.find(w=>canManageSubscription(w.role,w.access?.permissions));
   if (!user) return null;
   return (
     <DropdownMenu>
@@ -46,11 +51,11 @@ export function AccountMenu({ onDashboard }: { onDashboard: () => void }) {
             <Settings /> Settings & password
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/account" hash="subscription">
+        {billing && <DropdownMenuItem asChild>
+          <Link to="/account" hash={billing.role==='manager'?`subscription-${billing.id}`:'subscription'}>
             <CreditCard /> Subscription & upgrade
           </Link>
-        </DropdownMenuItem>
+        </DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("afyadawa:app-update"))}>
           <RefreshCw /> App updates & offline
         </DropdownMenuItem>
