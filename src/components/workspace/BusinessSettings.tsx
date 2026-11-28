@@ -1,6 +1,18 @@
+import { ShelvesTab } from "./ShelvesTab";
+import { StaffTab } from "./StaffTab";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Clock, Users, GitBranch, Timer, ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  Building2,
+  Clock,
+  Users,
+  GitBranch,
+  Timer,
+  ArrowLeft,
+  ArrowRight,
+  Bike,
+  Library,
+} from "lucide-react";
 import { toast } from "sonner";
 import { EntryService } from "@/lib/pharmacy-service";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -9,7 +21,7 @@ import { BusinessProfileEditor, BusinessProfileDetails } from "./BusinessProfile
 import { ShiftSettings } from "./ShiftSettings";
 import { cardCls, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
-type Page = "home" | "profile" | "businesses" | "hours" | "shifts";
+type Page = "home" | "profile" | "businesses" | "hours" | "shifts" | "shelves" | "riders";
 export function BusinessSettings({
   ws,
   all,
@@ -86,6 +98,21 @@ export function BusinessSettings({
       open: () => setPage("shifts"),
       show: owner,
     },
+
+    {
+      title: "Shelves",
+      description: "Add and manage branch shelf and storage locations.",
+      Icon: Library,
+      open: () => setPage("shelves"),
+      show: true,
+    },
+    {
+      title: "Delivery Riders",
+      description: "Manage rider accounts, invitations and access.",
+      Icon: Bike,
+      open: () => setPage("riders"),
+      show: allowedTabs.includes("staff"),
+    },
   ].filter((c) => c.show);
   const titles: Record<Page, string> = {
     home: "Settings",
@@ -93,6 +120,8 @@ export function BusinessSettings({
     businesses: "My Businesses",
     hours: "Opening Hours",
     shifts: "Working Hours & Shifts",
+    shelves: "Shelves",
+    riders: "Delivery Riders",
   };
   return (
     <div className="space-y-5">
@@ -157,7 +186,7 @@ export function BusinessSettings({
           ) : profile.error ? (
             <p role="alert">{errorText(profile.error)}</p>
           ) : (
-            <BusinessProfileDetails record={record??{}}/>
+            <BusinessProfileDetails record={record ?? {}} />
           )}
         </section>
       )}
@@ -194,8 +223,12 @@ export function BusinessSettings({
           ))}
         </section>
       )}
-      {page === "hours" && owner && <ShiftSettings ws={ws} section="hours" />}
+      {page === "hours" && owner && (
+        <ShiftSettings ws={ws} section="hours" onCancel={() => setPage("home")} />
+      )}
       {page === "shifts" && owner && <ShiftSettings ws={ws} section="shifts" />}
+      {page === "shelves" && <ShelvesTab ws={ws} />}
+      {page === "riders" && <StaffTab ws={ws} roleFilter="delivery_rider" />}
       {editing && (
         <BusinessProfileEditor
           initial={record}

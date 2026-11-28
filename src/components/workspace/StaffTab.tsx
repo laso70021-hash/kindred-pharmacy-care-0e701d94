@@ -30,7 +30,7 @@ export function whatsappInviteUrl(business: string, email: string, phone?: strin
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
-export function StaffTab({ ws }: { ws: Workspace }) {
+export function StaffTab({ ws, roleFilter }: { ws: Workspace; roleFilter?: StaffRole }) {
   const sendEmail=useServerFn(sendRecordEmail);
   const pid = ws.id;
   const qc = useQueryClient();
@@ -45,18 +45,20 @@ export function StaffTab({ ws }: { ws: Workspace }) {
   const [inviting, setInviting] = useState(false);
   const createAccount = useServerFn(createStaffAccount);
   const [creating, setCreating] = useState(false);
-  const [acct, setAcct] = useState({ fullName: '', email: '', password: '', phone: '', jobTitle: '', role: 'cashier' as StaffRole, branchId: '' });
+  const [acct, setAcct] = useState({ fullName: '', email: '', password: '', phone: '', jobTitle: '', role: roleFilter ?? 'cashier' as StaffRole, branchId: '' });
   const [made, setMade] = useState<{ email: string; password: string } | null>(null);
   const genPassword = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; const a = new Uint32Array(10); crypto.getRandomValues(a); setAcct((x) => ({ ...x, password: Array.from(a, (n) => c[n % c.length]).join('') + '!7' })); };
   const submitAccount = () => void run(async () => {
     await createAccount({ data: { pharmacyId: pid, fullName: acct.fullName, email: acct.email, password: acct.password, phone: acct.phone, jobTitle: acct.jobTitle, role: acct.role as 'cashier', branchIds: acct.branchId ? [acct.branchId] : [] } });
     setMade({ email: acct.email.trim().toLowerCase(), password: acct.password }); setCreating(false);
-    setAcct({ fullName: '', email: '', password: '', phone: '', jobTitle: '', role: 'cashier' as StaffRole, branchId: '' });
+    setAcct({ fullName: '', email: '', password: '', phone: '', jobTitle: '', role: roleFilter ?? 'cashier' as StaffRole, branchId: '' });
   }, 'Staff account created');
   const [busy, setBusy] = useState(false);
   const [editing,setEditing]=useState<EntryRow|null>(null);
   const { data: details = [] } = useQuery({ queryKey: ['staff-details',pid], queryFn:()=>EntryService.staffDetails(pid), enabled:editable });
 
+  const visibleStaff=roleFilter?staff.filter(s=>s.role===roleFilter):staff;
+  const visibleInvites=roleFilter?invites.filter(i=>i.role===roleFilter):invites;
   const activeCount = staff.filter((s) => s.is_active).length;
   const used = activeCount + invites.length;
   const full = ws.role !== 'admin' && limitReached(used, ws.limits.max_employees);
@@ -86,7 +88,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
   return (
     <div className="space-y-5">
       <SectionHeader
-        title="Staff & Roles"
+        title={roleFilter==='delivery_rider'?'Delivery Riders':'Staff & Roles'}
         subtitle={`${limitLabel(used, ws.limits.max_employees)} staff seats used on the ${ws.plan_name} plan (pending invites count)`}
         action={
           canInvite && (
@@ -146,8 +148,8 @@ export function StaffTab({ ws }: { ws: Workspace }) {
         <h3 className="font-black text-slate-900 text-sm mb-3">Team</h3>
         {isLoading ? (
           <Empty>Loading team…</Empty>
-        ) : staff.length === 0 ? (
-          <Empty>No staff yet. Invite your pharmacists, cashiers and managers.</Empty>
+        ) : visibleStaff.length === 0 ? (
+          <Empty>{roleFilter==='delivery_rider'?'No delivery riders yet. Invite or create a rider account.':'No staff yet. Invite your pharmacists, cashiers and managers.'}</Empty>
         ) : (
           <table className="w-full text-left text-xs min-w-[640px]">
             <thead>
@@ -160,7 +162,7 @@ export function StaffTab({ ws }: { ws: Workspace }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {staff.map((s) => (
+              {visibleStaff.map((s) => (
                 <tr key={s.membership_id} className={s.is_active ? '' : 'opacity-50'}>
                   <td className="py-2.5">
                     <div className="font-bold text-slate-900">{s.full_name}</div>
@@ -225,11 +227,11 @@ export function StaffTab({ ws }: { ws: Workspace }) {
         <p className="text-xs text-slate-500 mb-3">
           Share the invite link. The person signs up with that email, confirms it, and accepts from their account page.
         </p>
-        {invites.length === 0 ? (
+        {visibleInvites.length === 0 ? (
           <Empty>No pending invitations.</Empty>
         ) : (
           <ul className="divide-y divide-slate-100 text-xs">
-            {invites.map((i) => (
+            {visibleInvites.map((i) => (
               <li key={i.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4 text-slate-400" />
@@ -260,8 +262,8 @@ export function StaffTab({ ws }: { ws: Workspace }) {
         )}
       </div>
 
-      <StaffAccessManagement ws={ws} staff={staff} branches={branches} details={details} onChanged={refresh}/>
-      {inviting && <EntryForm module="staff" references={refs} onClose={()=>setInviting(false)} onSave={async row=>{await EntryService.save(pid,'staff',row);refresh();toast.success('Invitation saved');}} />}
+      <StaffAccessManagement ws={ws} staff={visibleStaff} branches={branches} details={details} onChanged={refresh}/>
+      {inviting && <EntryForm module="staff" initial={roleFilter?{role:roleFilter}:undefined} references={refs} onClose={()=>setInviting(false)} onSave={async row=>{await EntryService.save(pid,'staff',row);refresh();toast.success('Invitation saved');}} />}
       {editing&&<EntryForm module="staff" initial={editing} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{const id=editing['id'];if(!id)return;await EntryService.updateStaff(pid,id,row);refresh();toast.success('Staff updated');}}/>}
 
     </div>

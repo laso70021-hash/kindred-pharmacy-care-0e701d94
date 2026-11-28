@@ -10,7 +10,7 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import { cardCls, Field, inputCls, primaryBtn, ghostBtn, errorText } from './ws-ui';
 
-export function ShiftSettings({ ws, section='all' }: { ws: Workspace; section?: 'all'|'hours'|'shifts' }) {
+export function ShiftSettings({ ws, section='all', onCancel }: { ws: Workspace; section?: 'all'|'hours'|'shifts'; onCancel?:()=>void }) {
   const allowed = ws.role === 'owner';
   const qc = useQueryClient();
   const rules = useQuery({ queryKey: ['shift',ws.id,'rules'], queryFn: () => ShiftService.rules(ws.id), enabled: allowed });
@@ -46,6 +46,7 @@ export function ShiftSettings({ ws, section='all' }: { ws: Workspace; section?: 
       ['inactivity_minutes','Inactivity reminder (minutes)',1,480],
       ['closing_reminder_minutes','Reminder before business closing (minutes)',0,240],
     ] as const).map(([key,label,min,max]) => <Field key={key} label={label}><input type="number" min={min} max={max} className={inputCls} value={value[key]} onChange={e => setValue({ ...value, [key]: Number(e.target.value) })} /></Field>)}</div>}
+    {onCancel&&<button className={ghostBtn} disabled={busy} onClick={onCancel}>Cancel</button>}
     <button className={ghostBtn} disabled={busy || !rules.data} onClick={()=>{if(rules.data)setValue(rules.data);}}>Reset unsaved changes</button>
     <button className={primaryBtn} disabled={busy || !rules.data} onClick={async () => { setBusy(true); try { await ShiftService.saveRules(ws.id,value); await qc.invalidateQueries({ queryKey: ['shift',ws.id] }); await qc.invalidateQueries({queryKey:['branch-monitor',ws.id]}); await qc.invalidateQueries({queryKey:['business-day',ws.id]}); toast.success('Operating hours and reminders saved'); } catch(err) { toast.error(errorText(err)); } finally { setBusy(false); } }}>{busy ? 'Saving…' : section==='hours'?'Save opening hours':'Save business shift settings'}</button>
     {section!=='hours'&&<><h4 className="font-bold text-sm">Shift report email delivery history</h4>

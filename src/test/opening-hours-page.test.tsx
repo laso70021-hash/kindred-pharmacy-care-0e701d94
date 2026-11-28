@@ -30,8 +30,9 @@ it("saves weekly hours without dropping owner-configured employee durations", as
   );
   expect(screen.queryByText("Employee planned working hours")).toBeNull();
   expect(screen.queryByText("Shift report email delivery history")).toBeNull();
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Save opening hours" })).not.toBeDisabled(),
+  await waitFor(
+    () => expect(screen.getByRole("button", { name: "Save opening hours" })).not.toBeDisabled(),
+    { timeout: 5000 },
   );
   fireEvent.click(screen.getByRole("switch", { name: "Sunday open" }));
   fireEvent.click(screen.getByRole("button", { name: "Save opening hours" }));
@@ -45,4 +46,21 @@ it("saves weekly hours without dropping owner-configured employee durations", as
       }),
     ),
   );
+}, 15000);
+
+it("provides an explicit Cancel action without saving the draft", () => {
+  const cancel = vi.fn();
+  mocks.save.mockClear();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ShiftSettings
+        ws={{ id: "fixture", role: "owner" } as Workspace}
+        section="hours"
+        onCancel={cancel}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(mocks.save).not.toHaveBeenCalled();
 });

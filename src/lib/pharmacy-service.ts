@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
@@ -1197,7 +1198,18 @@ function daysUntil(dateStr: string): number {
   return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000);
 }
 
+export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}
+const shelfSchema=z.object({id:z.string().uuid(),name:z.string(),code:z.string(),description:z.string(),branch_id:z.string().uuid(),is_active:z.boolean(),created_at:z.string(),updated_at:z.string()});
 export class WorkspaceService {
+  static async getShelves(pharmacyId:string):Promise<BusinessShelf[]> {
+    const {data,error}=await typedSupabase.from('pharmacies').select('settings').eq('id',pharmacyId).single();if(error)throw new Error(error.message);
+    const settings=data.settings as Record<string,unknown>|null;
+    return z.array(shelfSchema).parse(settings?.['shelves']??[]);
+  }
+  static async saveShelf(pharmacyId:string,row:Omit<BusinessShelf,'id'|'created_at'|'updated_at'>,id?:string):Promise<string>{
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('save_business_shelf',{_pharmacy:pharmacyId,_row:row,_id:id??null});if(error)throw new Error(error.message);return String(data);
+  }
+
   static async businessDaySummary(pharmacyId:string,day:string|null,branch:string|null,calendar=false):Promise<BusinessDayReport> {
     const {data,error}=await (typedSupabase as SupabaseClient).rpc('business_day_summary',{_pharmacy:pharmacyId,_day:day,_branch:branch,_calendar:calendar});
     if(error)throw new Error(error.message);

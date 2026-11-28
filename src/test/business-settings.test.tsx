@@ -12,6 +12,12 @@ vi.mock("@/lib/pharmacy-service", () => ({
 vi.mock("@/components/workspace/ShiftSettings", () => ({
   ShiftSettings: ({ section }: { section: string }) => <div>Settings section: {section}</div>,
 }));
+vi.mock("@/components/workspace/ShelvesTab", () => ({
+  ShelvesTab: () => <div>Shelf management</div>,
+}));
+vi.mock("@/components/workspace/StaffTab", () => ({
+  StaffTab: ({ roleFilter }: { roleFilter?: string }) => <div>Staff filter: {roleFilter}</div>,
+}));
 afterEach(cleanup);
 const owner = {
   id: "a",
@@ -58,4 +64,13 @@ it("links staff and branches to existing modules and keeps owner controls out of
   expect(screen.queryByRole("button", { name: "Manage Opening Hours" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Manage Staff & Roles" }));
   expect(navigate).toHaveBeenCalledWith("staff");
+});
+
+it("opens shelf management and the filtered rider workflow from Settings", () => {
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Manage Shelves" }));
+  expect(screen.getByText("Shelf management")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Manage Delivery Riders" }));
+  expect(screen.getByText("Staff filter: delivery_rider")).toBeTruthy();
 });
