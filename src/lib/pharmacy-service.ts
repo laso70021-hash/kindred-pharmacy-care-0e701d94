@@ -2,6 +2,7 @@ import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursSta
 import { z } from 'zod';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
+import type { RecordedSubscription, RecordedAIRequest } from './admin-dashboard-metrics';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -52,6 +53,31 @@ import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles
 const supabase = typedSupabase as unknown as SupabaseClient;
 
 export class PharmacyService {
+  static async getPendingRecommendationCounts(): Promise<{ safety: number; restock: number }> {
+    const [safety, inventory] = await Promise.all([
+      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'safety'),
+      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'inventory'),
+    ]);
+    if (safety.error || inventory.error) throw new Error(safety.error?.message ?? inventory.error?.message);
+    if (safety.count === null || inventory.count === null) throw new Error('Recommendation counts unavailable');
+    return { safety: safety.count, restock: inventory.count };
+  }
+  static async getConfirmedSubscriptionRevenue(): Promise<RecordedSubscription[]> {
+    const { data, error } = await allRows((from, to) => supabase.from('subscription_payments')
+      .select('id,amount_tzs,reviewed_at').eq('status', 'confirmed').order('id').range(from, to));
+    if (error) throw new Error(error.message);
+    return data.map(row => {
+      const amount = Number(row.amount_tzs);
+      if (row.amount_tzs == null || row.amount_tzs === '' || !Number.isFinite(amount) || amount < 0 || !row.reviewed_at || !Number.isFinite(Date.parse(row.reviewed_at))) throw new Error('Confirmed payment data is incomplete');
+      return { id: row.id, amount, confirmedAt: row.reviewed_at };
+    });
+  }
+  static async getRecordedCovloRequests(): Promise<RecordedAIRequest[]> {
+    const { data, error } = await allRows((from, to) => supabase.from('covlo_usage_audits')
+      .select('id,created_at').eq('status', 'completed').order('id').range(from, to));
+    if (error) throw new Error(error.message);
+    return data.map(row => ({ id: row.id, createdAt: row.created_at }));
+  }
   // ==========================================
   // 1. PLANS & ENTITLEMENTS
   // ==========================================
@@ -136,8 +162,9 @@ export class PharmacyService {
           tax_number: d.tax_number || '',
           owner_name: d.owner_name || 'Owner',
           owner_email: d.email || '',
-          plan: (d.subscription_plans?.name || d.plan_name || 'Standard') as any,
+          plan: (d.subscription_plans?.name || d.plan_name || 'Unassigned') as any,
           plan_slug: d.subscription_plans?.slug || d.plan_slug || 'starter',
+          subscription_status: effectiveStatus(d),
           registered_at: formatDateDeterministic(d.created_at),
           status: (['active', 'trial'].includes(effectiveStatus(d))) ? 'Active' : (d.status === 'suspended' ? 'Suspended' : 'Pending'),
           sales_total: d.sales_total || 0,

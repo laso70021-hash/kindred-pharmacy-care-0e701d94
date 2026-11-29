@@ -10,6 +10,8 @@ import { toast } from 'sonner';
 import { BRAND } from '@/lib/brand';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { subscriptionRevenue, recordedAIRequests, confirmedRevenueTrend, businessPlanDistribution } from '@/lib/admin-dashboard-metrics';
 import { useServerFn } from '@tanstack/react-start';
 import { Link } from '@tanstack/react-router';
 import {
@@ -129,6 +131,11 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [platformAssignment,setPlatformAssignment]=useState<UserProfile|null>(null);
   const [productsOpen, setProductsOpen] = useState(false);
 
+  const revenueRecords = useQuery({ queryKey: ['admin-confirmed-subscriptions'], queryFn: () => PharmacyService.getConfirmedSubscriptionRevenue(), retry: false });
+  const aiRequestRecords = useQuery({ queryKey: ['admin-covlo-requests'], queryFn: () => PharmacyService.getRecordedCovloRequests(), retry: false });
+
+  const recommendationCounts = useQuery({ queryKey: ['admin-pending-recommendations'], queryFn: () => PharmacyService.getPendingRecommendationCounts(), retry: false });
+
   // Core Data States (Direct from Supabase)
   const [allPharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -186,21 +193,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState<
     { sender: 'user' | 'assistant'; text: string; time: string }[]
-  >([
-    {
-      sender: 'user',
-      text: 'Can you give me a stock forecast for Amoxicillin 500mg and highlight any expiry risks?',
-      time: '10:28 AM'
-    },
-    {
-      sender: 'assistant',
-      text: `Based on current sales and stock trends:
-• Stock forecast: You'll need ~3,200 tablets of Amoxicillin 500mg in the next 14 days (+28% vs. last 14 days).
-• Expiry risk: 8 packs (800 tablets) expire within 60 days (earliest: 14 Dec 2026).
-• Recommendation: Restock ~3,200 tablets and prioritize selling the 8 near-expiry packs.`,
-      time: '10:29 AM'
-    }
-  ]);
+  >([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isAiLoading, setIsAiLoading] = useState(false);
 
@@ -227,6 +220,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   // Load All Live Supabase Data
   const loadAllData = async () => {
     setLoading(true);
+    void revenueRecords.refetch();
+    void aiRequestRecords.refetch();
+    void recommendationCounts.refetch();
     try {
       const [
         phData,
@@ -353,12 +349,13 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     };
   }, []);
 
-  // Live KPI Calculations derived strictly from Supabase records
+  // KPI calculations from recorded data; missing telemetry stays unavailable
   const totalPharmaciesCount = allPharmacies.length;
   const totalUsersCount = allUsers.length;
   const totalSalesVolume = sales.reduce((acc, curr) => acc + (curr.total || 0), 0);
   const totalOrdersCount = sales.length + purchases.length;
-  const totalPlatformRevenue = Math.round(totalSalesVolume * 0.1) + (totalPharmaciesCount * 19000);
+  const totalPlatformRevenue = revenueRecords.data ? subscriptionRevenue(revenueRecords.data, dateRange) : null;
+  const covloRequestCount = aiRequestRecords.data ? recordedAIRequests(aiRequestRecords.data, dateRange) : null;
   const stockAlertsCount = batches.filter((b) => (b.days_to_expiry ?? 100) <= 90 || b.quantity <= 20).length;
 
   // Chart Data: filtered sales grouped per day, oldest first
@@ -369,19 +366,15 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     const point = salesByDay.get(key) ?? { date: formatDayKey(key).slice(0, 6), sales: 0, orders: 0, revenue: 0 };
     point.sales += s.total || 0;
     point.orders += 1;
-    point.revenue += Math.round((s.total || 0) * 0.1);
+
     salesByDay.set(key, point);
   }
-  const salesTrendData: SalesDataPoint[] = [...salesByDay.entries()]
+  const salesOnlyTrendData: SalesDataPoint[] = [...salesByDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, p]) => p);
 
-  const planChartData = [
-    { name: 'Standard', value: Math.max(1, allPharmacies.filter((p) => p.plan === 'Standard').length), color: '#3B82F6', pct: '48%' },
-    { name: 'Professional', value: Math.max(1, allPharmacies.filter((p) => p.plan === 'Professional').length), color: '#8B5CF6', pct: '28%' },
-    { name: 'Enterprise', value: Math.max(1, allPharmacies.filter((p) => p.plan === 'Enterprise').length), color: '#10B981', pct: '14%' },
-    { name: 'Trial', value: Math.max(1, allPharmacies.filter((p) => p.plan === 'Trial').length), color: '#F59E0B', pct: '10%' }
-  ];
+  const salesTrendData = salesTrendFilter === 'revenue' ? confirmedRevenueTrend(revenueRecords.data ?? [], dateRange) : salesOnlyTrendData;
+  const planChartData = businessPlanDistribution(allPharmacies);
 
   // Actions
   const handleToggleAIFeature = async (slug: string, currentVal: boolean) => {
@@ -933,9 +926,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   </div>
                   <div className="text-lg font-black text-slate-900 tracking-tight">
                     <span className="text-xs text-slate-500 font-bold mr-1">TZS</span>
-                    {formatNumber(totalPlatformRevenue)}
+                    {revenueRecords.isError ? 'Unavailable' : totalPlatformRevenue === null ? 'Loading…' : formatNumber(totalPlatformRevenue)}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">Subscriptions & fees</div>
+                  <div className="text-[11px] text-slate-400 font-medium mt-1">Confirmed subscription payments</div>
                 </div>
 
                 <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
@@ -966,9 +959,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center mb-1.5">
                         <Bot className="w-4 h-4" />
                       </div>
-                      <div className="text-[11px] font-semibold text-slate-500">AI Requests</div>
+                      <div title="Completed requests recorded in Covlo usage audits for the selected dates. Other AI features are not included." className="text-[11px] font-semibold text-slate-500">Covlo Requests</div>
                       <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {aiFeatures.length > 0 ? '1,842' : '0'}
+                        {aiRequestRecords.isError ? 'Unavailable' : covloRequestCount === null ? 'Loading…' : formatNumber(covloRequestCount)}
                       </div>
                     </div>
 
@@ -978,7 +971,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       </div>
                       <div className="text-[11px] font-semibold text-slate-500">Safety Alerts</div>
                       <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {recommendations.filter((r) => r.category === 'safety').length}
+                        {recommendationCounts.isError ? 'Unavailable' : recommendationCounts.data?.safety ?? 'Loading…'}
                       </div>
                     </div>
 
@@ -988,7 +981,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       </div>
                       <div className="text-[11px] font-semibold text-slate-500">Restock Recom.</div>
                       <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {recommendations.filter((r) => r.category === 'inventory').length}
+                        {recommendationCounts.isError ? 'Unavailable' : recommendationCounts.data?.restock ?? 'Loading…'}
                       </div>
                     </div>
 
@@ -996,12 +989,13 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       <div className="w-7 h-7 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center mb-1.5">
                         <ScanLine className="w-4 h-4" />
                       </div>
-                      <div className="text-[11px] font-semibold text-slate-500">OCR Docs</div>
+                      <div title="OCR document usage is not reliably recorded. Inventory batches are not documents." className="text-[11px] font-semibold text-slate-500">OCR Docs</div>
                       <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {batches.length}
+                        Not tracked
                       </div>
                     </div>
                   </div>
+                  <p className="mt-3 text-[10px] text-slate-500">Covlo counts completed requests in the selected dates. Alerts count current pending recommendations. OCR usage is not tracked.</p>
                 </div>
 
                 <div className="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
@@ -1052,7 +1046,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <BarChart3 className="w-4 h-4 text-blue-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">Platform Sales Trend</h3>
+                      <h3 className="font-extrabold text-sm text-slate-900">Platform Sales & Subscription Trend</h3>
                     </div>
                     <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-bold">
                       {(['sales', 'orders', 'revenue'] as const).map((filter) => (
@@ -1072,9 +1066,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   </div>
 
                   <div className="h-64 w-full">
-                    {isMounted && salesTrendData.length === 0 ? (
+                    {isMounted && (salesTrendData.length === 0 || salesTrendFilter === 'revenue' && revenueRecords.isError) ? (
                       <div className="h-full w-full rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-xs font-semibold text-slate-400">
-                        No sales recorded in the selected dates
+                        {salesTrendFilter === 'revenue' ? revenueRecords.isError ? 'Subscription revenue unavailable' : revenueRecords.isPending ? 'Loading confirmed payments…' : 'No confirmed subscription payments in the selected dates' : 'No sales recorded in the selected dates'}
                       </div>
                     ) : isMounted ? (
                       <ResponsiveContainer width="100%" height="100%">
@@ -1088,8 +1082,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                             }
                           />
                           <Tooltip
-                            formatter={(value: any) => [
-                              salesTrendFilter === 'orders' ? `${value} Orders` : `TZS ${formatNumber(value)}`,
+                            formatter={(value: unknown) => [
+                              salesTrendFilter === 'orders' ? `${value} Orders` : `TZS ${formatNumber(Number(value))}`,
                               salesTrendFilter === 'sales' ? 'Total Sales' : salesTrendFilter === 'orders' ? 'Orders' : 'Revenue'
                             ]}
                             contentStyle={{ backgroundColor: '#0F172A', borderRadius: '10px', color: '#fff', fontSize: '12px' }}
@@ -1113,7 +1107,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <PieChart className="w-4 h-4 text-blue-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">Pharmacies by Plan</h3>
+                      <h3 className="font-extrabold text-sm text-slate-900">Businesses by Plan</h3>
                     </div>
                     <button onClick={() => setActiveNav('plans')} className="text-xs font-bold text-blue-600 hover:text-blue-800">
                       View Plans →
@@ -1148,7 +1142,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           {totalPharmaciesCount}
                         </span>
                         <span className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">
-                          Pharmacies
+                          Businesses
                         </span>
                       </div>
                     </div>
@@ -1176,7 +1170,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       <Sparkles className="w-4 h-4 text-purple-600" />
                       <h3 className="font-extrabold text-sm text-slate-900">AI Recommendations</h3>
                     </div>
-                    <span className="text-xs text-slate-400">Live operational alerts</span>
+                    <span className="text-xs text-slate-400">Current recorded recommendations</span>
                   </div>
 
                   {recommendations.length > 0 ? (
@@ -1203,7 +1197,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                     </div>
                   ) : (
                     <div className="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl">
-                      No critical AI recommendations pending. System telemetry is within normal thresholds.
+                      No recorded recommendations loaded. This does not confirm that all stock or safety checks passed.
                     </div>
                   )}
                 </div>
@@ -1216,11 +1210,12 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                         <h3 className="font-extrabold text-sm text-slate-900">AI Assistant</h3>
                       </div>
                       <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full">
-                        Gemini Ready
+                        {isAiLoading ? 'Responding…' : 'Ask a question'}
                       </span>
                     </div>
 
                     <div className="space-y-3 max-h-56 overflow-y-auto text-xs pr-1 custom-scrollbar">
+                      {chatMessages.length === 0 && <p className="text-slate-500">Ask about recorded platform data. No conversation has started.</p>}
                       {chatMessages.map((msg, idx) => (
                         <div
                           key={idx}
