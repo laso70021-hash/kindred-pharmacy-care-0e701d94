@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
 import type { RecordedSubscription, RecordedAIRequest } from './admin-dashboard-metrics';
+import { dailyCapabilities, type DashboardPeriod, type DailyDashboardData, type DailySale, type DailyPayment } from './daily-dashboard';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -1254,6 +1255,77 @@ export class BusinessHoursService {
   static async save(pharmacyId:string,draft:BusinessHoursDraft){
     const configuration=businessHoursDraftSchema.parse(draft);
     const {error}=await (typedSupabase as SupabaseClient).rpc('save_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);
+  }
+}
+/** Daily, caller-scoped reads. RLS and permission RPCs remain authoritative. */
+export class DailyDashboardService {
+  static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod): Promise<DailyDashboardData> {
+    const auth = await typedSupabase.auth.getUser();
+    if (auth.error || auth.data.user?.id !== userId) throw new Error('Your session changed; reload the dashboard');
+    const policy = dailyCapabilities(ws, branch);
+    const supplier = ws.business_type === 'supplier';
+    let salesAllowed = false, team = false;
+    if (policy.sales) {
+      const check = async (permission: string) => {
+        const { data, error } = await supabase.rpc('has_business_permission', { _pharmacy: ws.id, _branch: supplier ? null : branch, _permission: permission, _write: false });
+        fail(error); return data === true;
+      };
+      const [read, price, finance] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance')]);
+      salesAllowed = read && price; team = policy.team && finance;
+    }
+    const sales: DailySale[] = [], payments: DailyPayment[] = [];
+    if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
+      if (supplier) {
+        // branch_id belongs to the buyer, never to a supplier warehouse.
+        const result = await allRows((from, to) => {
+          let query = supabase.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(supplier_product_id,product_name,total_price,quantity)')
+            .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
+          if (!team) query = query.eq('reviewed_by', userId);
+          return query.order('id').range(from, to);
+        });
+        fail(result.error);
+        for (const row of result.data) sales.push({ id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
+      } else {
+        const [saleRows, paymentRows] = await Promise.all([
+          allRows((from, to) => {
+            let query = supabase.from('sales').select('id,invoice_number,total,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity)').eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
+            if (branches) query = query.in('branch_id', branches);
+            if (!team) query = query.eq('cashier_id', userId);
+            return query.order('id').range(from, to);
+          }),
+          allRows((from, to) => {
+            let query = supabase.from('sale_payments').select('id,sale_id,amount,payment_method,paid_at,sales!inner(pharmacy_id,branch_id,cashier_id,invoice_number,payment_status)').eq('sales.pharmacy_id', ws.id).gte('paid_at', period.start).lt('paid_at', period.end);
+            if (branches) query = query.in('sales.branch_id', branches);
+            if (!team) query = query.eq('sales.cashier_id', userId);
+            return query.order('id').range(from, to);
+          }),
+        ]);
+        fail(saleRows.error); fail(paymentRows.error);
+        for (const row of saleRows.data) sales.push({ id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
+        for (const row of paymentRows.data) {
+          const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
+          if (!sale) throw new Error('Payment sale reference unavailable');
+          payments.push({ id: row.id, saleId: row.sale_id, number: sale.invoice_number, amount: Number(row.amount), method: row.payment_method ?? 'Unrecorded', at: row.paid_at, status: sale.payment_status });
+        }
+      }
+    }
+    const prescriptions = { pending: 0, dispensed: 0 };
+    if (policy.prescriptions && (branches === null || branches.length > 0)) {
+      const results = await Promise.all(['pending','dispensed'].map(status => {
+        let query = supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', ws.id).eq('status',status);
+        if (branches) query = query.in('branch_id',branches);
+        if (status === 'dispensed') { query = query.gte('dispensed_at',period.start).lt('dispensed_at',period.end); if (!team) query = query.eq('dispensed_by',userId); }
+        return query;
+      }));
+      for (const result of results) fail(result.error);
+      prescriptions.pending = results[0]?.count ?? 0; prescriptions.dispensed = results[1]?.count ?? 0;
+    }
+    let deliveries: DailyDashboardData['deliveries'] = [];
+    if (policy.rider) {
+      const result = await allRows((from,to) => supabase.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
+      deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
+    }
+    return { sales, payments, salesAllowed, team, prescriptions, deliveries };
   }
 }
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}

@@ -1,3 +1,5 @@
+import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
+import { TrialCountdownBadge } from './TrialCountdownBadge';
 import { BusinessSettings } from './BusinessSettings';
 import { BusinessOperatingStatus } from './BusinessOperatingStatus';
 import { canManageSubscription } from '@/lib/dashboard-roles';
@@ -169,7 +171,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
             <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><TrialCountdownBadge ws={ws} userId={userId}/><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
@@ -183,7 +185,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
               <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>
             </div></div>
         </header>
-        <SubscriptionBanner business={realWs} role={ws.role} permissions={ws.access?.permissions} />
+        {!(tab === 'overview' && realWs.status === 'trial') && <SubscriptionBanner business={realWs} role={ws.role} permissions={ws.access?.permissions} />}
 
 
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
@@ -203,17 +205,13 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {!scope.ready ? <p className="text-sm text-slate-500">Checking branch access…</p> : !nav.some(item=>item.id===tab) ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Access denied. Your current workspace access does not include this module.</div> : <>
           {tab === 'expenses' && (
             <div className="flex justify-end gap-2">{can(ws, 'viewFinance', 'active') && <ReportButton ws={ws} range={range} />}<DateRangeFilter value={range} onChange={setRange} /></div>)}
-          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'business' && <SupplierDashboard ws={ws} onNavigate={setTab} />}
+          {tab === 'overview' && <DailyWorkspaceDashboard key={`${ws.id}:${ws.role}:${ws.access?.revision??''}`} ws={ws} userId={userId} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)} />}
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
           {tab === 'reports' && <SupplierReports ws={ws} />}
           {tab === 'notifications' && <SupplierNotifications ws={ws} />}
           {tab === 'messages' && <SupplierMessages ws={ws} />}
           {tab === 'invoices' && <DocumentsTab ws={ws} />}
-          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'inventory' && <div className="space-y-3"><h1 className="text-2xl font-black">Inventory Dashboard</h1><InventoryAvailability ws={ws}/></div>}
-          {tab === 'overview' && ws.business_type === 'supplier' && homeFor(ws.role) === 'accountant' && <div className="space-y-3"><h1 className="text-2xl font-black">Finance Dashboard</h1><SupplierReports ws={ws}/></div>}
-          {tab === 'overview' && homeFor(ws.role) !== 'business' && !(ws.business_type === 'supplier' && ['inventory','accountant'].includes(homeFor(ws.role))) && <RoleHome ws={ws} userId={userId} kind={homeFor(ws.role) as Exclude<ReturnType<typeof homeFor>, 'business'>} allowedTabs={nav.map(n=>n.id)} onNavigate={setTab} />}
-          {tab === 'overview' && homeFor(ws.role) === 'business' && ws.business_type === 'pharmacy' && <OverviewTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} onNavigate={setTab} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}
           {tab === 'imports' && <ImportsTab ws={ws} />}
