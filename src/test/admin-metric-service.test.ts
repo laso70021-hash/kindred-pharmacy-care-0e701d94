@@ -63,3 +63,12 @@ it("counts recorded completed Covlo requests and exact pending recommendations",
     "Count unavailable",
   );
 });
+it('normalizes sale-item relations for the product ranking and rejects incomplete rows', async () => {
+  db.pages = [[
+    { id: 'line-a', product_id: 'p', total_price: '150', products: { name: 'Medicine' }, sales: { created_at: '2026-11-29T12:00:00Z' } },
+    { id: 'line-b', product_id: 'p', total_price: '200', products: [{ name: 'Medicine' }], sales: [{ created_at: '2026-11-29T13:00:00Z' }] },
+  ]];
+  expect((await PharmacyService.getAdminProductSales()).map(row => row.amount)).toEqual([150, 200]);
+  db.pages = [[{ id: 'broken', product_id: 'p', total_price: null, sales: null }]];
+  await expect(PharmacyService.getAdminProductSales()).rejects.toThrow('incomplete');
+});

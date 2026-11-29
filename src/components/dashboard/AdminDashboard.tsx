@@ -1,3 +1,4 @@
+import { AdminOverview } from './AdminOverview';
 import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
 import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
 import {useOffline} from '@/components/pwa/OfflineProvider';
@@ -10,8 +11,8 @@ import { toast } from 'sonner';
 import { BRAND } from '@/lib/brand';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { subscriptionRevenue, recordedAIRequests, confirmedRevenueTrend, businessPlanDistribution } from '@/lib/admin-dashboard-metrics';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { subscriptionRevenue, recordedAIRequests } from '@/lib/admin-dashboard-metrics';
 import { useServerFn } from '@tanstack/react-start';
 import { Link } from '@tanstack/react-router';
 import {
@@ -67,18 +68,6 @@ import {
   CheckSquare
 } from 'lucide-react';
 import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  PieChart,
-  Pie,
-  Cell
-} from 'recharts';
-import {
   Pharmacy,
   Branch,
   Customer,
@@ -92,9 +81,7 @@ import {
   SupportTicket,
   AIFeatureState,
   AIRecommendationItem,
-  SystemHealthItem,
   ActivityLogItem,
-  SalesDataPoint,
   SubscriptionPlan
 } from '@/lib/pharmacy-types';
 import { PharmacyService } from '@/lib/pharmacy-service';
@@ -103,7 +90,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { askPharmacyAssistant } from '@/lib/ai-assistant.functions';
 import { RegistrationsPanel, useRegistrations, needsAction } from '@/components/dashboard/RegistrationsPanel';
 import { STATUS_LABELS } from '@/lib/billing';
-import { filterByRange, presetRange, recordDayKey, formatDayKey, type DateRange } from '@/lib/date-range';
+import { filterByRange, presetRange, type DateRange } from '@/lib/date-range';
 import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter';
 
 interface AdminDashboardProps {
@@ -111,7 +98,6 @@ interface AdminDashboardProps {
   plans: SubscriptionPlan[];
 }
 
-const emptySubscribe = () => () => {};
 
 export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboardProps) {
   const { user, profile, isSuperAdmin, signOut } = useAuth();
@@ -119,17 +105,12 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const { data: registrations = [] } = useRegistrations(isSuperAdmin);
   const pendingRegistrations = registrations.filter(needsAction).length;
 
-  const isMounted = React.useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
-
   // Navigation State
   const [activeNav, setActiveNav] = useState('dashboard');
   const [roleAssignment,setRoleAssignment]=useState<{user:UserProfile;role:DashboardRole}|null>(null);
   const [platformAssignment,setPlatformAssignment]=useState<UserProfile|null>(null);
   const [productsOpen, setProductsOpen] = useState(false);
+  const overviewQueries = useQueryClient();
 
   const revenueRecords = useQuery({ queryKey: ['admin-confirmed-subscriptions'], queryFn: () => PharmacyService.getConfirmedSubscriptionRevenue(), retry: false });
   const aiRequestRecords = useQuery({ queryKey: ['admin-covlo-requests'], queryFn: () => PharmacyService.getRecordedCovloRequests(), retry: false });
@@ -150,7 +131,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [allUsers, setUsers] = useState<UserProfile[]>([]);
   const [aiFeatures, setAiFeatures] = useState<AIFeatureState[]>([]);
   const [recommendations, setRecommendations] = useState<AIRecommendationItem[]>([]);
-  const [systemHealth, setSystemHealth] = useState<SystemHealthItem[]>([]);
   const [allAuditLogs, setAuditLogs] = useState<ActivityLogItem[]>([]);
   const [allTickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -188,7 +168,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [filterOption, setFilterOption] = useState('all');
-  const [salesTrendFilter, setSalesTrendFilter] = useState<'sales' | 'orders' | 'revenue'>('sales');
 
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState<
@@ -223,6 +202,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     void revenueRecords.refetch();
     void aiRequestRecords.refetch();
     void recommendationCounts.refetch();
+    void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-health'] });
+    void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-product-sales'] });
     try {
       const [
         phData,
@@ -237,7 +218,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
         usData,
         aiData,
         reData,
-        heData,
         auData,
         tiData
       ] = await Promise.all([
@@ -253,7 +233,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
         PharmacyService.getUsers(),
         PharmacyService.getAIFeatures(),
         PharmacyService.getRecommendations(),
-        PharmacyService.getSystemHealth(),
         PharmacyService.getAuditLogs(),
         PharmacyService.getSupportTickets()
       ]);
@@ -270,7 +249,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
       setUsers(usData);
       setAiFeatures(aiData);
       setRecommendations(reData);
-      setSystemHealth(heData);
       setAuditLogs(auData);
       setTickets(tiData);
     } catch (err) {
@@ -297,8 +275,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           usData,
           aiData,
           reData,
-          heData,
-          auData,
+            auData,
           tiData
         ] = await Promise.all([
           PharmacyService.getPharmacies(),
@@ -313,8 +290,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           PharmacyService.getUsers(),
           PharmacyService.getAIFeatures(),
           PharmacyService.getRecommendations(),
-          PharmacyService.getSystemHealth(),
-          PharmacyService.getAuditLogs(),
+            PharmacyService.getAuditLogs(),
           PharmacyService.getSupportTickets()
         ]);
 
@@ -331,8 +307,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           setUsers(usData);
           setAiFeatures(aiData);
           setRecommendations(reData);
-          setSystemHealth(heData);
-          setAuditLogs(auData);
+              setAuditLogs(auData);
           setTickets(tiData);
         }
       } catch (err) {
@@ -351,30 +326,10 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
 
   // KPI calculations from recorded data; missing telemetry stays unavailable
   const totalPharmaciesCount = allPharmacies.length;
-  const totalUsersCount = allUsers.length;
   const totalSalesVolume = sales.reduce((acc, curr) => acc + (curr.total || 0), 0);
-  const totalOrdersCount = sales.length + purchases.length;
   const totalPlatformRevenue = revenueRecords.data ? subscriptionRevenue(revenueRecords.data, dateRange) : null;
   const covloRequestCount = aiRequestRecords.data ? recordedAIRequests(aiRequestRecords.data, dateRange) : null;
   const stockAlertsCount = batches.filter((b) => (b.days_to_expiry ?? 100) <= 90 || b.quantity <= 20).length;
-
-  // Chart Data: filtered sales grouped per day, oldest first
-  const salesByDay = new Map<string, SalesDataPoint>();
-  for (const s of sales) {
-    const key = recordDayKey(s.created_at);
-    if (!key) continue;
-    const point = salesByDay.get(key) ?? { date: formatDayKey(key).slice(0, 6), sales: 0, orders: 0, revenue: 0 };
-    point.sales += s.total || 0;
-    point.orders += 1;
-
-    salesByDay.set(key, point);
-  }
-  const salesOnlyTrendData: SalesDataPoint[] = [...salesByDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, p]) => p);
-
-  const salesTrendData = salesTrendFilter === 'revenue' ? confirmedRevenueTrend(revenueRecords.data ?? [], dateRange) : salesOnlyTrendData;
-  const planChartData = businessPlanDistribution(allPharmacies);
 
   // Actions
   const handleToggleAIFeature = async (slug: string, currentVal: boolean) => {
@@ -800,7 +755,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
         </header>
 
         {/* Dashboard Body */}
-        <main className="p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+        <main className={`${activeNav === 'dashboard' ? 'p-3 sm:p-4 space-y-3' : 'p-6 space-y-6'} max-w-[1600px] w-full mx-auto`}>
           {/* Sub Header & Date Range */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -859,406 +814,14 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 </div>
               )}
 
-              {/* 6 KPI Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Total Pharmacies</span>
-                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <Building2 className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black text-slate-900">{totalPharmaciesCount}</span>
-                    <span className="text-[11px] font-bold text-emerald-600">+{pharmacies.length} in period</span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">Tenant businesses</div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Total Users</span>
-                    <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                      <Users2 className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black text-slate-900">{totalUsersCount}</span>
-                    <span className="text-[11px] font-bold text-emerald-600">+{users.length} in period</span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">All platform users</div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Total Sales (All)</span>
-                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                      <ShoppingCart className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-lg font-black text-slate-900 tracking-tight">
-                    <span className="text-xs text-slate-500 font-bold mr-1">TZS</span>
-                    {formatNumber(totalSalesVolume)}
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">From POS sales</div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Total Orders</span>
-                    <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                      <Package className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black text-slate-900">{totalOrdersCount}</span>
-                    <span className="text-[11px] font-bold text-emerald-600">Transactions</span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">Sales & POs</div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Platform Revenue</span>
-                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                      <Layers className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-lg font-black text-slate-900 tracking-tight">
-                    <span className="text-xs text-slate-500 font-bold mr-1">TZS</span>
-                    {revenueRecords.isError ? 'Unavailable' : totalPlatformRevenue === null ? 'Loading…' : formatNumber(totalPlatformRevenue)}
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">Confirmed subscription payments</div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500">Stock Alerts (All)</span>
-                    <div className="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-                      <AlertTriangle className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black text-slate-900">{stockAlertsCount}</span>
-                    <span className="text-[11px] font-bold text-red-500">Flagged</span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-medium mt-1">Low / expiring</div>
-                </div>
-              </div>
-
-              {/* AI Insights & AI Features Active */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Sparkles className="w-4 h-4 text-blue-600" />
-                    <h3 className="font-extrabold text-sm text-slate-900">AI Insights</h3>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                      <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center mb-1.5">
-                        <Bot className="w-4 h-4" />
-                      </div>
-                      <div title="Completed requests recorded in Covlo usage audits for the selected dates. Other AI features are not included." className="text-[11px] font-semibold text-slate-500">Covlo Requests</div>
-                      <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {aiRequestRecords.isError ? 'Unavailable' : covloRequestCount === null ? 'Loading…' : formatNumber(covloRequestCount)}
-                      </div>
-                    </div>
-
-                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                      <div className="w-7 h-7 rounded-lg bg-red-100 text-red-600 flex items-center justify-center mb-1.5">
-                        <AlertTriangle className="w-4 h-4" />
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500">Safety Alerts</div>
-                      <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {recommendationCounts.isError ? 'Unavailable' : recommendationCounts.data?.safety ?? 'Loading…'}
-                      </div>
-                    </div>
-
-                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                      <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center mb-1.5">
-                        <Boxes className="w-4 h-4" />
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500">Restock Recom.</div>
-                      <div className="font-extrabold text-base text-slate-900 mt-1">
-                        {recommendationCounts.isError ? 'Unavailable' : recommendationCounts.data?.restock ?? 'Loading…'}
-                      </div>
-                    </div>
-
-                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                      <div className="w-7 h-7 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center mb-1.5">
-                        <ScanLine className="w-4 h-4" />
-                      </div>
-                      <div title="OCR document usage is not reliably recorded. Inventory batches are not documents." className="text-[11px] font-semibold text-slate-500">OCR Docs</div>
-                      <div className="font-extrabold text-base text-slate-900 mt-1">
-                        Not tracked
-                      </div>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-[10px] text-slate-500">Covlo counts completed requests in the selected dates. Alerts count current pending recommendations. OCR usage is not tracked.</p>
-                </div>
-
-                <div className="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-blue-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">AI Features Active</h3>
-                    </div>
-                    <button
-                      onClick={() => setActiveNav('ai-features')}
-                      className="text-xs font-bold text-blue-600 hover:text-blue-800"
-                    >
-                      Manage AI Features →
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {aiFeatures.map((feat) => (
-                      <div
-                        key={feat.slug}
-                        className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between"
-                      >
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                            <Sparkles className="w-3.5 h-3.5" />
-                          </div>
-                          <span className="text-xs font-bold text-slate-800 truncate max-w-[90px]">
-                            {feat.name}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => handleToggleAIFeature(feat.slug, feat.is_enabled)}
-                          className={`w-9 h-5 rounded-full transition-colors p-0.5 flex items-center ${
-                            feat.is_enabled ? 'bg-emerald-500 justify-end' : 'bg-slate-300 justify-start'
-                          }`}
-                        >
-                          <div className="w-4 h-4 rounded-full bg-white shadow-xs"></div>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Charts & System Health */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-7 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs flex flex-col justify-between">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-blue-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">Platform Sales & Subscription Trend</h3>
-                    </div>
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-bold">
-                      {(['sales', 'orders', 'revenue'] as const).map((filter) => (
-                        <button
-                          key={filter}
-                          onClick={() => setSalesTrendFilter(filter)}
-                          className={`px-3 py-1 rounded-md transition-all capitalize ${
-                            salesTrendFilter === filter
-                              ? 'bg-blue-600 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {filter === 'sales' ? 'Total Sales' : filter}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="h-64 w-full">
-                    {isMounted && (salesTrendData.length === 0 || salesTrendFilter === 'revenue' && revenueRecords.isError) ? (
-                      <div className="h-full w-full rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-xs font-semibold text-slate-400">
-                        {salesTrendFilter === 'revenue' ? revenueRecords.isError ? 'Subscription revenue unavailable' : revenueRecords.isPending ? 'Loading confirmed payments…' : 'No confirmed subscription payments in the selected dates' : 'No sales recorded in the selected dates'}
-                      </div>
-                    ) : isMounted ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={salesTrendData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                          <XAxis dataKey="date" tick={{ fill: '#64748B', fontSize: 10 }} />
-                          <YAxis
-                            tick={{ fill: '#64748B', fontSize: 10 }}
-                            tickFormatter={(val) =>
-                              salesTrendFilter === 'orders' ? `${val}` : `${(val / 1000000).toFixed(1)}M`
-                            }
-                          />
-                          <Tooltip
-                            formatter={(value: unknown) => [
-                              salesTrendFilter === 'orders' ? `${value} Orders` : `TZS ${formatNumber(Number(value))}`,
-                              salesTrendFilter === 'sales' ? 'Total Sales' : salesTrendFilter === 'orders' ? 'Orders' : 'Revenue'
-                            ]}
-                            contentStyle={{ backgroundColor: '#0F172A', borderRadius: '10px', color: '#fff', fontSize: '12px' }}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey={salesTrendFilter}
-                            stroke="#2563EB"
-                            strokeWidth={2.5}
-                            dot={{ r: 3, fill: '#2563EB' }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <div className="h-full w-full bg-slate-50/60 rounded-xl animate-pulse" />
-                    )}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs flex flex-col justify-between">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <PieChart className="w-4 h-4 text-blue-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">Businesses by Plan</h3>
-                    </div>
-                    <button onClick={() => setActiveNav('plans')} className="text-xs font-bold text-blue-600 hover:text-blue-800">
-                      View Plans →
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                    <div className="sm:col-span-6 relative h-48 flex items-center justify-center">
-                      {isMounted ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={planChartData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={50}
-                              outerRadius={75}
-                              paddingAngle={3}
-                              dataKey="value"
-                            >
-                              {planChartData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                            </Pie>
-                          </PieChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="w-32 h-32 rounded-full border-4 border-slate-100 flex items-center justify-center" />
-                      )}
-                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span className="text-xl font-black text-slate-900 leading-none">
-                          {totalPharmaciesCount}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">
-                          Businesses
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="sm:col-span-6 space-y-1.5 text-xs">
-                      {planChartData.map((item) => (
-                        <div key={item.name} className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }}></span>
-                            <span className="text-slate-700 font-medium">{item.name}</span>
-                          </div>
-                          <div className="font-bold text-slate-900">{item.value}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* AI Assistant & Recent Activities */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-8 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
-                      <h3 className="font-extrabold text-sm text-slate-900">AI Recommendations</h3>
-                    </div>
-                    <span className="text-xs text-slate-400">Current recorded recommendations</span>
-                  </div>
-
-                  {recommendations.length > 0 ? (
-                    <div className="space-y-2.5">
-                      {recommendations.map((rec) => (
-                        <div
-                          key={rec.id}
-                          className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="flex items-start gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                            </div>
-                            <div>
-                              <div className="font-bold text-slate-900">{rec.title}</div>
-                              <div className="text-[11px] text-slate-500 mt-0.5">{rec.description}</div>
-                            </div>
-                          </div>
-                          <span className="px-2.5 py-1 bg-blue-600 text-white font-bold rounded-lg text-[10px]">
-                            {rec.badge_label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl">
-                      No recorded recommendations loaded. This does not confirm that all stock or safety checks passed.
-                    </div>
-                  )}
-                </div>
-
-                <div className="lg:col-span-4 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                      <div className="flex items-center gap-2">
-                        <Bot className="w-4 h-4 text-blue-600" />
-                        <h3 className="font-extrabold text-sm text-slate-900">AI Assistant</h3>
-                      </div>
-                      <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {isAiLoading ? 'Responding…' : 'Ask a question'}
-                      </span>
-                    </div>
-
-                    <div className="space-y-3 max-h-56 overflow-y-auto text-xs pr-1 custom-scrollbar">
-                      {chatMessages.length === 0 && <p className="text-slate-500">Ask about recorded platform data. No conversation has started.</p>}
-                      {chatMessages.map((msg, idx) => (
-                        <div
-                          key={idx}
-                          className={`p-3 rounded-xl ${
-                            msg.sender === 'user'
-                              ? 'bg-blue-50 text-blue-950 ml-4 border border-blue-100'
-                              : 'bg-slate-50 text-slate-800 mr-2 border border-slate-200/70'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1 text-[10px] font-bold text-slate-400">
-                            <span>{msg.sender === 'user' ? 'You' : 'Afyadawa AI'}</span>
-                            <span>{msg.time}</span>
-                          </div>
-                          <div className="whitespace-pre-wrap leading-relaxed text-[11px]">{msg.text}</div>
-                        </div>
-                      ))}
-                      {isAiLoading && (
-                        <div className="p-2.5 bg-slate-50 rounded-xl text-xs text-slate-500 animate-pulse flex items-center gap-2">
-                          <Bot className="w-4 h-4 text-blue-600 animate-spin" />
-                          <span>Querying platform database...</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleSendMessage} className="mt-3 relative">
-                    <input
-                      type="text"
-                      value={inputMessage}
-                      onChange={(e) => setInputMessage(e.target.value)}
-                      placeholder="Ask anything about pharmacy operations..."
-                      className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs shadow-2xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isAiLoading || !inputMessage.trim()}
-                      className="absolute right-1.5 top-1.5 p-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg transition-colors"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
-                </div>
-              </div>
+              <AdminOverview
+                pharmacies={allPharmacies} users={allUsers} sales={sales} purchases={purchases}
+                stockAlerts={stockAlertsCount} payments={revenueRecords.data ?? []} dateRange={dateRange}
+                metrics={{ revenue: totalPlatformRevenue, revenueError: revenueRecords.isError, requests: covloRequestCount, requestsError: aiRequestRecords.isError, safety: recommendationCounts.data?.safety ?? null, restock: recommendationCounts.data?.restock ?? null, recommendationError: recommendationCounts.isError }}
+                features={aiFeatures} recommendations={recommendations} registrations={registrations} activity={auditLogs}
+                onNavigate={setActiveNav} onToggleFeature={handleToggleAIFeature}
+                chat={{ messages: chatMessages, input: inputMessage, busy: isAiLoading, onInput: setInputMessage, onSubmit: handleSendMessage, onReset: () => { if (!isAiLoading) { setChatMessages([]); setInputMessage(''); } } }}
+              />
             </>
           )}
 

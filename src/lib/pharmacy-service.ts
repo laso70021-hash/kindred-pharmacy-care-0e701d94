@@ -53,6 +53,23 @@ import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles
 const supabase = typedSupabase as unknown as SupabaseClient;
 
 export class PharmacyService {
+  static async getAdminProductSales(): Promise<{ id: string; productId: string; name: string; amount: number; createdAt: string }[]> {
+    const { data, error } = await allRows((from, to) => supabase.from('sale_items')
+      .select('id,product_id,total_price,sales!inner(created_at),products(name)').order('id').range(from, to));
+    if (error) throw new Error(error.message);
+    return data.map(row => {
+      const product = Array.isArray(row.products) ? row.products[0] : row.products;
+      const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
+      const amount = Number(row.total_price);
+      if (!sale?.created_at || row.total_price == null || !Number.isFinite(amount)) throw new Error('Product sales data is incomplete');
+      return { id: row.id, productId: row.product_id, name: product?.name ?? 'Deleted product', amount, createdAt: sale.created_at };
+    });
+  }
+  static async getAdminRecordedHealth(): Promise<{ service: string; status: string; checkedAt: string | null }[]> {
+    const { data, error } = await supabase.from('system_health_checks').select('service_name,status,last_checked_at').order('service_name');
+    if (error) throw new Error(error.message);
+    return (data ?? []).map(row => ({ service: row.service_name, status: String(row.status ?? 'Unknown'), checkedAt: row.last_checked_at }));
+  }
   static async getPendingRecommendationCounts(): Promise<{ safety: number; restock: number }> {
     const [safety, inventory] = await Promise.all([
       supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'safety'),
