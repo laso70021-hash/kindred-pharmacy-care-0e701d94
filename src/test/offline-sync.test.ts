@@ -134,3 +134,16 @@ describe("durable offline outbox", () => {
     });
   });
 });
+
+it("removes retired financial snapshots and acknowledged sale payloads without dropping pending work", async () => {
+ const pending=operation(),synced=operation({status:'synced'});
+ await store.addOfflineOperation(pending);await store.addOfflineOperation(synced);
+ await store.writeOfflineCache('queries:user-a',{recordedSales:999});
+ await store.writeOfflineCache('queries:blind-v1:user-a',{products:['allowed']});
+ await store.purgeBlindFinancialCache();
+ expect(await store.readOfflineCache('queries:user-a')).toBeUndefined();
+ expect(await store.readOfflineCache('queries:blind-v1:user-a')).toEqual({products:['allowed']});
+ const rows=await store.offlineOperations('user-a');
+ expect(rows.find(row=>row.id===pending.id)?.payload).toEqual(pending.payload);
+ expect(rows.find(row=>row.id===synced.id)?.payload).toEqual({});
+});

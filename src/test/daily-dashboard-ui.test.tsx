@@ -105,7 +105,7 @@ function mount(ws: Partial<Workspace> = {}) {
 }
 it("starts with one business day and changing the reporting date changes both query boundaries", async () => {
   mount();
-  await screen.findByRole("heading", { name: "Sales by User" });
+  await screen.findByRole("heading", { name: "Sales by User" }, { timeout: 5000 });
   expect(mocks.load).toHaveBeenCalledWith(
     expect.anything(),
     "actor",

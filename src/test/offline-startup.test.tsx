@@ -24,6 +24,7 @@ vi.mock("@/lib/offline-sync", () => ({
 }));
 vi.mock("@/lib/offline-store", () => ({
   ...stores,
+  purgeBlindFinancialCache: vi.fn(async () => {}),
   addOfflineOperation: vi.fn(),
   patchOfflineOperation: vi.fn(),
   replaceRejectedOperation: vi.fn(),
