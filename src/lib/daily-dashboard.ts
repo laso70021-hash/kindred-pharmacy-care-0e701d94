@@ -113,17 +113,13 @@ export interface DailyDashboardData {
   deliveries: { id: string; label: string; status: string; createdAt: string; updatedAt: string }[];
 }
 export function dailySalesByUser(sales: DailySale[]) {
-  const users = new Map<
-    string,
-    { id: string; total: number; transactions: number; customers: Set<string> }
-  >();
+  const users = new Map<string, { id: string; total: number; transactions: number }>();
   const total = sales.reduce((sum, sale) => sum + sale.total, 0);
   for (const sale of sales) {
     const id = sale.userId ?? "unassigned";
-    const row = users.get(id) ?? { id, total: 0, transactions: 0, customers: new Set<string>() };
+    const row = users.get(id) ?? { id, total: 0, transactions: 0 };
     row.total += sale.total;
     row.transactions++;
-    if (sale.customerId) row.customers.add(sale.customerId);
     users.set(id, row);
   }
   return [...users.values()]
@@ -132,7 +128,7 @@ export function dailySalesByUser(sales: DailySale[]) {
       id: row.id,
       total: row.total,
       transactions: row.transactions,
-      customers: row.customers.size,
+      customers: row.transactions,
       percent: total ? (row.total / total) * 100 : 0,
     }));
 }

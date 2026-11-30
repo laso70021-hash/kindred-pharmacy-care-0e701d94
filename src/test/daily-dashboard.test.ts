@@ -103,7 +103,7 @@ it("keeps cashier sales personal and hides financial modules from stock and deli
   ).toMatchObject({ sales: false, team: false, rider: true });
   expect(dailyCapabilities({ ...base, role: "cashier" }, "other").sales).toBe(false);
 });
-it("counts known customers distinctly without counting anonymous transactions as known people", () => {
+it("counts every order as one customer including repeat customers and anonymous walk-ins", () => {
   const sale = (id: string, userId: string, total: number, customerId: string | null) =>
     ({ id, userId, total, customerId }) as DailySale;
   const rows = dailySalesByUser([
@@ -113,7 +113,7 @@ it("counts known customers distinctly without counting anonymous transactions as
     sale("4", "b", 300, null),
   ]);
   expect(rows).toEqual([
-    { id: "a", total: 300, transactions: 3, customers: 1, percent: 50 },
-    { id: "b", total: 300, transactions: 1, customers: 0, percent: 50 },
+    { id: "a", total: 300, transactions: 3, customers: 3, percent: 50 },
+    { id: "b", total: 300, transactions: 1, customers: 1, percent: 50 },
   ]);
 });

@@ -1,0 +1,19 @@
+Implement employee shift scheduling in the existing Afyadawa project. Current employee_shifts records actual attendance, not a future roster. Preserve manual start/end, counted-cash reconciliation, sales links and attendance history.
+
+Backend required (Lovable-managed schema):
+- Tenant and branch scoped dated roster entries, assigned employee, local business timezone, start/end instants and working/OFF/leave/cancelled status. Store an optional morning/afternoon/evening/night label independently of time.
+- Support recurring weekly working days, different daily times, rotating patterns anchored to a date, explicit weekly OFF days and date-specific leave/OFF exceptions. Expand recurrences to dated occurrences with a bounded range and idempotency keys.
+- Validate employee membership and branch access, end after start, overnight shifts, DST handling, overlapping working assignments and leave conflicts server-side. Do not alter business opening hours from employee preferences.
+- Owners or explicitly authorized shifts.manage administrators may create/assign/update schedules in their allowed tenant/branches. Employees may read only their own roster; manager reads must follow existing tenant/branch scope. No client-supplied role grants. RLS required; use authenticated transactional APIs, allowlisted fields, revisions and audit history.
+- Assignment/change/cancellation writes create in-app notifications transactionally for affected employees. Upcoming reminders use an idempotent scheduled job and a unique occurrence/recipient/reminder key. Cancel stale reminders when an assignment changes. Do not send emails unless explicitly configured by the owner.
+- Return authenticated server time and scheduled occurrences, and expose the next assigned occurrence per permitted employee. A schedule does not automatically start/stop an attendance shift or count worked hours.
+
+UI acceptance:
+- Add Schedule alongside attendance in Shifts, with weekly/monthly calendar and an accessible list view. Distinguish working, OFF and leave; show actual dates, local timezone and overnight next-day end dates.
+- Contained create/edit modal: employee, branch, dates, shift label, start/end, selected weekdays, recurrence/rotation, OFF/leave exception and Save/Cancel. Owners manage; employees see My Schedule read-only.
+- Dashboard Sales by User keeps daily sales scope. Include permitted scheduled/on-shift employees with zero sales where appropriate; show On Shift Now only from fresh actual active attendance, On Break Now for breaks, Upcoming Shift with next saved start time otherwise. OFF/leave must never show active/upcoming working badges for that occurrence. Never substitute pending handovers for scheduled work.
+- On assignment changes and upcoming reminders, notifications link to the employee's schedule.
+
+Verification: cross-tenant and cross-branch denial; staff cannot write; concurrent edit conflict; recurrence idempotency; overnight and DST; rotations and exceptions; leave overlap; notification deduplication/cancellation; no attendance side effects; weekly/monthly mobile layout; real authenticated owner and employee read/write flows.
+
+After Lovable applies its schema and backend, expose the actual API contracts so the repository UI can be integrated and tested. Do not mark scheduling complete with client-only local storage or static sample rows.

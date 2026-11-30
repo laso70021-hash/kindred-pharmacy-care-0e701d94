@@ -258,7 +258,9 @@ export function DailyWorkspaceDashboard({
   const activeShifts =
     shift.stale || shift.isError
       ? []
-      : (shift.snapshot?.shifts.filter((row) => !row.ended_at) ?? []);
+      : (shift.snapshot?.shifts.filter(
+          (row) => !row.ended_at && (row.status === "active" || row.status === "on_break"),
+        ) ?? []);
   const canSeeProfit = Boolean(
     data?.team && hasPermission(ws, "prices.buying", scope.branch || null),
   );
@@ -585,7 +587,7 @@ export function DailyWorkspaceDashboard({
             </Panel>
             <Panel
               title={data?.team ? "Sales by User" : "My Sales"}
-              note={`Known customers excludes anonymous walk-in transactions.${shift.stale || shift.isError ? " Live shift status is unavailable." : ""}`}
+              note={`Each order counts as one customer, including walk-ins.${shift.stale || shift.isError ? " Live shift status is unavailable." : ""}`}
               onExport={() =>
                 exportRows(
                   `sales-by-user-${period?.day}`,
@@ -594,7 +596,7 @@ export function DailyWorkspaceDashboard({
                     sales: row.total,
                     percent: row.percent,
                     transactions: row.transactions,
-                    known_customers: row.customers,
+                    total_customers: row.customers,
                   })),
                 )
               }
@@ -606,7 +608,7 @@ export function DailyWorkspaceDashboard({
                       <th className="p-3">User name</th>
                       <th>Total sales</th>
                       <th>% of sales</th>
-                      <th>Known customers</th>
+                      <th>Total customers</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -618,7 +620,7 @@ export function DailyWorkspaceDashboard({
                             {userName(row.id, i)}{" "}
                             {active && (
                               <span className="ml-1 rounded-full bg-green-100 px-1.5 py-1 text-[9px] text-green-800">
-                                {active.status === "on_break" ? "On break now" : "On shift now"}
+                                {active.status === "on_break" ? "On Break Now" : "On Shift Now"}
                               </span>
                             )}
                           </td>
