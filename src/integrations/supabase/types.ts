@@ -1126,6 +1126,7 @@ export type Database = {
           handover_notes: Json | null
           handover_to: string | null
           id: string
+          last_activity_at: string | null
           note: string | null
           opening_cash: number
           pharmacy_id: string
@@ -1163,6 +1164,7 @@ export type Database = {
           handover_notes?: Json | null
           handover_to?: string | null
           id?: string
+          last_activity_at?: string | null
           note?: string | null
           opening_cash?: number
           pharmacy_id: string
@@ -1200,6 +1202,7 @@ export type Database = {
           handover_notes?: Json | null
           handover_to?: string | null
           id?: string
+          last_activity_at?: string | null
           note?: string | null
           opening_cash?: number
           pharmacy_id?: string
@@ -2389,6 +2392,7 @@ export type Database = {
           action: string
           actor_id: string | null
           created_at: string
+          details: Json | null
           id: string
           minutes: number | null
           note: string | null
@@ -2400,6 +2404,7 @@ export type Database = {
           action: string
           actor_id?: string | null
           created_at?: string
+          details?: Json | null
           id?: string
           minutes?: number | null
           note?: string | null
@@ -2411,6 +2416,7 @@ export type Database = {
           action?: string
           actor_id?: string | null
           created_at?: string
+          details?: Json | null
           id?: string
           minutes?: number | null
           note?: string | null
@@ -2431,6 +2437,459 @@ export type Database = {
             columns: ["shift_id"]
             isOneToOne: false
             referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_report_deliveries: {
+        Row: {
+          attempts: number
+          created_at: string
+          id: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          payload: Json
+          pharmacy_id: string
+          revision: number
+          sent_at: string | null
+          shift_id: string
+          status: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          payload: Json
+          pharmacy_id: string
+          revision: number
+          sent_at?: string | null
+          shift_id: string
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          payload?: Json
+          pharmacy_id?: string
+          revision?: number
+          sent_at?: string | null
+          shift_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_report_deliveries_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_report_deliveries_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          occurrence_id: string | null
+          pharmacy_id: string
+          revision: number
+          schedule_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          occurrence_id?: string | null
+          pharmacy_id: string
+          revision: number
+          schedule_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          occurrence_id?: string | null
+          pharmacy_id?: string
+          revision?: number
+          schedule_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_events_occurrence_id_fkey"
+            columns: ["occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedule_occurrences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_events_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_events_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_occurrences: {
+        Row: {
+          branch_id: string
+          cancelled_reason: string | null
+          created_at: string
+          ends_at: string
+          id: string
+          local_end_date: string
+          occurrence_date: string
+          pharmacy_id: string
+          revision: number
+          schedule_id: string
+          shift_label: string | null
+          starts_at: string
+          status: string
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          branch_id: string
+          cancelled_reason?: string | null
+          created_at?: string
+          ends_at: string
+          id?: string
+          local_end_date: string
+          occurrence_date: string
+          pharmacy_id: string
+          revision?: number
+          schedule_id: string
+          shift_label?: string | null
+          starts_at: string
+          status: string
+          timezone: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          branch_id?: string
+          cancelled_reason?: string | null
+          created_at?: string
+          ends_at?: string
+          id?: string
+          local_end_date?: string
+          occurrence_date?: string
+          pharmacy_id?: string
+          revision?: number
+          schedule_id?: string
+          shift_label?: string | null
+          starts_at?: string
+          status?: string
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_occurrences_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_occurrences_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_occurrences_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_occurrences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_reminders: {
+        Row: {
+          cancelled_at: string | null
+          created_at: string
+          id: string
+          notification_id: string | null
+          occurrence_id: string
+          pharmacy_id: string
+          remind_at: string
+          reminder_key: string
+          sent_at: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          cancelled_at?: string | null
+          created_at?: string
+          id?: string
+          notification_id?: string | null
+          occurrence_id: string
+          pharmacy_id: string
+          remind_at: string
+          reminder_key: string
+          sent_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          created_at?: string
+          id?: string
+          notification_id?: string | null
+          occurrence_id?: string
+          pharmacy_id?: string
+          remind_at?: string
+          reminder_key?: string
+          sent_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_reminders_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_reminders_occurrence_id_fkey"
+            columns: ["occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedule_occurrences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_reminders_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_reminders_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_requests: {
+        Row: {
+          action: string
+          actor_id: string
+          created_at: string
+          expected_revision: number | null
+          id: string
+          idempotency_key: string
+          input: Json
+          result_occurrence_count: number | null
+          result_occurrence_id: string | null
+          result_revision: number | null
+          result_schedule_id: string | null
+        }
+        Insert: {
+          action?: string
+          actor_id: string
+          created_at?: string
+          expected_revision?: number | null
+          id?: string
+          idempotency_key: string
+          input: Json
+          result_occurrence_count?: number | null
+          result_occurrence_id?: string | null
+          result_revision?: number | null
+          result_schedule_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          created_at?: string
+          expected_revision?: number | null
+          id?: string
+          idempotency_key?: string
+          input?: Json
+          result_occurrence_count?: number | null
+          result_occurrence_id?: string | null
+          result_revision?: number | null
+          result_schedule_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_requests_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_requests_result_occurrence_id_fkey"
+            columns: ["result_occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedule_occurrences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_requests_result_schedule_id_fkey"
+            columns: ["result_schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedules: {
+        Row: {
+          branch_id: string
+          created_at: string
+          created_by: string
+          end_date: string
+          end_time: string | null
+          id: string
+          idempotency_key: string | null
+          notes: string | null
+          occurrence_status: string
+          pharmacy_id: string
+          recurrence: string
+          request_fingerprint: string | null
+          revision: number
+          rotation: Json
+          rotation_anchor_date: string | null
+          shift_label: string | null
+          start_date: string
+          start_time: string | null
+          status: string
+          timezone: string
+          updated_at: string
+          user_id: string
+          weekly_days: Json
+        }
+        Insert: {
+          branch_id: string
+          created_at?: string
+          created_by: string
+          end_date: string
+          end_time?: string | null
+          id?: string
+          idempotency_key?: string | null
+          notes?: string | null
+          occurrence_status?: string
+          pharmacy_id: string
+          recurrence: string
+          request_fingerprint?: string | null
+          revision?: number
+          rotation?: Json
+          rotation_anchor_date?: string | null
+          shift_label?: string | null
+          start_date: string
+          start_time?: string | null
+          status?: string
+          timezone: string
+          updated_at?: string
+          user_id: string
+          weekly_days?: Json
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          end_date?: string
+          end_time?: string | null
+          id?: string
+          idempotency_key?: string | null
+          notes?: string | null
+          occurrence_status?: string
+          pharmacy_id?: string
+          recurrence?: string
+          request_fingerprint?: string | null
+          revision?: number
+          rotation?: Json
+          rotation_anchor_date?: string | null
+          shift_label?: string | null
+          start_date?: string
+          start_time?: string | null
+          status?: string
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+          weekly_days?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedules_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3370,6 +3829,20 @@ export type Database = {
         }
         Returns: string
       }
+      admin_assign_business_role: {
+        Args: {
+          _active?: boolean
+          _branches?: string[]
+          _organization?: boolean
+          _pharmacy: string
+          _remove_platform_admin?: boolean
+          _replacement_owner?: string
+          _role: Database["public"]["Enums"]["user_role"]
+          _user: string
+        }
+        Returns: undefined
+      }
+      admin_business_role_context: { Args: { _user: string }; Returns: Json }
       admin_change_plan: {
         Args: { _pharmacy_id: string; _plan_id: string }
         Returns: undefined
@@ -3380,6 +3853,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["user_role"]
           _user_id: string
         }
+        Returns: undefined
+      }
+      administratively_close_shift: {
+        Args: { _end: string; _reason: string; _shift: string }
         Returns: undefined
       }
       admit_covlo_request: {
@@ -3418,11 +3895,29 @@ export type Database = {
         Args: { _note: string; _order: string; _status: string }
         Returns: undefined
       }
+      approve_shift_extension: {
+        Args: { _minutes: number; _note: string; _shift: string }
+        Returns: undefined
+      }
       arrive_delivery_pickup: {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
+      business_day_summary: {
+        Args: {
+          _branch?: string
+          _calendar?: boolean
+          _day?: string
+          _pharmacy: string
+        }
+        Returns: Json
+      }
+      business_hours_configuration: {
+        Args: { _pharmacy: string }
+        Returns: Json
+      }
+      business_hours_week: { Args: { _rules: Json }; Returns: Json }
       business_permission_codes: { Args: never; Returns: string[] }
       can_access_branch: {
         Args: { _branch: string; _pharmacy: string }
@@ -3432,7 +3927,15 @@ export type Database = {
         Args: { _branch: string; _pharmacy: string }
         Returns: boolean
       }
+      can_manage_business_subscription: {
+        Args: { _pharmacy: string }
+        Returns: boolean
+      }
       can_manage_delivery: { Args: { _job: string }; Returns: boolean }
+      can_read_shift_schedule: {
+        Args: { _branch: string; _employee: string; _pharmacy: string }
+        Returns: boolean
+      }
       can_receive_business_report: {
         Args: { _pharmacy: string; _recipient: string }
         Returns: boolean
@@ -3445,10 +3948,56 @@ export type Database = {
         }
         Returns: boolean
       }
+      cancel_shift_occurrence: {
+        Args: {
+          _expected_revision: number
+          _idempotency_key: string
+          _occurrence: string
+          _reason: string
+        }
+        Returns: {
+          occurrence_id: string
+          revision: number
+          server_time: string
+        }[]
+      }
+      cancel_shift_occurrence_internal: {
+        Args: {
+          _expected_revision: number
+          _occurrence: string
+          _reason: string
+        }
+        Returns: {
+          occurrence_id: string
+          revision: number
+          schedule_id: string
+        }[]
+      }
+      cancel_shift_schedule: {
+        Args: {
+          _expected_revision: number
+          _idempotency_key: string
+          _reason: string
+          _schedule: string
+        }
+        Returns: {
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
+      cancel_shift_schedule_internal: {
+        Args: { _expected_revision: number; _reason: string; _schedule: string }
+        Returns: {
+          revision: number
+          schedule_id: string
+        }[]
+      }
       cancel_stock_transfer: {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
       }
+      claim_shift_reports: { Args: { _shift?: string }; Returns: Json[] }
       close_shift:
         | {
             Args: {
@@ -3470,6 +4019,17 @@ export type Database = {
             }
             Returns: Json
           }
+      close_shift_checked: {
+        Args: {
+          _counted: number
+          _handover?: Json
+          _handover_cash?: number
+          _note: string
+          _shift: string
+          _to_user?: string
+        }
+        Returns: string
+      }
       correct_batch_stock: {
         Args: {
           _batch: string
@@ -3550,6 +4110,10 @@ export type Database = {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
       }
+      evaluate_business_hours: {
+        Args: { _at: string; _configuration: Json }
+        Returns: Json
+      }
       extend_trial: {
         Args: { _days: number; _pharmacy_id: string }
         Returns: undefined
@@ -3618,10 +4182,54 @@ export type Database = {
       }
       is_pharmacy_owner: { Args: { _pharmacy_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      list_shift_schedule: {
+        Args: {
+          _branch?: string
+          _employee?: string
+          _from: string
+          _pharmacy: string
+          _to: string
+        }
+        Returns: {
+          branch_id: string
+          branch_name: string
+          employee_name: string
+          ends_at: string
+          local_end_date: string
+          occurrence_date: string
+          occurrence_id: string
+          occurrence_revision: number
+          pharmacy_id: string
+          schedule: Json
+          schedule_id: string
+          schedule_revision: number
+          schedule_status: string
+          shift_label: string
+          starts_at: string
+          status: string
+          timezone: string
+          user_id: string
+        }[]
+      }
+      manual_start_shift: {
+        Args: {
+          _branch: string
+          _drawer?: string
+          _minutes: number
+          _opening_cash?: number
+          _pharmacy: string
+        }
+        Returns: string
+      }
       mark_shift_auto_started: {
         Args: { _pharmacy: string }
         Returns: undefined
       }
+      materialize_shift_schedule: {
+        Args: { _schedule: string }
+        Returns: number
+      }
+      my_dashboard_roles: { Args: never; Returns: Json }
       my_invitations: {
         Args: never
         Returns: {
@@ -3633,6 +4241,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }[]
       }
+      my_open_shift: { Args: never; Returns: Json }
       next_tracking_number: { Args: { _pharmacy: string }; Returns: string }
       notify_user: {
         Args: {
@@ -3708,6 +4317,10 @@ export type Database = {
           your_stock: number
         }[]
       }
+      preview_business_hours: {
+        Args: { _configuration: Json; _pharmacy: string }
+        Returns: Json
+      }
       receive_stock_transfer: {
         Args: { _items: Json; _note?: string; _transfer: string }
         Returns: string
@@ -3719,6 +4332,10 @@ export type Database = {
       record_shift_cash: {
         Args: { _amount: number; _kind: string; _note: string }
         Returns: string
+      }
+      request_shift_extension: {
+        Args: { _minutes: number; _note: string; _shift: string }
+        Returns: undefined
       }
       request_stock_transfer: {
         Args: {
@@ -3804,6 +4421,44 @@ export type Database = {
         Args: { _id?: string; _module: string; _pharmacy: string; _row: Json }
         Returns: string
       }
+      save_business_hours: {
+        Args: { _configuration: Json; _pharmacy: string }
+        Returns: undefined
+      }
+      save_business_shelf: {
+        Args: { _id?: string; _pharmacy: string; _row: Json }
+        Returns: string
+      }
+      save_shift_rules: {
+        Args: { _pharmacy: string; _rules: Json }
+        Returns: undefined
+      }
+      save_shift_schedule: {
+        Args: {
+          _expected_revision?: number
+          _idempotency_key?: string
+          _input: Json
+        }
+        Returns: {
+          occurrence_count: number
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
+      save_shift_schedule_internal: {
+        Args: {
+          _expected_revision?: number
+          _idempotency_key?: string
+          _input: Json
+        }
+        Returns: {
+          occurrence_count: number
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
       seed_business_access: { Args: { _pharmacy: string }; Returns: undefined }
       send_wholesale_quote: {
         Args: {
@@ -3852,7 +4507,51 @@ export type Database = {
         Returns: string
       }
       shift_close_summary: { Args: { _shift: string }; Returns: Json }
+      shift_heartbeat: { Args: { _pharmacy: string }; Returns: undefined }
+      shift_reminders: { Args: never; Returns: undefined }
+      shift_report_activity: { Args: { _shift: string }; Returns: Json }
+      shift_rules: { Args: { _pharmacy: string }; Returns: Json }
+      shift_schedule_bounds: {
+        Args: {
+          _day: string
+          _end: string
+          _start: string
+          _status: string
+          _timezone: string
+        }
+        Returns: {
+          ends_at: string
+          local_end_date: string
+          starts_at: string
+        }[]
+      }
+      shift_schedule_instant: {
+        Args: { _day: string; _time: string; _timezone: string }
+        Returns: string
+      }
+      shift_schedule_server_time: { Args: never; Returns: string }
+      shift_schedule_team: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: {
+          branch_id: string
+          current_occurrence_id: string
+          current_status: string
+          employee_name: string
+          next_date: string
+          next_end: string
+          next_label: string
+          next_occurrence_id: string
+          next_start: string
+          timezone: string
+          user_id: string
+        }[]
+      }
+      shift_snapshot: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
       shift_summary: { Args: { _shift: string }; Returns: Json }
+      shift_time_metrics: { Args: { _shift: string }; Returns: Json }
       staff_access_history: {
         Args: { _pharmacy: string }
         Returns: {
@@ -3937,6 +4636,11 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_owned_provider_roles: { Args: { _user: string }; Returns: undefined }
+      sync_shift_occurrence_reminder: {
+        Args: { _occurrence: string }
+        Returns: undefined
+      }
       transfer_available_qty: {
         Args: { _branch: string; _exclude?: string; _product: string }
         Returns: number
@@ -3950,10 +4654,15 @@ export type Database = {
         Args: { pharmacy_uuid: string }
         Returns: boolean
       }
+      validate_business_hours_draft: {
+        Args: { _configuration: Json }
+        Returns: undefined
+      }
       validate_delivery_coordinates: {
         Args: { _lat: number; _lng: number }
         Returns: undefined
       }
+      validate_weekly_hours: { Args: { _week: Json }; Returns: boolean }
       workspace_batches: {
         Args: {
           _branches?: string[]
