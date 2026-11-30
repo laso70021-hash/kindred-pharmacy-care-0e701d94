@@ -43,7 +43,9 @@ import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { useShiftState } from "@/hooks/useShiftState";
 import { inventoryProducts, workspaceBranchIds } from "@/lib/inventory-scope";
 import { businessDayKey } from "@/lib/shift-management";
-import { hasPermission } from "@/lib/access";
+import { hasAnyPermission, hasPermission } from "@/lib/access";
+import { ShiftScheduleService } from "@/lib/shift-schedule-service";
+import { formatRosterInstant, rosterBadge } from "@/lib/shift-schedule";
 import { compactAxis } from "@/lib/admin-overview";
 import { formatNumber } from "@/lib/utils";
 import { toCsv } from "@/lib/analytics";
@@ -227,7 +229,6 @@ export function DailyWorkspaceDashboard({
     .reduce((sum, row) => sum + row.amount, 0);
   const supplier = ws.business_type === "supplier";
   const actualSales = data?.salesAllowed === true;
-  const byUser = dailySalesByUser(sales);
   const localDay = now !== null && period ? businessDayKey(now, period.timezone) : "";
   const batches = (stock.data?.batches ?? []).map((batch) => ({
     ...batch,
@@ -261,6 +262,19 @@ export function DailyWorkspaceDashboard({
       : (shift.snapshot?.shifts.filter(
           (row) => !row.ended_at && (row.status === "active" || row.status === "on_break"),
         ) ?? []);
+  const scheduleTeam = useQuery({
+    queryKey: ["shift-schedule-team", ws.id, userId, ws.role, revision, scope.branch || null],
+    queryFn: () => ShiftScheduleService.team(ws.id, scope.branch || null),
+    enabled: scope.ready && Boolean(data?.team) && hasAnyPermission(ws, "shifts.view"),
+    refetchInterval: 30_000,
+  });
+  const rosterRows = data?.team ? (scheduleTeam.data ?? []) : [];
+  const rosterByUser = new Map(rosterRows.map((row) => [row.user_id, row]));
+  for (const row of rosterRows) {
+    if (!names.has(row.user_id) && row.employee_name) names.set(row.user_id, row.employee_name);
+  }
+  const rosterUserIds = [...new Set([...activeShifts.map((row) => row.user_id), ...rosterRows.map((row) => row.user_id)])];
+  const byUser = dailySalesByUser(sales, data?.team ? rosterUserIds : []);
   const canSeeProfit = Boolean(
     data?.team && hasPermission(ws, "prices.buying", scope.branch || null),
   );
@@ -614,6 +628,7 @@ export function DailyWorkspaceDashboard({
                   <tbody>
                     {byUser.map((row, i) => {
                       const active = activeShifts.find((s) => s.user_id === row.id);
+                      const roster = active ? null : rosterBadge(rosterByUser.get(row.id));
                       return (
                         <tr key={row.id} className="border-b border-slate-100">
                           <td className="p-3 font-semibold">
@@ -621,6 +636,11 @@ export function DailyWorkspaceDashboard({
                             {active && (
                               <span className="ml-1 rounded-full bg-green-100 px-1.5 py-1 text-[9px] text-green-800">
                                 {active.status === "on_break" ? "On Break Now" : "On Shift Now"}
+                              </span>
+                            )}
+                            {roster && (
+                              <span className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
+                                {roster.kind === "upcoming" ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}` : roster.text}
                               </span>
                             )}
                           </td>

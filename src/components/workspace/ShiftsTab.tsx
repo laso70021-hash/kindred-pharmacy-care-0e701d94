@@ -6,7 +6,8 @@ import type { Workspace } from '@/lib/pharmacy-types';
 import { WorkspaceService } from '@/lib/pharmacy-service';
 import { ShiftService } from '@/lib/shift-service';
 import { breakSeconds, clock, hours, plannedMinutes, workedSeconds, type Shift } from '@/lib/shifts';
-import { hasPermission } from '@/lib/access';
+import { hasAnyPermission, hasPermission } from '@/lib/access';
+import { ShiftSchedulePanel } from './ShiftSchedulePanel';
 import { formatNumber } from '@/lib/utils';
 import { CloseShiftModal } from './ShiftControl';
 import { useShiftState } from '@/hooks/useShiftState';
@@ -37,6 +38,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const rules = state.snapshot?.rules ?? DEFAULT_SHIFT_RULES;
   const fmt = (value: string | null) => formatShiftTime(value,rules.timezone);
   const [branch, setBranch] = useState('');
+  const [section, setSection] = useState<'attendance' | 'schedule'>('attendance');
   const planned = (rules.employee_minutes?.[userId] ?? rules.default_shift_minutes ?? 480) / 60;
   const [openingCash, setOpeningCash] = useState('0');
   const [drawer, setDrawer] = useState('');
@@ -46,7 +48,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const [mins, setMins] = useState(30); const [note, setNote] = useState('');
   const [closing, setClosing] = useState<null | 'end' | 'transfer'>(null);
   const [busy, setBusy] = useState(false); const [report, setReport] = useState<string | null>(null);
-  useEffect(() => { const open = () => { const match = /^#shifts\/([a-zA-Z0-9-]+)$/.exec(window.location.hash); if (match) setReport(match[1]!); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
+  useEffect(() => { const open = () => { if (window.location.hash === '#shifts/schedule') setSection('schedule'); const match = /^#shifts\/([a-zA-Z0-9-]+)$/.exec(window.location.hash); if (match) { setSection('attendance'); setReport(match[1]!); } }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
   const name = (id: string | null) => shifts.find(s => s.user_id === id)?.employee_name || staff.find(s => s.user_id === id)?.full_name || (id === userId ? 'You' : `Unresolved employee (${id ?? 'missing ID'})`);
   useEffect(() => { setBranch(ws.active_branch_id || ''); }, [ws.active_branch_id]);
   const pendingId = pending?.id;
@@ -91,7 +93,12 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
 
   return (
     <div className="space-y-5">
-      <SectionHeader title="Shifts" subtitle="Start, pause, extend and hand over your shift — times come from the server clock" />
+      <SectionHeader title="Shifts" subtitle="Actual attendance and the future employee roster stay separate" />
+      <div className="flex w-fit rounded-xl bg-muted p-1" role="tablist" aria-label="Shift section">
+        <button role="tab" aria-selected={section === 'attendance'} className={`rounded-lg px-4 py-2 text-xs font-bold ${section === 'attendance' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`} onClick={() => { setSection('attendance'); window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#shifts`); }}>Attendance</button>
+        <button role="tab" aria-selected={section === 'schedule'} className={`rounded-lg px-4 py-2 text-xs font-bold ${section === 'schedule' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`} onClick={() => { setSection('schedule'); window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#shifts/schedule`); }}>{manager ? 'Schedule' : 'My Schedule'}</button>
+      </div>
+      {section === 'schedule' ? <ShiftSchedulePanel ws={ws} userId={userId} canManage={hasAnyPermission(ws, 'shifts.manage')} branches={branches} staff={staff} defaultTimezone={rules.timezone} /> : <>
       {state.isLoading && <p role="status">Loading authoritative shift information…</p>}
       {state.isError && <p role="alert" className="text-sm text-rose-700">Shift status could not be verified: {errorText(state.error)} <button className={ghostBtn} onClick={() => void state.refetch()}>Retry</button></p>}
       {state.snapshot?.scope_warning && <p role="alert" className="text-sm text-amber-800">{state.snapshot.scope_warning}</p>}
@@ -161,6 +168,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
       {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
       {report && state.snapshot && !shifts.some(s=>s.id===report) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">This report is not in the current branch’s most recent 500 visible shifts. Select the matching branch or ask the owner to review access. <button className={ghostBtn} onClick={()=>setReport(null)}>Dismiss</button></div>}
       {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
+      </>}
     </div>);
 }
 
