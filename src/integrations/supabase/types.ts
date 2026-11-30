@@ -4087,6 +4087,10 @@ export type Database = {
         Args: { _pharmacy: string }
         Returns: undefined
       }
+      materialize_shift_schedule: {
+        Args: { _schedule: string }
+        Returns: number
+      }
       my_dashboard_roles: { Args: never; Returns: Json }
       my_invitations: {
         Args: never
@@ -4291,6 +4295,19 @@ export type Database = {
         Args: { _pharmacy: string; _rules: Json }
         Returns: undefined
       }
+      save_shift_schedule: {
+        Args: {
+          _expected_revision?: number
+          _idempotency_key?: string
+          _input: Json
+        }
+        Returns: {
+          occurrence_count: number
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
       seed_business_access: { Args: { _pharmacy: string }; Returns: undefined }
       send_wholesale_quote: {
         Args: {
@@ -4343,6 +4360,24 @@ export type Database = {
       shift_reminders: { Args: never; Returns: undefined }
       shift_report_activity: { Args: { _shift: string }; Returns: Json }
       shift_rules: { Args: { _pharmacy: string }; Returns: Json }
+      shift_schedule_bounds: {
+        Args: {
+          _day: string
+          _end: string
+          _start: string
+          _status: string
+          _timezone: string
+        }
+        Returns: {
+          ends_at: string
+          local_end_date: string
+          starts_at: string
+        }[]
+      }
+      shift_schedule_instant: {
+        Args: { _day: string; _time: string; _timezone: string }
+        Returns: string
+      }
       shift_snapshot: {
         Args: { _branch?: string; _pharmacy: string }
         Returns: Json
@@ -4434,6 +4469,10 @@ export type Database = {
         Returns: Json
       }
       sync_owned_provider_roles: { Args: { _user: string }; Returns: undefined }
+      sync_shift_occurrence_reminder: {
+        Args: { _occurrence: string }
+        Returns: undefined
+      }
       transfer_available_qty: {
         Args: { _branch: string; _exclude?: string; _product: string }
         Returns: number
