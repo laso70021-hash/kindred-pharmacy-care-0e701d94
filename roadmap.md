@@ -1,5 +1,11 @@
 # Roadmap — Role dashboards + Supplier Marketplace
 
+# Employee shift scheduling (Nov 30)
+- [ ] Add tenant/branch-scoped roster, recurrence, exceptions, revisions, notifications and reminder processing without changing attendance.
+- [ ] Add Schedule calendar/list and contained management forms alongside attendance.
+- [ ] Include scheduled and on-shift employees with zero sales and accurate roster badges in Sales by User.
+- [ ] Run focused regression tests and database validation; document the authenticated API contracts.
+
 # Inventory isolation repair (Nov 23)
 - [x] Central authorized branch scope and scoped inventory queries/selectors.
 - [x] Consistent available-stock calculations and one product row per scope.
