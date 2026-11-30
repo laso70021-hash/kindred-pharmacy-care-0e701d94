@@ -16,6 +16,7 @@ import appCss from "../styles.css?url";
 import { AuthProvider } from "../hooks/useAuth";
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { devWorkerCleanup } from '../lib/dev-worker-cleanup';
 
 function NotFoundComponent() {
   return (
@@ -113,6 +114,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        {import.meta.env.DEV && <script dangerouslySetInnerHTML={{ __html: devWorkerCleanup }} />}
         <HeadContent />
       </head>
       <body>

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { NotificationService } from '@/lib/pharmacy-service';
 import { useAuth } from '@/hooks/useAuth';
+import { useRealtimeNotifications } from '@/hooks/useRealtimeNotifications';
 
 export interface ExtraNotice { id: string; kind: 'warning' | 'info'; title: string; body?: string; link?: string }
 
@@ -12,6 +13,7 @@ const TONE = { success: 'text-emerald-600', warning: 'text-amber-600', info: 'te
 export function NotificationBell({ extra = [] }: { extra?: ExtraNotice[] }) {
   const { user } = useAuth();
   const qc = useQueryClient();
+  useRealtimeNotifications(user?.id);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { data: items = [] } = useQuery({ queryKey: ['notifications', user?.id], queryFn: () => NotificationService.list(), enabled: !!user, refetchInterval: 30_000 });

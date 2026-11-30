@@ -28,6 +28,7 @@ export function PwaStatus() {
       inFlight = false;
     const showTransactions = () => setOpen(true);
     const register = async () => {
+      if (import.meta.env.DEV) return;
       if (stopped || registered || inFlight || !navigator.onLine || !("serviceWorker" in navigator))
         return;
       inFlight = true;

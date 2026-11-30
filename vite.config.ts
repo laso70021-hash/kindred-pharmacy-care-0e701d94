@@ -35,7 +35,8 @@ export default defineConfig({
             },
           ],
         },
-        devOptions: { enabled: true, type: "module", navigateFallback: "/offline.html" },
+        // Test offline builds with build:local; caching Vite source modules breaks HMR.
+        devOptions: { enabled: false },
         workbox: {
           navigateFallback: "/pharmacy",
           navigateFallbackDenylist: [/^\/api\//, /^\/auth/, /^\/reset-password/],
