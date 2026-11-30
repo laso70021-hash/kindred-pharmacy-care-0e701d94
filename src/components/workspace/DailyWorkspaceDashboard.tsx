@@ -262,6 +262,19 @@ export function DailyWorkspaceDashboard({
       : (shift.snapshot?.shifts.filter(
           (row) => !row.ended_at && (row.status === "active" || row.status === "on_break"),
         ) ?? []);
+  const scheduleTeam = useQuery({
+    queryKey: ["shift-schedule-team", ws.id, userId, ws.role, revision, scope.branch || null],
+    queryFn: () => ShiftScheduleService.team(ws.id, scope.branch || null),
+    enabled: scope.ready && Boolean(data?.team) && hasAnyPermission(ws, "shifts.view"),
+    refetchInterval: 30_000,
+  });
+  const rosterRows = data?.team ? (scheduleTeam.data ?? []) : [];
+  const rosterByUser = new Map(rosterRows.map((row) => [row.user_id, row]));
+  for (const row of rosterRows) {
+    if (!names.has(row.user_id) && row.employee_name) names.set(row.user_id, row.employee_name);
+  }
+  const rosterUserIds = [...new Set([...activeShifts.map((row) => row.user_id), ...rosterRows.map((row) => row.user_id)])];
+  const byUser = dailySalesByUser(sales, data?.team ? rosterUserIds : []);
   const canSeeProfit = Boolean(
     data?.team && hasPermission(ws, "prices.buying", scope.branch || null),
   );

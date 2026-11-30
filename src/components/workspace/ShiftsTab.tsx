@@ -93,7 +93,12 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
 
   return (
     <div className="space-y-5">
-      <SectionHeader title="Shifts" subtitle="Start, pause, extend and hand over your shift — times come from the server clock" />
+      <SectionHeader title="Shifts" subtitle="Actual attendance and the future employee roster stay separate" />
+      <div className="flex w-fit rounded-xl bg-muted p-1" role="tablist" aria-label="Shift section">
+        <button role="tab" aria-selected={section === 'attendance'} className={`rounded-lg px-4 py-2 text-xs font-bold ${section === 'attendance' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`} onClick={() => { setSection('attendance'); window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#shifts`); }}>Attendance</button>
+        <button role="tab" aria-selected={section === 'schedule'} className={`rounded-lg px-4 py-2 text-xs font-bold ${section === 'schedule' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`} onClick={() => { setSection('schedule'); window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#shifts/schedule`); }}>{manager ? 'Schedule' : 'My Schedule'}</button>
+      </div>
+      {section === 'schedule' ? <ShiftSchedulePanel ws={ws} userId={userId} canManage={hasAnyPermission(ws, 'shifts.manage')} branches={branches} staff={staff} defaultTimezone={rules.timezone} /> : <>
       {state.isLoading && <p role="status">Loading authoritative shift information…</p>}
       {state.isError && <p role="alert" className="text-sm text-rose-700">Shift status could not be verified: {errorText(state.error)} <button className={ghostBtn} onClick={() => void state.refetch()}>Retry</button></p>}
       {state.snapshot?.scope_warning && <p role="alert" className="text-sm text-amber-800">{state.snapshot.scope_warning}</p>}
