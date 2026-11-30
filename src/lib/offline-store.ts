@@ -64,6 +64,36 @@ export async function removeOfflineCache(key: string) {
     transaction.onerror = () => reject(transaction.error);
   });
 }
+
+/** Remove retired financial snapshots and acknowledged sale payloads; never discard pending work. */
+export async function purgeBlindFinancialCache() {
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["cache", "outbox"], "readwrite");
+    const caches = tx.objectStore("cache").openCursor();
+    caches.onsuccess = () => {
+      const c = caches.result;
+      if (c) {
+        if (String(c.key).startsWith("queries:") && !String(c.key).startsWith("queries:blind-v1:"))
+          c.delete();
+        c.continue();
+      }
+    };
+    const outbox = tx.objectStore("outbox").openCursor();
+    outbox.onsuccess = () => {
+      const c = outbox.result;
+      if (c) {
+        const row = c.value as OfflineOperation;
+        if (row.kind === "sale" && row.status === "synced")
+          c.update({ ...row, payload: {}, summary: "Sale synchronized" });
+        c.continue();
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 export async function offlineOperations(userId: string): Promise<OfflineOperation[]> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -114,7 +144,13 @@ export async function patchOfflineOperation(
         return;
       }
       if (current.status === "synced" && changes.status !== "synced") return;
-      store.put({ ...current, ...changes });
+      store.put({
+        ...current,
+        ...changes,
+        ...(current.kind === "sale" && changes.status === "synced"
+          ? { payload: {}, summary: "Sale synchronized" }
+          : {}),
+      });
     };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

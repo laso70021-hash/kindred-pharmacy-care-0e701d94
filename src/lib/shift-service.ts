@@ -52,16 +52,22 @@ export const ShiftService = {
     return ok(await db.from('shift_report_deliveries').select('id,shift_id,revision,status,attempts,last_error,sent_at,created_at').eq('pharmacy_id', pid).order('created_at', { ascending: false }).limit(30)) as { id: string; shift_id: string; revision: number; status: string; attempts: number; last_error: string | null; sent_at: string | null }[];
   },
   async list(pid: string, fromIso?: string): Promise<Shift[]> {
-    let q = db.from('employee_shifts').select('*').eq('pharmacy_id', pid).order('started_at', { ascending: false }).limit(500);
-    if (fromIso) q = q.gte('started_at', fromIso);
-    return (ok(await q) as Shift[] | null) ?? [];
+    return (await this.snapshot(pid)).shifts.filter(row => !fromIso || row.started_at >= fromIso);
   },
   async mine(pid: string, uid: string): Promise<Shift | null> {
-    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('user_id', uid).is('ended_at', null).maybeSingle()) as Shift | null;
+    const mine=(await this.snapshot(pid)).mine; return mine?.user_id===uid ? mine : null;
   },
-  async pendingHandover(pid: string, uid: string): Promise<Shift | null> {
-    return ok(await db.from('employee_shifts').select('*').eq('pharmacy_id', pid).eq('handover_to', uid).is('accepted_at', null).eq('status', 'transferred').order('ended_at', { ascending: false }).limit(1).maybeSingle()) as Shift | null;
+  async pendingHandover(pid: string, _uid: string): Promise<Shift | null> {
+    const result = ok(await db.rpc('blind_shift_context', { _pharmacy: pid, _branch: null })) as {pending_handover: Shift | null};
+    return result.pending_handover;
   },
+  async blindClose(shift: string, amounts: {cash:number;mobile:number;card:number;bank:number}, notes:string, request:string, to:string|null, handover:number|null) {
+    return ok(await db.rpc('submit_blind_shift_close', {_shift:shift,_cash:amounts.cash,_mobile:amounts.mobile,_card:amounts.card,_bank:amounts.bank,_notes:notes,_request:request,_to:to,_handover_cash:handover}));
+  },
+  async reconciliation(shift:string) { return ok(await db.rpc('get_shift_reconciliation',{_shift:shift})) as import('./blind-reconciliation').Reconciliation | null; },
+  async reviewReconciliation(shift:string,revision:number,decision:'approved'|'flagged',note:string) { return ok(await db.rpc('review_shift_reconciliation',{_shift:shift,_revision:revision,_decision:decision,_note:note})); },
+  async handoverCandidates(shift:string) { return ok(await db.rpc('blind_handover_candidates',{_shift:shift})) as {user_id:string;full_name:string}[]; },
+  async declaration(shift:string) { return ok(await db.rpc('my_shift_declaration',{_shift:shift})) as import('./blind-reconciliation').Declaration | null; },
   async act(pid: string, action: 'start' | 'break' | 'resume' | 'extend' | 'end' | 'transfer', o: { branch?: string | null; minutes?: number; to?: string; note?: string } = {}) {
     return ok(await db.rpc('shift_action', { _pharmacy: pid, _action: action, _branch: o.branch || null, _minutes: o.minutes ?? null, _to_user: o.to || null, _note: o.note || null }));
   },

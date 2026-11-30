@@ -65,7 +65,7 @@ export function ShiftTeamPanel({ snapshot, now, pharmacyId, onReport }: { snapsh
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">{[
               ['Planned h', (s.scheduled_minutes / 60).toFixed(2)], ['Recorded worked h', hours(m.worked)], ['Elapsed h', hours(m.elapsed)],
               ['Break h', hours(breakSeconds(s, now))], ['Approved extra h', (s.extended_minutes / 60).toFixed(2)], ['Unapproved overtime h', hours(m.unapproved)],
-              ['Shift net sales', `TZS ${formatNumber(s.net_sales)}`], ['Transactions', String(s.sales_count)],
+              ...(snapshot.can_reconcile ? [['Shift net sales', `TZS ${formatNumber(s.net_sales)}`], ['Transactions', String(s.sales_count)]] : []),
             ].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
             <p className="text-slate-500">Last recorded activity: {date(s.last_activity_at, timezone)}. Activity is supporting evidence, not proof of worked hours.</p>
             <div className="flex flex-wrap gap-2"><button className={ghostBtn} onClick={() => onReport(s.id)}>Report</button>

@@ -26,10 +26,11 @@ type Line = { id: string; qty: number };
 
 export function PosTab({ ws }: { ws: Workspace }) {
   const pid = ws.id;
+  const finance = ((ws.role === 'owner' || ws.role === 'admin') || ws.role === 'manager') && hasPermission(ws,'reports.finance',ws.active_branch_id ?? null) && hasPermission(ws,'shifts.manage',ws.active_branch_id ?? null);
   const offline=useOffline(),online=useOnline();
   const qc = useQueryClient();
   const { products, branches, branch, setBranch, key } = useInventoryScope(ws, true);
-  const { data: sales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : []), enabled: !!branch });
+  const { data: sales = [] } = useQuery({ queryKey: key('sales',branch), queryFn: () => WorkspaceService.getSales(pid,branch ? [branch] : []), enabled: !!branch && finance });
   const open = branches.filter((b) => b.is_active);
   const [q, setQ] = useState('');
   const [cart, setCart] = useState<Line[]>([]);
@@ -101,9 +102,9 @@ export function PosTab({ ws }: { ws: Workspace }) {
         <div className="relative flex-1"><Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
           <input autoFocus className={`${inputCls} pl-9`} placeholder="Search name or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <InventoryBranchSelect branches={open} className={`${inputCls} sm:w-52`} value={branch} onChange={setBranch} allowAll={false} />
-        <button className={ghostBtn} onClick={() => setDrawer((v) => !v)}><Wallet className="w-3.5 h-3.5" /> Cash drawer</button>
+        {finance && <button className={ghostBtn} onClick={() => setDrawer((v) => !v)}><Wallet className="w-3.5 h-3.5" /> Cash drawer</button>}
       </div>
-      {drawer && shiftState.now !== null && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && businessDayKey(s.created_at,shiftState.snapshot?.rules.timezone) === businessDayKey(shiftState.now ?? s.created_at,shiftState.snapshot?.rules.timezone))} />}
+      {finance && drawer && shiftState.now !== null && <CashDrawer sales={sales.filter((s) => s.branch_id === branch && businessDayKey(s.created_at,shiftState.snapshot?.rules.timezone) === businessDayKey(shiftState.now ?? s.created_at,shiftState.snapshot?.rules.timezone))} />}
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-start">
         {open.length === 0 ? <Empty>Add a branch first — sales come out of a branch's stock.</Empty> : shown.length === 0 ? <Empty>No in-stock products in this branch.</Empty> : (

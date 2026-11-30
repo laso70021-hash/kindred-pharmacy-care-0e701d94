@@ -1,3 +1,4 @@
+import { ShiftReconciliationPanel } from './ShiftReconciliationPanel';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -50,13 +51,12 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const name = (id: string | null) => shifts.find(s => s.user_id === id)?.employee_name || staff.find(s => s.user_id === id)?.full_name || (id === userId ? 'You' : `Unresolved employee (${id ?? 'missing ID'})`);
   useEffect(() => { setBranch(ws.active_branch_id || ''); }, [ws.active_branch_id]);
   const pendingId = pending?.id;
-  const pendingCash = pending?.handover_cash;
   useEffect(() => {
     if (pendingId) {
-      setReceivedCash(String(pendingCash ?? 0));
+      setReceivedCash('');
       setReceivedNote('');
     }
-  }, [pendingId, pendingCash]);
+  }, [pendingId]);
 
   const act = async (a: Parameters<typeof ShiftService.act>[1], o: Parameters<typeof ShiftService.act>[2] = {}, msg = 'Saved') => {
     setBusy(true);
@@ -78,8 +78,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
   const receivedAmount = receivedCash === '' || !Number.isFinite(Number(receivedCash)) ? null : Number(receivedCash);
-  const receivedMismatch = pending && receivedAmount !== null && receivedAmount !== Number(pending.handover_cash ?? 0);
-  const receivedNeedsNote = Boolean(receivedMismatch && !receivedNote.trim());
+  const receivedNeedsNote = false;
   const openingAmount = Number(openingCash);
   const canStart = Boolean(state.snapshot && !state.stale && !state.isError && (branch || pending || hasPermission(ws,'shifts.view',null,true))) && Number.isFinite(planned) && planned >= 1 && planned <= 16
     && (pending ? receivedAmount !== null && receivedAmount >= 0 && !receivedNeedsNote
@@ -96,7 +95,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
       {state.isError && <p role="alert" className="text-sm text-rose-700">Shift status could not be verified: {errorText(state.error)} <button className={ghostBtn} onClick={() => void state.refetch()}>Retry</button></p>}
       {state.snapshot?.scope_warning && <p role="alert" className="text-sm text-amber-800">{state.snapshot.scope_warning}</p>}
       {state.stale && <p role="status" className="text-sm text-amber-800">Offline or stale shift information. Reconnect before starting or changing a shift.</p>}
-      {pending && !mine && <div className="text-xs bg-blue-50 border border-blue-200 text-blue-900 rounded-xl px-4 py-2.5 font-semibold">{name(pending.user_id)} handed a shift to you at {fmt(pending.ended_at)}. Confirm the cash received to start your shift. Handover cash: {money(pending.handover_cash)}. {noteText(pending.handover_notes) !== '—' ? `Details: ${noteText(pending.handover_notes)}` : ''}</div>}
+      {pending && !mine && <div className="text-xs bg-blue-50 border border-blue-200 text-blue-900 rounded-xl px-4 py-2.5 font-semibold">A shift was handed to you at {fmt(pending.ended_at)}. Confirm the cash received to start your shift.</div>}
       <div className={`${cardCls} p-5`}>
         {!mine ? (
           <div className="space-y-3">
@@ -110,7 +109,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
               {pending && <Field label="Cash received (TZS)"><input type="number" min={0} step={1} className={`${inputCls} w-36`} value={receivedCash} onChange={(e) => setReceivedCash(e.target.value)} /></Field>}
               <button className={primaryBtn} disabled={busy || !canStart} onClick={() => void startShift()}><Play className="w-3.5 h-3.5" /> {pending ? 'Accept handover' : 'Start shift'}</button>
             </div>
-            {pending && receivedNeedsNote && <Field label="Explain the difference in cash received (required)"><textarea className={inputCls} rows={2} value={receivedNote} onChange={(e) => setReceivedNote(e.target.value)} /></Field>}
+            {pending && <Field label="Handover receipt notes (optional)"><textarea className={inputCls} rows={2} value={receivedNote} onChange={(e) => setReceivedNote(e.target.value)} /></Field>}
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -160,7 +159,8 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
         </div></Modal>}
       {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
       {report && state.snapshot && !shifts.some(s=>s.id===report) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">This report is not in the current branch’s most recent 500 visible shifts. Select the matching branch or ask the owner to review access. <button className={ghostBtn} onClick={()=>setReport(null)}>Dismiss</button></div>}
-      {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
+      {report && !state.snapshot?.can_reconcile && shifts.some(s=>s.id===report&&s.user_id===userId) && <AttendanceReport ws={ws} shift={shifts.find(s=>s.id===report)!} onClose={()=>setReport(null)} />}
+      {report && state.snapshot?.can_reconcile && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
     </div>);
 }
 
@@ -228,10 +228,21 @@ function ShiftReport({ ws, shift, name, now, rules, canReview, onClose }: { ws: 
         <p className="text-xs text-slate-500">Approving confirms the original recorded hours after verification. It does not shorten or rewrite historical timestamps.</p>
         <div className="flex flex-wrap gap-2">{(['approved','flagged','explanation_requested'] as const).map(decision=><button key={decision} className={ghostBtn} disabled={reviewing || !reviewNote.trim()} onClick={async()=>{setReviewing(true);try{await ShiftService.review(shift.id,decision,reviewNote);toast.success('Review and audit record saved');await qc.invalidateQueries({queryKey:['shift',ws.id]});}catch(err){toast.error(errorText(err));}finally{setReviewing(false);}}}>{decision==='approved'?'Approve verified hours':decision==='flagged'?'Flag for review':'Request explanation'}</button>)}</div>
       </div>}
+      <ShiftReconciliationPanel shiftId={shift.id} pharmacyId={ws.id} />
       <dl className="divide-y divide-slate-100 text-sm">{rows.map(([k, v]) => <div key={k} className="py-2 flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className="font-bold text-slate-900 text-right">{v}</dd></div>)}</dl>
     </div>
     <div className="shrink-0 flex justify-end border-t border-slate-200 p-4">
       <button className={primaryBtn} onClick={() => window.print()}>Print</button>
     </div>
   </Modal>;
+}
+
+function AttendanceReport({ws,shift,onClose}:{ws:Workspace;shift:ManagedShift;onClose:()=>void}) {
+ const declaration=useQuery({queryKey:['shift',ws.id,'declaration',shift.id],queryFn:()=>ShiftService.declaration(shift.id)});
+ return <Modal title="My shift record" onClose={onClose} contained><div className="p-5 min-h-0 overflow-y-auto space-y-3">
+ <p>Shift {shift.shift_number||shift.id.slice(0,8)} · {STATUS[shift.status]}</p><p>Started {new Date(shift.started_at).toLocaleString()}</p>
+ {shift.ended_at&&<p>Ended {new Date(shift.ended_at).toLocaleString()}</p>}
+ {declaration.error&&<p role="alert">Could not load your declaration.</p>}
+ {declaration.data&&<><h3 className="font-bold">Your locked declaration</h3>{(['cash','mobile','card','bank'] as const).map(k=><p key={k}>{k}: {money(declaration.data![k])}</p>)}<p>{declaration.data.notes}</p></>}
+ <p className="text-xs text-slate-500">Recorded sales and reconciliation results are confidential to authorized management.</p></div><div className="p-4 border-t"><button className={primaryBtn} onClick={onClose}>Close</button></div></Modal>;
 }

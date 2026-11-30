@@ -25,7 +25,7 @@ export interface ManagedShift extends Shift {
 }
 export interface ShiftSnapshot {
   server_time: string; mine: Shift | null; shifts: ManagedShift[]; rules: ShiftRules;
-  owner: boolean; can_manage: boolean; branches: { id: string; name: string; is_active: boolean }[];
+  owner: boolean; can_manage: boolean; can_reconcile?: boolean; branches: { id: string; name: string; is_active: boolean }[];
   scope_warning?: string | null;
 }
 export function shiftHours(s: Shift & { requires_review?: boolean }, now: number, rules = DEFAULT_SHIFT_RULES) {

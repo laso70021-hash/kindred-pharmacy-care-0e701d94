@@ -68,7 +68,7 @@ it("handles DST lengths and matches PostgreSQL overlap disambiguation", () => {
     "2026-11-01T06:30:00.000Z",
   );
 });
-it("keeps cashier sales personal and hides financial modules from stock and delivery roles", () => {
+it("hides recorded financial totals from cashiers and operational staff", () => {
   const base = {
     business_type: "pharmacy",
     status: "active",
@@ -80,7 +80,7 @@ it("keeps cashier sales personal and hides financial modules from stock and deli
     },
   } as unknown as Workspace;
   expect(dailyCapabilities({ ...base, role: "cashier" }, "b")).toMatchObject({
-    sales: true,
+    sales: false,
     team: false,
     inventory: true,
     rider: false,

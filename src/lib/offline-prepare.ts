@@ -10,7 +10,6 @@ const kinds = new Set([
   "branches",
   "entry-products",
   "entry-refs",
-  "sales",
   "expenses",
 ]);
 export const persistableQuery = (key: readonly unknown[]) =>
@@ -49,7 +48,10 @@ export async function prepareOfflineWorkspace(qc: QueryClient, userId: string, w
       });
       prepared++;
     }
-    if (hasPermission(ws, "sales.history", branch.id))
+    if (
+      (ws.role === "owner" || ws.role === "admin" || ws.role === "manager") &&
+      hasPermission(ws, "sales.history", branch.id)
+    )
       await qc.fetchQuery({
         queryKey: key("sales", branch.id),
         queryFn: () => WorkspaceService.getSales(ws.id, [branch.id]),
@@ -70,7 +72,7 @@ export async function prepareOfflineWorkspace(qc: QueryClient, userId: string, w
       queryKey: ["ws", ws.id, "expenses"],
       queryFn: () => WorkspaceService.getExpenses(ws.id),
     });
-  await writeOfflineCache(`queries:${userId}`, {
+  await writeOfflineCache(`queries:blind-v1:${userId}`, {
     savedAt: Date.now(),
     state: dehydrate(qc, {
       shouldDehydrateQuery: (q) => q.state.status === "success" && persistableQuery(q.queryKey),

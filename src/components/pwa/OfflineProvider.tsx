@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useOnline } from "@/hooks/useOnline";
 import {
   addOfflineOperation,
+  purgeBlindFinancialCache,
   offlineOperations,
   patchOfflineOperation,
   replaceRejectedOperation,
@@ -72,8 +73,9 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     setRestored(null);
     void (async () => {
       try {
+        await purgeBlindFinancialCache();
         const saved = await readOfflineCache<{ savedAt: number; state: DehydratedState }>(
-          `queries:${uid}`,
+          `queries:blind-v1:${uid}`,
         );
         if (!active) return;
         qc.clear();
@@ -109,7 +111,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             return;
           clearTimeout(timer);
           timer = setTimeout(() => {
-            void writeOfflineCache(`queries:${uid}`, {
+            void writeOfflineCache(`queries:blind-v1:${uid}`, {
               savedAt: Date.now(),
               state: dehydrate(qc, {
                 shouldDehydrateQuery: (q) =>

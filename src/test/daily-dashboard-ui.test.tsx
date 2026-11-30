@@ -131,7 +131,7 @@ it("starts with one business day and changing the reporting date changes both qu
     ),
   );
 });
-it("cashiers see their personal sales without team or profit panels", async () => {
+it("cashiers never see recorded sales even if stale data is supplied", async () => {
   mocks.data!.team = false;
   mount({
     role: "cashier",
@@ -143,7 +143,8 @@ it("cashiers see their personal sales without team or profit panels", async () =
       revision: "1",
     },
   });
-  await screen.findByRole("heading", { name: "My Sales" });
+  await screen.findByTestId("daily-workspace-dashboard");
+  expect(screen.queryByRole("heading", { name: "My Sales" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Sales by User" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Top Products by Profit" })).toBeNull();
 });
