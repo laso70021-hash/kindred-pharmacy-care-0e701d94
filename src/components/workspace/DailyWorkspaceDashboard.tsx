@@ -628,6 +628,7 @@ export function DailyWorkspaceDashboard({
                   <tbody>
                     {byUser.map((row, i) => {
                       const active = activeShifts.find((s) => s.user_id === row.id);
+                      const roster = active ? null : rosterBadge(rosterByUser.get(row.id));
                       return (
                         <tr key={row.id} className="border-b border-slate-100">
                           <td className="p-3 font-semibold">
@@ -635,6 +636,11 @@ export function DailyWorkspaceDashboard({
                             {active && (
                               <span className="ml-1 rounded-full bg-green-100 px-1.5 py-1 text-[9px] text-green-800">
                                 {active.status === "on_break" ? "On Break Now" : "On Shift Now"}
+                              </span>
+                            )}
+                            {roster && (
+                              <span className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
+                                {roster.kind === "upcoming" ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}` : roster.text}
                               </span>
                             )}
                           </td>

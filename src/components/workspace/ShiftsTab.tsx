@@ -168,6 +168,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
       {closing && mine && <CloseShiftModal ws={ws} userId={userId} shift={mine} mode={closing} onClose={() => setClosing(null)} />}
       {report && state.snapshot && !shifts.some(s=>s.id===report) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">This report is not in the current branch’s most recent 500 visible shifts. Select the matching branch or ask the owner to review access. <button className={ghostBtn} onClick={()=>setReport(null)}>Dismiss</button></div>}
       {report && shifts.some((s) => s.id === report) && <ShiftReport ws={ws} shift={shifts.find((s) => s.id === report)!} name={name} now={now} rules={rules} canReview={manager} onClose={() => setReport(null)} />}
+      </>}
     </div>);
 }
 
