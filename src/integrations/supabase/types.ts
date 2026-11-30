@@ -2723,6 +2723,57 @@ export type Database = {
           },
         ]
       }
+      shift_schedule_requests: {
+        Row: {
+          actor_id: string
+          created_at: string
+          expected_revision: number | null
+          id: string
+          idempotency_key: string
+          input: Json
+          result_occurrence_count: number | null
+          result_revision: number | null
+          result_schedule_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          expected_revision?: number | null
+          id?: string
+          idempotency_key: string
+          input: Json
+          result_occurrence_count?: number | null
+          result_revision?: number | null
+          result_schedule_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          expected_revision?: number | null
+          id?: string
+          idempotency_key?: string
+          input?: Json
+          result_occurrence_count?: number | null
+          result_revision?: number | null
+          result_schedule_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_requests_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_requests_result_schedule_id_fkey"
+            columns: ["result_schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_schedules: {
         Row: {
           branch_id: string
@@ -4296,6 +4347,19 @@ export type Database = {
         Returns: undefined
       }
       save_shift_schedule: {
+        Args: {
+          _expected_revision?: number
+          _idempotency_key?: string
+          _input: Json
+        }
+        Returns: {
+          occurrence_count: number
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
+      save_shift_schedule_internal: {
         Args: {
           _expected_revision?: number
           _idempotency_key?: string
