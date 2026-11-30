@@ -306,8 +306,9 @@ function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, 
           <Field label="Employee"><select required className={inputCls} value={input.user_id} onChange={(event) => update({ user_id: event.target.value })}>{eligibleStaff.map((person) => <option key={person.user_id} value={person.user_id}>{person.full_name} · {person.role.replaceAll('_', ' ')}</option>)}</select></Field>
           <Field label="Branch"><select required className={inputCls} value={input.branch_id} onChange={(event) => {
             const branchId = event.target.value;
-            const employee = employeeHasBranch({ user_id: input.user_id } as WsStaff, branchId) && eligibleStaff.some((person) => person.user_id === input.user_id);
-            update({ branch_id: branchId, ...(employee ? {} : { user_id: staff.find((person) => employeeHasBranch(person, branchId))?.user_id ?? '' }) });
+            const current = staff.find((person) => person.user_id === input.user_id);
+            const keepEmployee = Boolean(current && employeeHasBranch(current, branchId));
+            update({ branch_id: branchId, ...(keepEmployee ? {} : { user_id: staff.find((person) => employeeHasBranch(person, branchId))?.user_id ?? '' }) });
           }}>{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           <Field label="Business timezone"><input required className={inputCls} value={input.timezone} onChange={(event) => update({ timezone: event.target.value.trim() })} /></Field>
           <Field label="Shift label"><select className={inputCls} value={input.shift_label ?? ''} onChange={(event) => update({ shift_label: (event.target.value || null) as ShiftLabel | null })}><option value="">No label</option>{(['morning', 'afternoon', 'evening', 'night'] as const).map((label) => <option key={label} value={label}>{label}</option>)}</select></Field>

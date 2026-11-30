@@ -229,7 +229,6 @@ export function DailyWorkspaceDashboard({
     .reduce((sum, row) => sum + row.amount, 0);
   const supplier = ws.business_type === "supplier";
   const actualSales = data?.salesAllowed === true;
-  const byUser = dailySalesByUser(sales);
   const localDay = now !== null && period ? businessDayKey(now, period.timezone) : "";
   const batches = (stock.data?.batches ?? []).map((batch) => ({
     ...batch,

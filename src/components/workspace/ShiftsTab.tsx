@@ -48,7 +48,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const [mins, setMins] = useState(30); const [note, setNote] = useState('');
   const [closing, setClosing] = useState<null | 'end' | 'transfer'>(null);
   const [busy, setBusy] = useState(false); const [report, setReport] = useState<string | null>(null);
-  useEffect(() => { const open = () => { const match = /^#shifts\/([a-zA-Z0-9-]+)$/.exec(window.location.hash); if (match) setReport(match[1]!); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
+  useEffect(() => { const open = () => { if (window.location.hash === '#shifts/schedule') setSection('schedule'); const match = /^#shifts\/([a-zA-Z0-9-]+)$/.exec(window.location.hash); if (match) { setSection('attendance'); setReport(match[1]!); } }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
   const name = (id: string | null) => shifts.find(s => s.user_id === id)?.employee_name || staff.find(s => s.user_id === id)?.full_name || (id === userId ? 'You' : `Unresolved employee (${id ?? 'missing ID'})`);
   useEffect(() => { setBranch(ws.active_branch_id || ''); }, [ws.active_branch_id]);
   const pendingId = pending?.id;
