@@ -89,6 +89,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
   const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
+    if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
     if(!ws.access)return item.show;
     const organization=['settings','expenses','ai-reports'].includes(item.id)||ws.business_type==='supplier'&&['orders','payments','reports','messages','invoices','demand'].includes(item.id);
     return hasPermission(ws,modulePermissions[item.id]??'dashboard.view',organization?null:ws.active_branch_id??null);
