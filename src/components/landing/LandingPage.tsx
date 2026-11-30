@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { PricingSection } from './PricingSection';
 import { AccountMenu } from '@/components/account/AccountMenu';
 import ContactSection from './ContactSection';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
@@ -43,7 +43,6 @@ import {
 import { SubscriptionPlan } from '@/lib/pharmacy-types';
 import { formatNumber } from '@/lib/utils';
 import { BRAND, telHref } from '@/lib/brand';
-import { TRIAL_DAYS, yearlyPrice } from '@/lib/billing';
 
 interface LandingPageProps {
   onOpenDashboard: () => void;
@@ -60,7 +59,6 @@ interface LandingPageProps {
 }
 
 export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, isSignedIn, plans, stats }: LandingPageProps) {
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const goContact = () => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
 
   const roles = [
@@ -102,6 +100,10 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
   ];
 
   const features = [
+    { title: 'Employee Shift Scheduling', desc: 'Plan working days, rotating shifts, OFF days and leave. Employees see their own schedule; attendance remains separately recorded.', icon: Users, color: 'bg-blue-50 text-blue-600' },
+    { title: 'Blind Shift Closing', desc: 'Cashiers declare collected money independently. Authorized management reviews recorded totals, differences and handover history.', icon: ShieldCheck, color: 'bg-emerald-50 text-emerald-600' },
+    { title: 'Live Branch Performance', desc: 'Follow daily sales, sales by employee and actual shift status across the branches your role permits.', icon: LineChart, color: 'bg-purple-50 text-purple-600' },
+    { title: 'Business Hours & Notifications', desc: 'Owners configure weekly hours, overnight opening and branch overrides. Receive live in-app updates for business events and schedules.', icon: Building2, color: 'bg-blue-50 text-blue-600' },
     {
       title: 'AI Prescription Assistant',
       desc: 'Scan, type or speak a prescription (STT/TTT) and get medicine matches, dosage info and stock availability.',
@@ -600,134 +602,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
         </div>
       </section>
 
-      {/* Subscription Pricing */}
-      <section id="pricing" className="py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Simple & Flexible Subscription Plans
-            </h2>
-            <p className="text-base text-slate-600 mt-2">
-              Choose a plan that fits your pharmacy size and unlock more AI features.
-            </p>
-
-            {/* Toggle Monthly / Annual */}
-            <div className="inline-flex items-center gap-3 p-1.5 bg-slate-100 rounded-full mt-6 border border-slate-200">
-              <button
-                onClick={() => setBillingCycle('monthly')}
-                className={`px-5 py-2 rounded-full text-xs font-bold transition-all ${
-                  billingCycle === 'monthly'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Monthly equivalent
-              </button>
-              <button
-                onClick={() => setBillingCycle('annual')}
-                className={`px-5 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  billingCycle === 'annual'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>Yearly</span>
-                <span className="bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                  Save with yearly billing
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5 items-stretch">
-            {plans.map((plan) => {
-              const isPopular = plan.slug === 'professional';
-              const isCustom = plan.price_tzs_monthly === 0 && plan.price_tzs_annual === 0;
-              const yearly = yearlyPrice(plan);
-              const original = plan.price_tzs_monthly * 12;
-              const savedMonths = plan.price_tzs_monthly ? Math.round((original - yearly) / plan.price_tzs_monthly) : 0;
-              const blurb: Record<string, string> = {
-                starter: 'Best for a single outlet (ADDO or cosmetic shop)',
-                growth: 'Best for retail only pharmacy',
-                professional: 'Best for wholesale and retail pharmacy',
-                network: 'Best for multi-branch pharmacies with up to 6 pharmacies',
-                enterprise: 'For pharmacy chains & hospitals',
-              };
-
-              return (
-                <div
-                  key={plan.id}
-                  className={`rounded-2xl p-6 flex flex-col bg-white relative transition-all ${
-                    isPopular
-                      ? 'border-2 border-blue-600 shadow-xl'
-                      : 'border border-slate-200 shadow-sm hover:shadow-md'
-                  }`}
-                >
-                  {isPopular && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                      Most Popular
-                    </div>
-                  )}
-                  <div className="text-center">
-                    <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
-                      {TRIAL_DAYS}-Day Free Trial
-                    </span>
-                    <h3 className="font-extrabold text-lg text-slate-900 uppercase mt-3">{plan.name}</h3>
-                    <p className="text-xs text-slate-500 mt-1 min-h-[32px]">{blurb[plan.slug] ?? ''}</p>
-                    <div className="mt-4 mb-5 min-h-[96px]">
-                      {isCustom ? (
-                        <>
-                          <div className="text-xs text-slate-500">Custom pricing</div>
-                          <div className="text-2xl font-black text-blue-600 mt-1">Contact Sales</div>
-                        </>
-                      ) : billingCycle === 'monthly' ? (
-                        <>
-                          <div className="text-xs text-slate-500">Monthly equivalent</div>
-                          <div className="text-2xl font-black text-blue-600 mt-1">TZS {formatNumber(Math.round(yearly / 12))}/=</div>
-                          <div className="text-xs text-slate-600 mt-1">Billed yearly: TZS {formatNumber(yearly)}</div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="text-xs text-slate-500">Yearly subscription</div>
-                          <div className="text-2xl font-black text-blue-600 mt-1">TZS {formatNumber(yearly)}/=</div>
-                          {savedMonths > 0 && (
-                            <span className="inline-block mt-1 bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
-                              {savedMonths} {savedMonths === 1 ? 'month' : 'months'} free
-                            </span>
-                          )}
-                          <div className="text-xs text-slate-600 mt-1">
-                            {original > yearly && <span className="line-through text-slate-400">TZS {formatNumber(original)} · </span>}per year
-                          </div>
-                          {original > yearly && <div className="text-[11px] text-emerald-600 font-semibold">You save TZS {formatNumber(original - yearly)}</div>}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">What's included</div>
-                  <p className="text-sm text-slate-600 mb-3">{plan.max_branches > 0 ? `Up to ${plan.max_branches} branch${plan.max_branches === 1 ? '' : 'es'}` : 'Custom branch allowance'} · {plan.max_employees > 0 ? `${plan.max_employees} staff seats` : 'Custom staff allowance'}</p>
-                  <div className="space-y-2 flex-1">
-                    {plan.features.map((feature, fIdx) => (
-                      <div key={fIdx} className="flex items-start gap-2 text-xs text-slate-700">
-                        <Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5 stroke-[2.5]" />
-                        <span>{feature}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => (isCustom ? (window.location.href = `mailto:${BRAND.enterpriseEmail}?subject=Enterprise%20Elite%20enquiry`) : onChoosePlan(plan.slug))}
-                    className="mt-6 w-full py-3 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all"
-                  >
-                    {isCustom ? 'Request Enterprise Trial' : 'Start Free Trial'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <p className="text-center text-xs text-slate-500 mt-6">
-            Your {TRIAL_DAYS}-day free trial starts after approval. No payment during the trial. Paid plans are billed yearly; an administrator confirms your payment to activate the paid year.
-          </p>
-        </div>
-      </section>
+      <PricingSection plans={plans} onChoosePlan={onChoosePlan} onContact={goContact} />
 
       {/* Final CTA Banner */}
       <section className="py-16 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 text-white">

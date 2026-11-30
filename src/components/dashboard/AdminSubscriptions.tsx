@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CheckoutSettings } from './CheckoutSettings';
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PharmacyService } from "@/lib/pharmacy-service";
@@ -6,6 +7,7 @@ import type { BusinessRegistration, SubscriptionPlan } from "@/lib/pharmacy-type
 import { paymentMethodLabel, type AccountStatus } from "@/lib/billing";
 import {
   billingDay,
+  adminTermEstimate,
   billingYears,
   draftExpiry,
   matchesBillingBusiness,
@@ -56,6 +58,7 @@ export function AdminSubscriptions({
   };
   return (
     <div className="space-y-5 min-w-0">
+      <CheckoutSettings />
       <section className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-2xs space-y-4">
         <div className="flex flex-wrap justify-between gap-3">
           <div>
@@ -87,7 +90,7 @@ export function AdminSubscriptions({
                 {[
                   "Business / Contact",
                   "Plan",
-                  "Annual price",
+                  "Price / Selected term",
                   "Billing status",
                   "End date (EAT)",
                   "Reason / Actions",
@@ -327,6 +330,7 @@ function SubscriptionRow({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const chosen = plans.find((p) => p.id === draft.plan);
+  const estimate = draft.status==='active' ? adminTermEstimate(r,chosen,draft.ends) : null;
   const dirty =
     draft.plan !== initial.plan || draft.status !== initial.status || draft.ends !== initial.ends;
   const patch = (changes: Partial<SubscriptionDraft>) => {
@@ -411,11 +415,12 @@ function SubscriptionRow({
       </td>
       <td className="p-2 min-w-28">
         {chosen
-          ? money(chosen.price_tzs_annual || chosen.price_tzs_monthly * 12)
+          ? money(r.payments.some(p=>p.status==='confirmed') ? chosen.price_tzs_monthly*12 || chosen.price_tzs_annual : chosen.price_tzs_annual || chosen.price_tzs_monthly * 12)
           : r.yearly_price
             ? money(r.yearly_price)
             : "Custom"}
-        <div className="text-[10px] text-slate-400">Reference annual price</div>
+        <div className="text-[10px] text-slate-400">{r.payments.some(p=>p.status==='confirmed')?'Renewal annual rate':'First-year annual offer'}</div>
+        {estimate && <div className="text-[11px] font-bold text-blue-700 mt-2">Selected {estimate.months} months: {money(estimate.amount)}<div className="text-[10px] font-normal text-slate-500">Estimate only · no payment recorded</div></div>}
       </td>
       <td className="p-2">
         <select

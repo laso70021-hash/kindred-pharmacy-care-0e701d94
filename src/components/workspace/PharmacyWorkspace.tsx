@@ -1,4 +1,5 @@
 import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
+import { BusinessBilling } from '@/components/account/BusinessBilling';
 import { TrialCountdownBadge } from './TrialCountdownBadge';
 import { BusinessSettings } from './BusinessSettings';
 import { BusinessOperatingStatus } from './BusinessOperatingStatus';
@@ -89,6 +90,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
   const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
+    if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
     if(!ws.access)return item.show;
     const organization=['settings','expenses','ai-reports'].includes(item.id)||ws.business_type==='supplier'&&['orders','payments','reports','messages','invoices','demand'].includes(item.id);
@@ -114,6 +116,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Team', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
     { s: 'Team', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
     { s: 'Supplier Portal', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: true },
+    { s: 'Team', id: 'billing', label: 'Billing & Subscription', Icon: DollarSign, show: ws.role === 'owner' },
     { s: 'Team', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
   ].filter(permittedModule);
 
@@ -138,6 +141,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Operations', id: 'expenses', label: 'Expenses', Icon: DollarSign, show: can(ws, 'viewFinance', ws.status) },
     { s: 'Insights & Reports', id: 'sales-reports', label: 'Sales Reports', Icon: BarChart3, show: true },
     { s: 'Insights & Reports', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role==='owner'||ws.role==='admin' },
+    { s: 'System', id: 'billing', label: 'Billing & Subscription', Icon: DollarSign, show: ws.role === 'owner' },
     { s: 'System', id: 'settings', label: 'Settings', Icon: GitBranch, show: ws.role === 'owner' || ws.role === 'admin' },
   ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
@@ -221,6 +225,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
           {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
           {tab === 'pos' && <PosTab ws={ws} />}
+          {tab === 'billing' && ws.role==='owner' && <BusinessBilling pharmacyId={ws.id} userId={userId} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
           {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="ai"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
           {tab === 'rx' && <DispenserTab ws={ws} userId={userId} />}

@@ -54,6 +54,35 @@ import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles
 const supabase = typedSupabase as unknown as SupabaseClient;
 
 export class PharmacyService {
+  static async checkoutSettings(): Promise<import('./subscription-checkout').CheckoutSettings> {
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('get_subscription_checkout_settings');
+    if(error)throw new Error(error.message); return data;
+  }
+  static async saveCheckoutSettings(s: import('./subscription-checkout').CheckoutSettings): Promise<void> {
+    const {error}=await (typedSupabase as SupabaseClient).rpc('admin_save_checkout_settings',{_accounts:s.accounts,_qr_path:s.qr_path,_instructions:s.instructions});
+    if(error)throw new Error(error.message);
+  }
+  static async uploadBillingQR(file:File): Promise<string> {
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw new Error('Choose PNG, JPG or WebP up to 5 MB');
+    const path=`qr-${crypto.randomUUID()}.${file.type==='image/jpeg'?'jpg':file.type.split('/')[1]}`;
+    const {error}=await supabase.storage.from('billing-assets').upload(path,file,{contentType:file.type});
+    if(error)throw new Error(error.message); return path;
+  }
+  static async billingQR(path:string): Promise<string> {
+    const {data,error}=await supabase.storage.from('billing-assets').createSignedUrl(path,300);
+    if(error)throw new Error(error.message);return data.signedUrl;
+  }
+  static async checkoutQuote(id:string,plan:string,months:number):Promise<import('./subscription-checkout').CheckoutQuote> {
+    const {data,error}=await (typedSupabase as SupabaseClient).rpc('subscription_checkout_quote',{_pharmacy:id,_plan_slug:plan,_months:months});
+    if(error)throw new Error(error.message);return data;
+  }
+  static async ownerBilling(id:string):Promise<BusinessRegistration> {
+    const {data,error}=await supabase.from('pharmacies').select(this.registrationSelect).eq('id',id).single();
+    if(error)throw new Error(error.message);
+    const {data:auth,error:authError}=await supabase.auth.getUser();
+    if(authError||data.owner_id!==auth.user?.id)throw new Error('Business owner required');
+    return this.mapRegistration(data);
+  }
   static async getAdminProductSales(): Promise<{ id: string; productId: string; name: string; amount: number; createdAt: string }[]> {
     const { data, error } = await allRows((from, to) => supabase.from('sale_items')
       .select('id,product_id,total_price,sales!inner(created_at),products(name)').order('id').range(from, to));
@@ -980,6 +1009,7 @@ export class PharmacyService {
         pharmacy_id: p.pharmacy_id,
         plan_id: p.plan_id ?? null,
         amount_tzs: Number(p.amount_tzs) || 0,
+        period_months: Number(p.period_months) || 12,
         method: p.method || 'mobile_money',
         reference: p.reference ?? null,
         receipt_path: p.receipt_path ?? null,
@@ -1055,6 +1085,8 @@ export class PharmacyService {
     method: string;
     reference: string;
     file?: File | null;
+    months?: number;
+    expectedAmount?: number;
   }): Promise<void> {
     let receiptPath = '';
     if (args.file) {
@@ -1065,9 +1097,12 @@ export class PharmacyService {
         .upload(receiptPath, args.file, { contentType: args.file.type || 'application/octet-stream' });
       if (upErr) throw new Error(`Receipt upload failed: ${upErr.message}`);
     }
-    const { error } = await supabase.rpc('submit_subscription_payment', {
-      _pharmacy_id: args.pharmacyId,
+    const quote = args.expectedAmount ?? (await this.checkoutQuote(args.pharmacyId,args.planSlug,args.months??12)).amount;
+    const { error } = await (typedSupabase as SupabaseClient).rpc('submit_subscription_checkout', {
+      _pharmacy: args.pharmacyId,
       _plan_slug: args.planSlug,
+      _months: args.months??12,
+      _expected_amount: quote,
       _method: args.method,
       _reference: args.reference,
       _receipt_path: receiptPath,

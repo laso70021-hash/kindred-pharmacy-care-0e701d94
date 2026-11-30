@@ -1,10 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Truck, Check, ArrowLeft, ArrowRight, Sparkles, Upload } from "lucide-react";
+import { Building2, Truck, Check, ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import { PharmacyService } from "@/lib/pharmacy-service";
 import { formatNumber } from "@/lib/utils";
 import {
-  PAYMENT_METHODS,
   TRIAL_DAYS,
   isCustomPriced,
   offersTrial,
@@ -56,9 +55,6 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   const [tin, setTin] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [payMethod, setPayMethod] = useState<string>("mpesa");
-  const [payRef, setPayRef] = useState("");
-  const [receipt, setReceipt] = useState<File | null>(null);
 
   const plan = useMemo(() => plans.find((p) => p.slug === planSlug) || plans[0], [plans, planSlug]);
   const billingChoice = resolveBillingChoice(plan?.slug || planSlug, billing);
@@ -85,11 +81,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       address: address.trim(),
       registration_number: regNumber.trim(),
       tax_number: tin.trim(),
-      ...(billingChoice === "annual" && payRef.trim()
-        ? { payment_method: payMethod, payment_reference: payRef.trim() }
-        : {}),
     };
-    await onSubmit({ registration, account: { fullName: ownerName.trim(), email, password }, receipt });
+    await onSubmit({ registration, account: { fullName: ownerName.trim(), email, password }, receipt: null });
   };
 
   return (
@@ -187,10 +180,10 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
                     ) : (
                       <>
                         <div className="text-lg font-black text-slate-900 mt-1">
-                          TZS {formatNumber(yearly)} <span className="text-xs font-semibold text-slate-500">/ year</span>
+                          TZS {formatNumber(yearly)} <span className="text-xs font-semibold text-slate-500">/ first year</span>
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          TZS {formatNumber(p.price_tzs_monthly)}/month
+                          TZS {formatNumber(p.price_tzs_monthly)}/month · renews at TZS {formatNumber(p.price_tzs_monthly*12)}/year
                           {saving > 0 && <span className="text-emerald-600 font-semibold"> · save TZS {formatNumber(saving)}</span>}
                         </div>
                       </>
@@ -303,43 +296,19 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
               label="Billing"
               value={
                 billingChoice === "trial"
-                  ? `Free ${TRIAL_DAYS}-day trial, then TZS ${formatNumber(amount)} / year`
+                  ? `Free ${TRIAL_DAYS}-day trial; first annual offer TZS ${formatNumber(amount)}`
                   : customPriced
                     ? "Custom yearly price — our team will contact you"
-                    : `TZS ${formatNumber(amount)} / year`
+                    : `TZS ${formatNumber(amount)} / first year`
               }
             />
           </div>
 
           {billingChoice === "annual" && !customPriced && (
-            <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 space-y-3">
-              <div className="font-bold text-sm text-slate-900">Yearly payment — TZS {formatNumber(amount)}</div>
-              <p className="text-[11px] text-slate-600">
-                Pay by mobile money or bank transfer, then enter the transaction reference
-                {mode === "complete" ? " and/or attach the receipt" : ""}. An administrator checks it before approving your account.
-                {mode === "signup" && " You can also add the reference and upload the receipt later from your account page."}
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={labelClass} htmlFor="payMethod">Payment method</label>
-                  <select id="payMethod" className={inputClass} value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                    {PAYMENT_METHODS.map((m) => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass} htmlFor="payRef">Transaction reference</label>
-                  <input id="payRef" className={inputClass} value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="e.g. QK72HD91LP" />
-                </div>
-              </div>
-              {mode === "complete" && (
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer bg-white border border-dashed border-slate-300 rounded-xl px-3 py-3">
-                  <Upload className="w-4 h-4 text-blue-600" />
-                  <span className="truncate">{receipt ? receipt.name : "Attach receipt or screenshot (image or PDF)"}</span>
-                  <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
-                </label>
-              )}
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 space-y-2">
+              <p className="font-bold text-sm">First-year offer · TZS {formatNumber(amount)}</p>
+              <p className="text-xs text-slate-600">Submit your registration first. Your account checkout will show the current receiving numbers, payment QR code and exact total before you pay. Submit payment proof there for admin verification.</p>
+              <p className="text-xs text-slate-500">Renewal: TZS {formatNumber(plan.price_tzs_monthly*12)} per year.</p>
             </div>
           )}
 

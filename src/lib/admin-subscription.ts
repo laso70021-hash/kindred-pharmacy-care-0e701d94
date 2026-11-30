@@ -1,7 +1,32 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { BusinessRegistration } from "./pharmacy-types";
+import type { SubscriptionPlan } from "./pharmacy-types";
 import type { AccountStatus } from "./billing";
 export const BILLING_ZONE = "Africa/Dar_es_Salaam";
+/** Display estimate only: administrative grants never create a payment. */
+export function adminTermEstimate(
+  r: BusinessRegistration,
+  p: SubscriptionPlan | undefined,
+  ends: string,
+  now = Date.now(),
+) {
+  if (!p || !ends) return null;
+  const today = Temporal.Instant.fromEpochMilliseconds(now)
+    .toZonedDateTimeISO(BILLING_ZONE)
+    .toPlainDate();
+  const end = Temporal.PlainDate.from(ends);
+  if (Temporal.PlainDate.compare(end, today) <= 0) return null;
+  const diff = today.until(end, { largestUnit: "months" });
+  const months = Math.max(1, diff.months + (diff.days > 0 ? 1 : 0));
+  const renewal = p.price_tzs_monthly * 12 || p.price_tzs_annual;
+  const offer = r.payments.some((x) => x.status === "confirmed")
+    ? renewal
+    : p.price_tzs_annual || renewal;
+  return {
+    months,
+    amount: months < 12 ? (renewal * months) / 12 : offer + (renewal * (months - 12)) / 12,
+  };
+}
 export interface SubscriptionDraft {
   plan: string;
   status: AccountStatus;

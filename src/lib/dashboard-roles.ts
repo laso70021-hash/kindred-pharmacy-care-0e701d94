@@ -4,8 +4,7 @@ export const DASHBOARD_ROLES = [
   ['cashier','Cashier'],['accountant','Accountant'],['inventory_manager','Inventory Manager'],['delivery_rider','Delivery Rider'],
 ] as const;
 export type DashboardRole = typeof DASHBOARD_ROLES[number][0];
-export const canManageSubscription = (role?: string | null, permissions?: readonly string[]) => role === 'owner' ||
-  (role === 'manager' && (!permissions || (permissions.includes('branches.manage') && permissions.includes('shifts.manage'))));
+export const canManageSubscription = (role?: string | null, _permissions?: readonly string[]): boolean => role === 'owner';
 export const workspaceRoleForAssignment = (role: DashboardRole): WorkspaceRole => role === 'pharmacy_owner' || role === 'supplier' ? 'owner' : role;
 export interface AdminRoleContext {
   id: string; name: string; business_type: 'pharmacy' | 'supplier'; owner_id: string | null; owner_name: string | null;

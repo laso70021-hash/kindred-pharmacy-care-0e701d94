@@ -6,11 +6,11 @@ describe('dashboard assignments and billing actions',()=>{
   const expected={pharmacy_owner:'business',supplier:'business',manager:'business',pharmacist:'pharmacist',cashier:'cashier',accountant:'accountant',inventory_manager:'inventory',delivery_rider:'rider'};
   for(const [role] of DASHBOARD_ROLES)expect(homeFor(workspaceRoleForAssignment(role))).toBe(expected[role]);
  });
- it('allows upgrade actions only for actual owners and managers',()=>{
+ it('allows billing actions only for actual business owners',()=>{
   for(const role of ['cashier','pharmacist','inventory_manager','accountant','delivery_rider','admin','pharmacy_owner','supplier',undefined])expect(canManageSubscription(role)).toBe(false);
-  expect(canManageSubscription('owner')).toBe(true);expect(canManageSubscription('manager')).toBe(true);
+  expect(canManageSubscription('owner')).toBe(true);expect(canManageSubscription('manager')).toBe(false);
   expect(canManageSubscription('manager',['procurement.manage'])).toBe(false);
-  expect(canManageSubscription('manager',['branches.manage','shifts.manage'])).toBe(true);
+  expect(canManageSubscription('manager',['branches.manage','shifts.manage'])).toBe(false);
  });
  it('refreshes the assigned business without switching an unrelated authorized workspace',()=>{
   const before:DashboardRoleStamp={roles:[],owned:[],memberships:[{business:'a',role:'cashier',active:true,employment:'active'}]};

@@ -1,15 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Upload } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PharmacyService } from "@/lib/pharmacy-service";
 import { formatNumber } from "@/lib/utils";
-import { PAYMENT_METHODS, isCustomPriced, yearlyPrice } from "@/lib/billing";
+import { paymentMethodLabel, isCustomPriced } from "@/lib/billing";
+import { BILLING_TERMS, termLabel } from "@/lib/subscription-checkout";
 import type { SubscriptionPlan } from "@/lib/pharmacy-types";
-
-const inputClass =
-  "w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white";
-const labelClass = "block text-xs font-bold text-slate-700 uppercase mb-1";
-
+import { inputCls, primaryBtn } from "@/components/workspace/ws-ui";
 interface Props {
   userId: string;
   pharmacyId: string;
@@ -17,79 +14,240 @@ interface Props {
   currentPlanSlug: string;
   onSubmitted: () => void;
 }
-
-/** Yearly payment proof: mobile-money / bank reference and/or an uploaded receipt. */
-export function PaymentProofForm({ userId, pharmacyId, plans, currentPlanSlug, onSubmitted }: Props) {
+/** Manual instructions and proof; does not charge or confirm payment. */
+export function PaymentProofForm({
+  userId,
+  pharmacyId,
+  plans,
+  currentPlanSlug,
+  onSubmitted,
+}: Props) {
   const payable = plans.filter((p) => !isCustomPriced(p));
-  const [planSlug, setPlanSlug] = useState(
-    payable.some((p) => p.slug === currentPlanSlug) ? currentPlanSlug : payable[0]?.slug || currentPlanSlug,
+  const [planSlug, setPlan] = useState(
+    payable.some((p) => p.slug === currentPlanSlug) ? currentPlanSlug : (payable[0]?.slug ?? ""),
   );
-  const [method, setMethod] = useState<string>("mpesa");
-  const [reference, setReference] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const plan = payable.find((p) => p.slug === planSlug);
-  const amount = plan ? yearlyPrice(plan) : 0;
-
+  const [months, setMonths] = useState(12),
+    [method, setMethod] = useState(""),
+    [reference, setReference] = useState(""),
+    [file, setFile] = useState<File | null>(null),
+    [busy, setBusy] = useState(false);
+  const settings = useQuery({
+    queryKey: ["checkout-settings", userId],
+    queryFn: () => PharmacyService.checkoutSettings(),
+    staleTime: 30000,
+  });
+  const quote = useQuery({
+    queryKey: ["checkout-quote", pharmacyId, planSlug, months],
+    queryFn: () => PharmacyService.checkoutQuote(pharmacyId, planSlug, months),
+    enabled: !!planSlug,
+  });
+  const qr = useQuery({
+    queryKey: ["checkout-qr", settings.data?.qr_path],
+    queryFn: () => PharmacyService.billingQR(settings.data!.qr_path),
+    enabled: !!settings.data?.qr_path,
+    staleTime: 180000,
+    refetchInterval: 240000,
+  });
+  const accounts = settings.data?.accounts ?? [];
+  const selected = accounts.find((a) => a.method === method) ?? accounts[0];
+  const q = quote.data;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!q || !selected) return;
     if (!reference.trim() && !file) {
-      toast.error("Add the transaction reference or attach the receipt.");
+      toast.error("Add a transaction reference or receipt");
+      return;
+    }
+    if (
+      file &&
+      (!["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(file.type) ||
+        file.size > 10 * 1024 * 1024)
+    ) {
+      toast.error("Choose an image or PDF up to 10 MB");
       return;
     }
     setBusy(true);
     try {
-      await PharmacyService.submitPayment({ userId, pharmacyId, planSlug, method, reference, file });
-      toast.success("Payment sent for verification.");
+      await PharmacyService.submitPayment({
+        userId,
+        pharmacyId,
+        planSlug,
+        months,
+        method: selected.method,
+        reference,
+        file,
+        expectedAmount: q.amount,
+      });
+      toast.success("Payment proof submitted for review");
       setReference("");
       setFile(null);
       onSubmitted();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Payment could not be sent");
+      void quote.refetch();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Submission failed");
+      void quote.refetch();
     } finally {
       setBusy(false);
     }
   };
-
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className={labelClass} htmlFor="pp-plan">Plan</label>
-          <select id="pp-plan" className={inputClass} value={planSlug} onChange={(e) => setPlanSlug(e.target.value)}>
-            {payable.map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.name} — TZS {formatNumber(yearlyPrice(p))}/yr
-              </option>
-            ))}
-          </select>
+    <form onSubmit={submit} className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5">
+      <fieldset disabled={busy} className="min-w-0 rounded-xl border bg-white p-4 space-y-4">
+        <legend className="font-bold px-1">Complete subscription payment</legend>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="text-xs font-bold">
+            Plan
+            <select
+              aria-label="Checkout plan"
+              className={inputCls}
+              value={planSlug}
+              onChange={(e) => setPlan(e.target.value)}
+            >
+              {payable.map((p) => (
+                <option value={p.slug} key={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-bold">
+            Billing term
+            <select
+              aria-label="Billing term"
+              className={inputCls}
+              value={months}
+              onChange={(e) => setMonths(Number(e.target.value))}
+            >
+              {BILLING_TERMS.map((m) => (
+                <option key={m} value={m}>
+                  {termLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <div>
-          <label className={labelClass} htmlFor="pp-method">Payment method</label>
-          <select id="pp-method" className={inputClass} value={method} onChange={(e) => setMethod(e.target.value)}>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="pp-ref">Transaction reference</label>
-          <input id="pp-ref" className={inputClass} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. QK72HD91LP" />
-        </div>
-      </div>
-      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer bg-white border border-dashed border-slate-300 rounded-xl px-3 py-3">
-        <Upload className="w-4 h-4 text-blue-600" />
-        <span className="truncate">{file ? file.name : "Attach receipt or screenshot (image or PDF, max 10 MB)"}</span>
-        <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </label>
-      <button
-        type="submit"
-        disabled={busy || !plan}
-        className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm"
+        {settings.error && (
+          <p role="alert" className="text-sm text-rose-700">
+            {settings.error.message}
+          </p>
+        )}
+        {settings.isLoading ? (
+          <p>Loading payment details…</p>
+        ) : !accounts.length ? (
+          <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">
+            Payment details have not been configured. Contact Afyadawa support before sending money.
+          </p>
+        ) : (
+          <>
+            <label className="text-xs font-bold">
+              Payment method
+              <select
+                aria-label="Checkout payment method"
+                className={inputCls}
+                value={selected?.method ?? ""}
+                onChange={(e) => setMethod(e.target.value)}
+              >
+                {accounts.map((a) => (
+                  <option value={a.method} key={a.method}>
+                    {paymentMethodLabel(a.method)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selected && (
+              <div className="rounded-xl bg-blue-50 p-4 space-y-1">
+                <p className="text-xs">Pay to · {paymentMethodLabel(selected.method)}</p>
+                <p className="text-lg font-black break-all select-all">{selected.number}</p>
+                <p className="text-sm font-semibold">{selected.name}</p>
+              </div>
+            )}
+            {settings.data?.instructions && (
+              <p className="text-sm whitespace-pre-wrap">{settings.data.instructions}</p>
+            )}
+            {qr.data && (
+              <img
+                src={qr.data}
+                alt="Afyadawa subscription payment QR code"
+                className="w-48 h-48 object-contain border rounded-xl bg-white"
+              />
+            )}
+            {qr.error && (
+              <p role="alert" className="text-sm text-rose-700">
+                QR image unavailable. Use the payment number above.
+              </p>
+            )}
+            <label className="block text-xs font-bold">
+              Transaction reference
+              <input
+                className={inputCls}
+                maxLength={300}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </label>
+            <label className="block text-xs font-bold">
+              Receipt (image or PDF, up to 10 MB)
+              <input
+                type="file"
+                aria-label="Payment receipt"
+                className="block mt-2 w-full text-xs"
+                accept="image/png,image/jpeg,image/webp,application/pdf"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </>
+        )}
+        <p className="text-xs text-slate-500">
+          Pay using the instructions above, then submit proof. Access changes after admin
+          confirmation. This button does not charge your account.
+        </p>
+        <button
+          className={`${primaryBtn} w-full`}
+          disabled={busy || !selected || !q || quote.isFetching}
+        >
+          {busy ? "Submitting…" : "Submit payment for verification"}
+        </button>
+      </fieldset>
+      <aside
+        className="self-start rounded-xl border bg-slate-50 p-5 space-y-4 min-w-0"
+        aria-label="Subscription price summary"
       >
-        {busy ? "Sending…" : `Send payment of TZS ${formatNumber(amount)} for verification`}
-      </button>
+        <h3 className="font-black">Subscription summary</h3>
+        {quote.isPending ? (
+          <p>Calculating price…</p>
+        ) : quote.error ? (
+          <p role="alert" className="text-rose-700">
+            {quote.error.message}
+          </p>
+        ) : (
+          q && (
+            <>
+              <p>
+                {q.plan_name} · {termLabel(q.months)}
+              </p>
+              <dl className="space-y-3 text-sm">
+                <div className="flex justify-between gap-2">
+                  <dt>Standard price</dt>
+                  <dd>TZS {formatNumber(q.subtotal)}</dd>
+                </div>
+                <div className="flex justify-between gap-2 text-emerald-700">
+                  <dt>First-year offer saving</dt>
+                  <dd>−TZS {formatNumber(q.discount)}</dd>
+                </div>
+                <div className="flex justify-between gap-2 border-t pt-3 font-black text-lg">
+                  <dt>Total</dt>
+                  <dd>TZS {formatNumber(q.amount)}</dd>
+                </div>
+              </dl>
+              <p className="text-xs text-slate-500">
+                {q.first_year_offer ? "First-year annual offer applied. " : ""}Renewal annual rate:
+                TZS {formatNumber(q.renewal_annual)}. Trial access is free; payment proofs remain
+                pending until reviewed.
+              </p>
+            </>
+          )
+        )}
+      </aside>
     </form>
   );
 }

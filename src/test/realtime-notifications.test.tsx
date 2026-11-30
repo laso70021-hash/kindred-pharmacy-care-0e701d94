@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useRealtimeNotifications } from "@/hooks/useRealtimeNotifications";
-import { devWorkerCleanup } from "@/lib/dev-worker-cleanup";
+import { cleanupDevWorker } from "@/lib/dev-worker-cleanup";
 const mocks = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: mocks }));
 afterEach(() => vi.clearAllMocks());
@@ -75,7 +75,11 @@ it("development recovery removes only worker caches and preserves transaction da
     keys: async () => ["afyadawa-assets-v1", "workbox-precache-v2", "other-app"],
     delete: remove,
   };
-  new Function("navigator", "caches", "location", devWorkerCleanup)(navigator, caches, { reload });
+  await cleanupDevWorker(
+    navigator as unknown as Pick<Navigator, "serviceWorker">,
+    caches as unknown as CacheStorage,
+    { reload },
+  );
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   expect(remove.mock.calls.map((c) => c[0])).toEqual(["afyadawa-assets-v1", "workbox-precache-v2"]);
 });

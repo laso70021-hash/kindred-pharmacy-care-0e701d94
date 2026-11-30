@@ -255,6 +255,7 @@ export interface SubscriptionPayment {
   pharmacy_id: string;
   plan_id: string | null;
   amount_tzs: number;
+  period_months?: number;
   method: string;
   reference: string | null;
   receipt_path: string | null;

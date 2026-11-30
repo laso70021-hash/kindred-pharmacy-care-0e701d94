@@ -2,7 +2,7 @@ import { afterEach,expect,it,vi } from 'vitest';
 import { cleanup,fireEvent,render,screen,waitFor,within } from '@testing-library/react';
 import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
 const mocks=vi.hoisted(()=>({save:vi.fn(async()=>{}),receipt:vi.fn()}));
-vi.mock('@/lib/pharmacy-service',()=>({PharmacyService:{setSubscription:mocks.save,getReceiptUrl:mocks.receipt}}));
+vi.mock('@/lib/pharmacy-service',()=>({PharmacyService:{setSubscription:mocks.save,getReceiptUrl:mocks.receipt,checkoutSettings:async()=>({accounts:[],qr_path:'',instructions:''})}}));
 import { AdminSubscriptions } from '@/components/dashboard/AdminSubscriptions';
 import { billingDay,billingYears,draftExpiry,matchesBillingBusiness,subscriptionChange,subscriptionDraft } from '@/lib/admin-subscription';
 import type { BusinessRegistration,SubscriptionPlan } from '@/lib/pharmacy-types';

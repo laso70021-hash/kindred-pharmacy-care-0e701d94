@@ -1,5 +1,6 @@
 import { canManageSubscription } from "@/lib/dashboard-roles";
 import { BRAND } from "@/lib/brand";
+import { termLabel } from '@/lib/subscription-checkout';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -226,7 +227,7 @@ function BusinessStatus({
       message = `Free trial: ${daysLeft(business.trial_ends_at)} day(s) left (ends ${formatDateDeterministic(business.trial_ends_at || "")}). Pay yearly before it ends to keep your account.`;
       break;
     case "active":
-      message = `Paid until ${formatDateDeterministic(business.subscription_ends_at || "")} (${daysLeft(business.subscription_ends_at)} days left).`;
+      message = `Access active until ${formatDateDeterministic(business.subscription_ends_at || "")} (${daysLeft(business.subscription_ends_at)} days left).`;
       break;
     case "expired":
       message = "Your account has expired. Pay the yearly fee to continue using Afyadawa.";
@@ -274,7 +275,7 @@ function BusinessStatus({
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <Info label="Plan" value={business.plan_name} />
           <Info label="Yearly fee" value={business.yearly_price ? `TZS ${formatNumber(business.yearly_price)}` : "Custom"} />
-          <Info label="Billing" value={business.billing_choice === "trial" ? `${TRIAL_DAYS}-day trial` : "Yearly"} />
+          <Info label="Billing" value={business.effective_status==='trial' ? `${TRIAL_DAYS}-day trial` : business.payments.find(p=>p.status==='confirmed') ? termLabel(business.payments.find(p=>p.status==='confirmed')?.period_months??12) : 'Custom access term'} />
           <Info label="Registered" value={formatDateDeterministic(business.created_at)} />
         </dl>
       </section>
