@@ -2725,6 +2725,7 @@ export type Database = {
       }
       shift_schedule_requests: {
         Row: {
+          action: string
           actor_id: string
           created_at: string
           expected_revision: number | null
@@ -2732,10 +2733,12 @@ export type Database = {
           idempotency_key: string
           input: Json
           result_occurrence_count: number | null
+          result_occurrence_id: string | null
           result_revision: number | null
           result_schedule_id: string | null
         }
         Insert: {
+          action?: string
           actor_id: string
           created_at?: string
           expected_revision?: number | null
@@ -2743,10 +2746,12 @@ export type Database = {
           idempotency_key: string
           input: Json
           result_occurrence_count?: number | null
+          result_occurrence_id?: string | null
           result_revision?: number | null
           result_schedule_id?: string | null
         }
         Update: {
+          action?: string
           actor_id?: string
           created_at?: string
           expected_revision?: number | null
@@ -2754,6 +2759,7 @@ export type Database = {
           idempotency_key?: string
           input?: Json
           result_occurrence_count?: number | null
+          result_occurrence_id?: string | null
           result_revision?: number | null
           result_schedule_id?: string | null
         }
@@ -2763,6 +2769,13 @@ export type Database = {
             columns: ["actor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_requests_result_occurrence_id_fkey"
+            columns: ["result_occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedule_occurrences"
             referencedColumns: ["id"]
           },
           {
@@ -3935,6 +3948,51 @@ export type Database = {
         }
         Returns: boolean
       }
+      cancel_shift_occurrence: {
+        Args: {
+          _expected_revision: number
+          _idempotency_key: string
+          _occurrence: string
+          _reason: string
+        }
+        Returns: {
+          occurrence_id: string
+          revision: number
+          server_time: string
+        }[]
+      }
+      cancel_shift_occurrence_internal: {
+        Args: {
+          _expected_revision: number
+          _occurrence: string
+          _reason: string
+        }
+        Returns: {
+          occurrence_id: string
+          revision: number
+          schedule_id: string
+        }[]
+      }
+      cancel_shift_schedule: {
+        Args: {
+          _expected_revision: number
+          _idempotency_key: string
+          _reason: string
+          _schedule: string
+        }
+        Returns: {
+          revision: number
+          schedule_id: string
+          server_time: string
+        }[]
+      }
+      cancel_shift_schedule_internal: {
+        Args: { _expected_revision: number; _reason: string; _schedule: string }
+        Returns: {
+          revision: number
+          schedule_id: string
+        }[]
+      }
       cancel_stock_transfer: {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
@@ -4124,6 +4182,35 @@ export type Database = {
       }
       is_pharmacy_owner: { Args: { _pharmacy_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      list_shift_schedule: {
+        Args: {
+          _branch?: string
+          _employee?: string
+          _from: string
+          _pharmacy: string
+          _to: string
+        }
+        Returns: {
+          branch_id: string
+          branch_name: string
+          employee_name: string
+          ends_at: string
+          local_end_date: string
+          occurrence_date: string
+          occurrence_id: string
+          occurrence_revision: number
+          pharmacy_id: string
+          schedule: Json
+          schedule_id: string
+          schedule_revision: number
+          schedule_status: string
+          shift_label: string
+          starts_at: string
+          status: string
+          timezone: string
+          user_id: string
+        }[]
+      }
       manual_start_shift: {
         Args: {
           _branch: string
@@ -4441,6 +4528,23 @@ export type Database = {
       shift_schedule_instant: {
         Args: { _day: string; _time: string; _timezone: string }
         Returns: string
+      }
+      shift_schedule_server_time: { Args: never; Returns: string }
+      shift_schedule_team: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: {
+          branch_id: string
+          current_occurrence_id: string
+          current_status: string
+          employee_name: string
+          next_date: string
+          next_end: string
+          next_label: string
+          next_occurrence_id: string
+          next_start: string
+          timezone: string
+          user_id: string
+        }[]
       }
       shift_snapshot: {
         Args: { _branch?: string; _pharmacy: string }
