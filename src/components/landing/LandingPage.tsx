@@ -129,8 +129,8 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
       color: 'bg-cyan-50 text-cyan-600'
     },
     {
-      title: 'AI Business Analytics',
-      desc: 'Analyze sales, profit, top medicines, slow-moving stock and forecast demand.',
+      title: 'Interactive Sales Reports',
+      desc: 'Explore sales with linked charts, rank employees by actual shifts, present in full screen, download PDF reports and revisit your report archive.',
       icon: LineChart,
       color: 'bg-violet-50 text-violet-600'
     },

@@ -1,8 +1,10 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin as sb } from '@/integrations/supabase/client.server';
 import { generateResponse,GatewayError } from './openrouter.server';
 import { reportPeriod } from './management';
 import { sendAppEmail } from './resend.server';
 import { hasPlanFeature } from './plan-features';
+import { operationalReportEmail, type OperationalEmailInput } from './operational-email-template';
 
 /** One shared database lease, at most three recipient/period generations per invocation. */
 export async function processAIReports(now=new Date()){
@@ -16,7 +18,7 @@ export async function processAIReports(now=new Date()){
    if(pref.frequency==='weekly'&&local.getUTCDay()!==1)continue;
    if(pref.frequency==='monthly'&&local.getUTCDate()!==1)continue;
    if(pref.frequency!=='daily'&&pref.frequency!=='weekly'&&pref.frequency!=='monthly')continue;
-   const {data:business}=await sb.from('pharmacies').select('name,business_type,owner_id,status,trial_ends_at,subscription_ends_at,plan_id').eq('id',pref.pharmacy_id).single();if(!business)continue;
+   const {data:business}=await sb.from('pharmacies').select('name,email,business_type,owner_id,status,trial_ends_at,subscription_ends_at,plan_id').eq('id',pref.pharmacy_id).single();if(!business||!business.email||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(business.email.trim()))continue;
    const {data:plan}=business.plan_id?await sb.from('subscription_plans').select('has_ai_insights').eq('id',business.plan_id).maybeSingle():{data:null};
    if(!hasPlanFeature(plan,'ai'))continue;
    const until=business.status==='trial'?business.trial_ends_at:business.status==='active'?business.subscription_ends_at:null;if(!until||new Date(until)<=now)continue;
@@ -25,9 +27,9 @@ export async function processAIReports(now=new Date()){
     if(processed>=3)break;
     const {data:fresh}=await sb.from('ai_report_preferences').select('enabled,pause_reason').eq('id',pref.id).single();if(!fresh?.enabled||fresh.pause_reason)break;
     // Only verified owners and business-wide finance managers/accountants receive aggregates.
-    const {data:eligible,error:accessError}=await (sb.rpc as any)('can_receive_business_report',{_pharmacy:pref.pharmacy_id,_recipient:recipient});if(accessError)throw accessError;if(!eligible)continue;
+    const {data:eligible,error:accessError}=await (sb as unknown as SupabaseClient).rpc('can_receive_business_report',{_pharmacy:pref.pharmacy_id,_recipient:recipient});if(accessError)throw accessError;if(!eligible)continue;
     const {data:auth}=await sb.auth.admin.getUserById(recipient);if(!auth.user?.email_confirmed_at||!auth.user.email)continue;
-    const {data:run,error:claimError}=await sb.from('ai_report_runs').insert({preference_id:pref.id,recipient_id:recipient,period_key:period.key,status:'processing'}).select('id').single();if(claimError?.code==='23505')continue;if(claimError||!run)throw claimError??new Error('Could not claim report');
+    const {data:run,error:claimError}=await sb.from('ai_report_runs').insert({preference_id:pref.id,recipient_id:recipient,period_key:period.key,status:'processing'}).select('id').single();if(claimError?.code==='23505')break;if(claimError||!run)throw claimError??new Error('Could not claim report');
     processed++;
     try{
      const sales=await sb.from('sales').select('total,discount,tax').eq('pharmacy_id',pref.pharmacy_id).gte('created_at',period.start).lt('created_at',period.end).limit(1001);
@@ -44,8 +46,11 @@ export async function processAIReports(now=new Date()){
      const content=response.output.flatMap(o=>o.type==='message'?o.content:[]);if(content.some(c=>c.type==='refusal'))throw new Error('AI declined this report. Owner review is required.');
      const text=content.filter(c=>c.type==='output_text').map(c=>c.text).join('');if(!text.trim()||text.length>30000)throw new Error('AI report output was invalid.');
      const {error:saveError}=await sb.from('ai_report_runs').update({summary:text,status:'generated'}).eq('id',run.id);if(saveError)throw saveError;
-     await sendAppEmail(auth.user.email,`${pref.frequency} report — ${business.name} | Afyadawa`,text,`ai-report:${run.id}`);
+     const email=operationalReportEmail({businessId:pref.pharmacy_id,business:business.name,frequency:pref.frequency,period,insights:text,sales:facts['sales'] as OperationalEmailInput['sales'],expenses:facts['expenses'] as OperationalEmailInput['expenses'],orders:facts['orders'] as OperationalEmailInput['orders'],stock:facts['stock'] as OperationalEmailInput['stock']});
+     await sendAppEmail(business.email.trim(),email.subject,email.text,`ai-report:${run.id}`,email.html);
      const {error:sentError}=await sb.from('ai_report_runs').update({status:'sent'}).eq('id',run.id);if(sentError)throw sentError;
+     // One business mailbox delivery per preference/period, not one duplicate per authorized recipient.
+     break;
     }catch(err){
      const reason=err instanceof GatewayError?`AI unavailable (${err.httpStatus??err.code}); owner review required.`:err instanceof Error?err.message:'Report failed; owner review required.';
      await sb.from('ai_report_runs').update({status:'failed',error:reason}).eq('id',run.id);

@@ -32,6 +32,7 @@ use the editor.
 ## Project rules
 
 - Product forms use contained modals so fields scroll without hiding actions.
+- POS platform layout rule: product browsers scroll inside a viewport-bounded workstation; the current sale, total and charge controls stay visible. On narrow screens use separate product/cart panes rather than a long page. Checkout fields and line items scroll within the cart; product browsing must not move the cash drawer out of view. Reuse `PosWorkstation` for POS screens.
 
 - Pages: public homepage at `/` (`src/components/landing/LandingPage.tsx`), sign-in + business registration wizard at `/auth` (`?mode=signup&plan=`) and `/reset-password`, provider account/approval status at `/_authenticated/account`, admin dashboard at `/_authenticated/admin` (`src/components/dashboard/AdminDashboard.tsx`) — ported from the original Next.js app, so keep their markup and Tailwind classes when editing.
 - Data access goes through `src/lib/pharmacy-service.ts` (browser client, RLS applies); keep row mapping there so components stay schema-agnostic.
@@ -61,3 +62,5 @@ use the editor.
 - Record actions use authenticated server functions with allowlisted fields and existing RLS; privileged account deletion refuses operational history and administrator accounts to preserve business records.
 - Account invitations use the existing owner-supplied Resend key and Supabase-generated verification links; server-owned onboarding state requires first-password setup without granting tenant roles from contact records.
 - AI reports use a secret-protected external scheduler, a database lease and unique recipient/period runs; failures pause preferences rather than replay uncertain model outcomes, and full-business reports require verified business-wide finance access.
+
+- Floating assistant buttons use `useFloatingPosition`: draggable by touch/mouse, movable with arrow keys, remembered on the device and constrained to the viewport. Keep chat panels within the viewport independently of the launcher position.

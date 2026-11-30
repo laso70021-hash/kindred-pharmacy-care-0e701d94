@@ -73,6 +73,20 @@ export interface ShiftScheduleInput {
   rotation_anchor_date: string | null;
   notes: string | null;
 }
+
+/** Copy only roster rules. A new employee must be chosen; identity and revisions never carry over. */
+export function copyScheduleInput(source: ShiftScheduleDefinition): ShiftScheduleInput {
+  return {
+    pharmacy_id: source.pharmacy_id, branch_id: source.branch_id, user_id: '',
+    timezone: source.timezone, recurrence: source.recurrence,
+    start_date: source.start_date, end_date: source.end_date,
+    shift_label: source.shift_label, occurrence_status: source.occurrence_status,
+    start_time: source.start_time, end_time: source.end_time,
+    weekly_days: source.weekly_days.map((day) => ({ ...day })),
+    rotation: source.rotation.map((day) => ({ ...day })),
+    rotation_anchor_date: source.rotation_anchor_date, notes: source.notes,
+  };
+}
 export interface ShiftScheduleTeamRow {
   user_id: string;
   employee_name: string | null;
@@ -99,6 +113,15 @@ export const WEEKDAYS = [
 
 export function localDateAt(serverTime: string, timezone: string): string {
   return Temporal.Instant.from(serverTime).toZonedDateTimeISO(timezone).toPlainDate().toString();
+}
+
+export function rosterDayName(date: string): string {
+  const weekday = Temporal.PlainDate.from(date).dayOfWeek % 7;
+  return WEEKDAYS.find((day) => day.value === weekday)!.label;
+}
+
+export function rotationDayDate(anchor: string, offset: number): string {
+  return Temporal.PlainDate.from(anchor).add({ days: offset }).toString();
 }
 
 export function scheduleCalendar(anchor: string, view: ScheduleView): { dates: string[]; from: string; to: string } {

@@ -14,7 +14,7 @@ vi.mock('@/lib/shift-service',()=>({ShiftService:{pendingHandover:async()=>null,
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it('reuses the existing report to show server-verified hours and save a reasoned owner review',async()=>{
  const s={id:'s',pharmacy_id:'p',branch_id:'b',user_id:'employee',employee_name:'Employee',employee_role:'Cashier',branch_name:'HQ',status:'ended',started_at:'2026-11-28T05:00:00Z',ended_at:'2026-11-28T13:00:00Z',scheduled_minutes:480,extended_minutes:0,break_seconds:0,break_started_at:null,daily_sales:[{day:'2026-11-28',transactions:2,net:100}],review_status:'pending',requires_review:true,events:[]} as unknown as ManagedShift;
- mocks.state.mockReturnValue({mine:null,now:Date.parse('2026-11-28T14:00:00Z'),isLoading:false,isError:false,stale:false,snapshot:{mine:null,server_time:'2026-11-28T14:00:00Z',owner:true,can_manage:true,rules:DEFAULT_SHIFT_RULES,shifts:[s],branches:[{id:'b',name:'HQ',is_active:true}]}});
+ mocks.state.mockReturnValue({mine:null,now:Date.parse('2026-11-28T14:00:00Z'),isLoading:false,isError:false,stale:false,snapshot:{mine:null,server_time:'2026-11-28T14:00:00Z',owner:true,can_manage:true,can_reconcile:true,rules:DEFAULT_SHIFT_RULES,shifts:[s],branches:[{id:'b',name:'HQ',is_active:true}]}});
  render(<QueryClientProvider client={new QueryClient()}><ShiftsTab ws={{id:'p',role:'owner',status:'active',active_branch_id:'b'} as Workspace} userId="owner"/></QueryClientProvider>);
  expect(screen.getByText('Confirmed closed h')).toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Report'}));
  const dialog=screen.getByRole('dialog');await waitFor(()=>expect(within(dialog).getByText('Server-confirmed worked hours')).toBeInTheDocument());

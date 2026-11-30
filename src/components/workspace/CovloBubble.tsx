@@ -1,3 +1,4 @@
+import { useFloatingPosition } from '@/hooks/useFloatingPosition';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Send, X, Sparkles } from 'lucide-react';
 import { askCovlo } from '@/lib/covlo.functions';
@@ -17,6 +18,7 @@ const QUICK = [
 /** Floating Covlo bubble: answers platform and business questions from live data on every workspace page. */
 export function CovloBubble({ ws }: { ws: Workspace }) {
   const online = useOnline();
+  const floating = useFloatingPosition();
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [thread, setThread] = useState<string | null>(null);
@@ -44,9 +46,9 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 print:hidden">
+    <div className="fixed bottom-5 right-5 z-50 print:hidden" style={floating.position ? { left: floating.position.x, top: floating.position.y, right: 'auto', bottom: 'auto' } : undefined}>
       {open && (
-        <div className="mb-3 w-[min(380px,calc(100vw-2.5rem))] h-[min(560px,calc(100vh-7rem))] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="fixed bottom-24 right-3 sm:right-5 w-[min(380px,calc(100vw-1.5rem))] h-[min(560px,calc(100dvh-7rem))] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
           <div className="bg-blue-600 text-white px-4 py-3 flex items-center gap-2">
             <CovloAvatar className="w-8 h-8" />
             <div className="flex-1"><div className="font-bold text-sm">Covlo AI</div><div className="text-[11px] text-blue-100">Recommendations & help for {ws.name}</div></div>
@@ -73,7 +75,7 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
           </form>
         </div>
       )}
-      <button aria-label={open ? 'Close Covlo AI' : 'Open Covlo AI'} onClick={() => setOpen((o) => !o)} className="ml-auto flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl hover:bg-blue-700">
+      <button aria-label={open ? 'Close Covlo AI' : 'Open Covlo AI'} onDragStart={(e) => e.preventDefault()} title="Drag to move; use arrow keys when focused" onPointerDown={floating.onPointerDown} onPointerMove={floating.onPointerMove} onPointerUp={floating.onPointerUp} onPointerCancel={floating.onPointerCancel} onKeyDown={floating.onKeyDown} onClick={() => { if (!floating.consumeDragClick()) setOpen((o) => !o); }} className="touch-none select-none cursor-grab active:cursor-grabbing ml-auto flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl hover:bg-blue-700">
         {open ? <X className="w-6 h-6" /> : <CovloAvatar className="w-12 h-12" />}
       </button>
     </div>

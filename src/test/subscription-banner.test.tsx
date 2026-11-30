@@ -11,11 +11,11 @@ afterEach(() => {
 });
 describe("trial lifecycle", () => {
   it('hides payment actions from staff and legacy global owner labels',()=>{
-    for(const role of ['cashier','pharmacist','accountant','inventory_manager','delivery_rider','admin','pharmacy_owner']){
+    for(const role of ['manager','cashier','pharmacist','accountant','inventory_manager','delivery_rider','admin','pharmacy_owner']){
       const view=render(<SubscriptionBanner business={{status:'trial',trial_ends_at:'2030-01-01'}} role={role}/>);
       expect(screen.queryByText('Upgrade to a paid plan')).not.toBeInTheDocument();view.unmount();
     }
-    render(<SubscriptionBanner business={{status:'trial',trial_ends_at:'2030-01-01'}} role="manager"/>);
+    render(<SubscriptionBanner business={{status:'trial',trial_ends_at:'2030-01-01'}} role="owner"/>);
     expect(screen.getByText('Upgrade to a paid plan')).toBeInTheDocument();
   });
   it("counts down live, expires at the boundary and disappears after paid activation", () => {

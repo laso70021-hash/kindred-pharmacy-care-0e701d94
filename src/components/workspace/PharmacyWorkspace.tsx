@@ -16,7 +16,7 @@ import { BRAND } from '@/lib/brand';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from '@tanstack/react-router';
-import { LayoutDashboard, GitBranch, Users2, Boxes, DollarSign, LogOut, AlertTriangle, ShoppingCart, ClipboardList, Store, Pill, Clock, FileText, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, GitBranch, Users2, Boxes, DollarSign, LogOut, AlertTriangle, ShoppingCart, ClipboardList, Store, Pill, Clock, FileText, BarChart3, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { can, canOrderStock, isReadOnly, roleLabel, STAFF_ROLES, type WorkspaceRole } from '@/lib/workspace';
 import { STATUS_LABELS, expiryReminder } from '@/lib/billing';
@@ -61,12 +61,14 @@ import { hasPermission } from '@/lib/access';
 const sub = () => () => {};
 
 export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut }: { ws: Workspace; all: Workspace[]; userId: string; onSwitch: (id: string) => void; onSignOut: () => void }) {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
   const scope=useInventoryScope(realWs,false,false);
   const {data: previewProfiles=[]}=useQuery({queryKey:['access-profiles',realWs.id],queryFn:()=>AccessService.profiles(realWs.id),enabled:realWs.role==='owner'||realWs.role==='admin'});
   const previewProfile=previewProfiles.find(p=>p.is_default&&p.legacy_role===viewAs);
   const ws: Workspace = { ...realWs, ...(viewAs?{role:viewAs,access:{permissions:previewProfile?.permissions??[],branch_permissions:{},organization_access:false,profile_name:previewProfile?.name??roleLabel(viewAs),revision:`preview-${viewAs}-${realWs.access?.revision??''}`}}:{}), active_branch_id:scope.branch||null };
   const canPreview = realWs.role === 'owner' || realWs.role === 'admin';
+  const userMode = ws.role !== 'owner' && ws.role !== 'admin';
   const isMounted = useSyncExternalStore(sub, () => true, () => false);
   const [tab, setTabRaw] = useState('overview');
   useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); else if (window.location.hash === '#settings/business-hours') setTabRaw('settings'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
@@ -146,28 +148,35 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
 
-  const navigation = (
+  const navigation = (collapsed = false) => (
       <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">
-        <div className="px-4 h-16 border-b border-slate-800 flex items-center shrink-0"><img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-7 w-auto" /></div>
-        <nav className="p-3 space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+        <div className={`border-b border-slate-800 flex items-center shrink-0 ${collapsed ? 'h-24 flex-col justify-center gap-2' : 'px-4 h-16 justify-between gap-2'}`}>
+          <img src={collapsed ? BRAND.markUrl : BRAND.logoWhiteUrl} alt="Afyadawa" className={collapsed ? 'h-7 w-7 object-contain' : 'h-7 w-auto min-w-0 max-w-[145px]'} />
+          <button type="button" className="hidden xl:inline-flex shrink-0 rounded-md p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onClick={() => setSidebarCollapsed(value => !value)}>{collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>
+        </div>
+        <nav aria-label="Workspace navigation" className={`${collapsed ? 'p-2' : 'p-3'} space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain`}>
           {nav.map((n, i) => (<div key={n.id}>
-            {n.s !== nav[i - 1]?.s && <div className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{n.s}</div>}
-            <button onClick={() => setTab(n.id)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold ${tab === n.id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
-              <n.Icon className="w-4 h-4" /> {n.label}
+            {n.s !== nav[i - 1]?.s && <div className={collapsed ? 'sr-only' : 'px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>{n.s}</div>}
+            <button aria-label={n.label} aria-current={tab === n.id ? 'page' : undefined} title={collapsed ? n.label : undefined} onClick={() => setTab(n.id)} className={`w-full flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold ${collapsed ? 'justify-center px-2' : 'px-3'} ${tab === n.id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
+              <n.Icon className="w-4 h-4 shrink-0" /> <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
             </button></div>))}
         </nav>
-        <div className="p-3 border-t border-slate-800 shrink-0"><div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Account</div><Link to="/account" className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800">Account &amp; password</Link><button onClick={onSignOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800"><LogOut className="w-3.5 h-3.5" /> Sign out</button></div>
+        <div className={`${collapsed ? 'p-2' : 'p-3'} border-t border-slate-800 shrink-0`}>
+          <div className={collapsed ? 'sr-only' : 'px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>Account</div>
+          <Link to="/account" title={collapsed ? 'Account & password' : undefined} aria-label="Account & password" className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? 'justify-center px-2' : 'px-3'}`}><UserRound className="w-3.5 h-3.5 shrink-0" /><span className={collapsed ? 'sr-only' : ''}>Account &amp; password</span></Link>
+          <button onClick={onSignOut} title={collapsed ? 'Sign out' : undefined} aria-label="Sign out" className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? 'justify-center px-2' : 'px-3'}`}><LogOut className="w-3.5 h-3.5 shrink-0" /><span className={collapsed ? 'sr-only' : ''}>Sign out</span></button>
+        </div>
       </aside>
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
-      <div className="hidden xl:flex fixed inset-y-0 left-0 z-40 w-60 h-[100dvh]">{navigation}</div>
+    <div style={{ '--workspace-sidebar': sidebarCollapsed ? '72px' : '240px' } as React.CSSProperties} className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
+      <div className={`hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? 'w-[72px]' : 'w-60'}`}>{navigation(sidebarCollapsed)}</div>
 
-      <div className="flex-1 min-w-0 flex flex-col xl:ml-60 overflow-x-hidden">
+      <div className={`flex-1 min-w-0 flex flex-col overflow-x-hidden ${sidebarCollapsed ? 'xl:ml-[72px]' : 'xl:ml-60'}`}>
         <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
-          <MobileNavigation>{navigation}</MobileNavigation>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
+          <MobileNavigation>{navigation()}</MobileNavigation>
+          {userMode ? <div className="min-w-0 flex-1"><ShiftHeaderWidget compact key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'User'} onOpen={() => setTab('shifts')} /></div> : <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
             {all.length > 1 ? (
               <select aria-label="Pharmacy" className="font-black text-slate-900 bg-transparent text-sm w-full sm:w-auto max-w-[220px] min-w-0" value={ws.id} onChange={(e) => onSwitch(e.target.value)}>
                 {all.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -175,19 +184,19 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             ) : <span className="font-black text-slate-900 text-sm truncate">{ws.name}</span>}
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
             <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"><TrialCountdownBadge ws={ws} userId={userId}/><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /><NotificationBell extra={extra} />{canPreview ? (
+          </div>}
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">{!userMode && <><TrialCountdownBadge ws={ws} userId={userId}/><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /></>}<NotificationBell extra={extra} />{canPreview && !userMode ? (
             <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
               <option value="">{roleLabel(realWs.role)} (full view)</option>
               {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
             </select>
           ) : null}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <label title={ws.role === 'owner' ? 'Upload business logo' : ws.name} className={`w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0 ${ws.role === 'owner' ? 'cursor-pointer' : ''}`}>
-                {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
+              <label title={ws.role === 'owner' ? 'Upload business logo' : profile?.full_name || 'User profile'} className={`w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0 ${ws.role === 'owner' ? 'cursor-pointer' : ''}`}>
+                {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : !userMode && logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
                 {ws.role === 'owner' && <input type="file" accept="image/*" className="hidden" onChange={(e) => void uploadLogo(e.target.files?.[0])} />}
               </label>
-              <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>
+              {!userMode && <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>}
             </div></div>
         </header>
         {!(tab === 'overview' && realWs.status === 'trial') && <SubscriptionBanner business={realWs} role={ws.role} permissions={ws.access?.permissions} />}

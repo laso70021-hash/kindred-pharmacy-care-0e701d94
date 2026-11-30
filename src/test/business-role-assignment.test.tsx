@@ -11,7 +11,8 @@ it('requires business-specific ownership confirmation before saving',async()=>{
  render(<QueryClientProvider client={new QueryClient()}><BusinessRoleAssignment user={user} initialRole="pharmacy_owner" users={[user]} actorId="admin" onClose={()=>{}} onSaved={()=>{}}/></QueryClientProvider>);
  await screen.findByText(/Current dashboard role/);const save=screen.getByRole('button',{name:'Save business dashboard assignment'});
  expect(save).toBeDisabled();expect(mocks.save).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('checkbox',{name:/I confirm transferring ownership/}));fireEvent.click(save);
+ fireEvent.click(screen.getByRole('checkbox',{name:/I confirm transferring ownership/}));
+ await waitFor(()=>expect(save).toBeEnabled());fireEvent.click(save);
  await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({userId:'target',pharmacyId:'p',role:'pharmacy_owner',active:true,removePlatformAdmin:false})));
 });
 it('does not grant platform access without explicit confirmation',async()=>{

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, List, Pencil, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, List, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Workspace, WsBranch, WsStaff } from '@/lib/pharmacy-types';
 import { hasPermission } from '@/lib/access';
@@ -8,6 +8,9 @@ import { workspaceBranchIds } from '@/lib/inventory-scope';
 import { ShiftScheduleService } from '@/lib/shift-schedule-service';
 import {
   WEEKDAYS,
+  copyScheduleInput,
+  rosterDayName,
+  rotationDayDate,
   formatRosterInstant,
   localDateAt,
   moveScheduleAnchor,
@@ -43,6 +46,7 @@ interface EditorState {
   entry: ShiftScheduleEntry | null;
   key: string;
   cancelReason: string;
+  copiedFrom?: string;
 }
 
 function employeeHasBranch(person: WsStaff, branchId: string): boolean {
@@ -94,6 +98,12 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
     refetchInterval: 60_000,
   });
   const entries = schedule.data ?? [];
+  const reusableSchedules = Array.from(new Map(entries.filter((entry) => entry.schedule_status !== 'cancelled' && hasPermission(ws, 'shifts.manage', entry.branch_id, true)).map((entry) => [entry.schedule_id, entry])).values());
+  const openCopy = (entry: ShiftScheduleEntry) => {
+    if (!canManage || !hasPermission(ws, 'shifts.manage', entry.branch_id, true)) return;
+    setEditor({ entry: null, key: crypto.randomUUID(), cancelReason: '',
+      copiedFrom: entry.employee_name ?? 'Employee', input: copyScheduleInput(entry.schedule) });
+  };
   const byDate = useMemo(() => {
     const grouped = new Map<string, ShiftScheduleEntry[]>();
     for (const entry of entries) {
@@ -205,7 +215,13 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
           <h3 className="text-base font-black text-foreground">{canManage ? 'Staff Schedule' : 'My Schedule'}</h3>
           <p className="text-xs text-muted-foreground">Saved roster only — it does not start attendance or count worked hours. Times use {defaultTimezone}.</p>
         </div>
-        {canManage && <button className={primaryBtn} onClick={openNew} disabled={!anchor || !availableBranches.length || !staff.some((person) => person.is_active)}><Plus className="h-4 w-4" /> New schedule</button>}
+        {canManage && <div className="flex flex-wrap gap-2">
+          {reusableSchedules.length > 0 && <select aria-label="Copy existing schedule" className={`${inputCls} max-w-64`} value="" onChange={(event) => {
+            const source = reusableSchedules.find((entry) => entry.schedule_id === event.target.value);
+            if (source) openCopy(source);
+          }}><option value="">Copy existing schedule…</option>{reusableSchedules.map((entry) => <option key={entry.schedule_id} value={entry.schedule_id}>{entry.employee_name ?? 'Employee'} · {entry.schedule.start_date} — {entry.schedule.end_date}</option>)}</select>}
+          <button className={primaryBtn} onClick={openNew} disabled={!anchor || !availableBranches.length || !staff.some((person) => person.is_active)}><Plus className="h-4 w-4" /> New schedule</button>
+        </div>}
       </div>
       <div className={`${cardCls} flex flex-col gap-3 p-3 lg:flex-row lg:items-center lg:justify-between`}>
         <div className="flex flex-wrap items-center gap-2">
@@ -227,16 +243,18 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
       {(clock.isError || schedule.isError) && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{errorText(clock.error ?? schedule.error)}</p>}
       {(clock.isPending || schedule.isPending) && <p role="status" className="text-xs text-muted-foreground">Loading the authoritative roster…</p>}
       {range && !schedule.isPending && !schedule.isError && view !== 'list' && (
-        <div className={`${cardCls} overflow-hidden`}>
+        <div className={`${cardCls} overflow-x-auto`}>
+          <div className="min-w-[700px]">
           <div className="grid grid-cols-7 border-b border-border bg-muted/50 text-center text-[10px] font-bold uppercase text-muted-foreground">
-            {WEEKDAYS.map((day) => <span key={day.value} className="px-1 py-2">{day.short}</span>)}
+            {WEEKDAYS.map((day) => <span key={day.value} className="px-1 py-2">{day.label}</span>)}
           </div>
           <div className="grid grid-cols-7">
             {range.dates.map((date, index) => {
               const rows = byDate.get(date) ?? [];
               const outsideMonth = view === 'month' && date.slice(0, 7) !== anchor?.slice(0, 7);
               return <div key={date} className={`min-h-28 border-b border-r border-border p-1.5 sm:min-h-36 sm:p-2 ${outsideMonth ? 'bg-muted/40 text-muted-foreground' : 'bg-background'}`}>
-                <time dateTime={date} className="text-[10px] font-bold sm:text-xs">{date.slice(8)}{date.slice(8) === '01' ? ` ${date.slice(5, 7)}` : ''}</time>
+                <time dateTime={date} className="text-[10px] font-bold sm:text-xs" title={`${rosterDayName(date)}, ${date}`}>{date.slice(8)}{date.slice(8) === '01' ? ` ${date.slice(5, 7)}` : ''}</time>
+                {!rows.length && <p className="mt-2 text-[10px] text-muted-foreground">No assignment</p>}
                 <div className="mt-1 space-y-1">
                   {rows.slice(0, 3).map((entry) => <button key={entry.occurrence_id} type="button" disabled={!canManage || entry.status === 'cancelled'} onClick={() => openEdit(entry)} aria-label={`${statusLabel[entry.status]} ${entry.employee_name ?? 'Employee'} ${date}`} className={`block w-full rounded border px-1 py-1 text-left text-[9px] font-semibold sm:text-[10px] ${statusTone[entry.status]}`}>
                     <span className="block truncate">{statusLabel[entry.status]} · {entry.shift_label ?? (entry.status === 'working' ? formatRosterInstant(entry.starts_at, entry.timezone, false) : 'All day')}</span>
@@ -248,6 +266,7 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
               </div>;
             })}
           </div>
+          </div>
         </div>
       )}
       {range && view === 'list' && !schedule.isPending && (
@@ -256,7 +275,7 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
             {entries.map((entry) => <li key={entry.occurrence_id} className={`rounded-xl border p-3 ${statusTone[entry.status]}`}>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-xs font-black">{statusLabel[entry.status]} {entry.shift_label ? `· ${entry.shift_label}` : ''} · {entry.employee_name ?? 'Employee'}</p>
+                  <p className="text-xs font-black">{rosterDayName(entry.occurrence_date)} · {statusLabel[entry.status]} {entry.shift_label ? `· ${entry.shift_label}` : ''} · {entry.employee_name ?? 'Employee'}</p>
                   <p className="mt-1 text-[11px] font-medium">{entry.branch_name} · {entry.timezone}</p>
                   <p className="mt-1 text-[11px]">Start: <time dateTime={entry.starts_at}>{formatRosterInstant(entry.starts_at, entry.timezone)}</time></p>
                   <p className="text-[11px]">End: <time dateTime={entry.ends_at}>{formatRosterInstant(entry.ends_at, entry.timezone)}</time>{entry.local_end_date !== entry.occurrence_date && <span className="ml-1 font-bold">(next-day end)</span>}</p>
@@ -267,12 +286,12 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
           </ul>}
         </div>
       )}
-      {editor && <ScheduleEditor editor={editor} setEditor={setEditor} ws={ws} branches={availableBranches} staff={staff} busy={busy} onSave={save} onCancel={cancel} />}
+      {editor && <ScheduleEditor editor={editor} setEditor={setEditor} ws={ws} branches={availableBranches} staff={staff} busy={busy} onSave={save} onCancel={cancel} onCopy={openCopy} />}
     </div>
   );
 }
 
-function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, onCancel }: {
+function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, onCancel, onCopy }: {
   editor: EditorState;
   setEditor: (value: EditorState | null) => void;
   ws: Workspace;
@@ -281,6 +300,7 @@ function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, 
   busy: boolean;
   onSave: () => void;
   onCancel: (series: boolean) => void;
+  onCopy: (entry: ShiftScheduleEntry) => void;
 }) {
   const { input, entry } = editor;
   const update = (patch: Partial<ShiftScheduleInput>) => setEditor({ ...editor, input: { ...input, ...patch } });
@@ -288,9 +308,10 @@ function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, 
   const canWrite = hasPermission(ws, 'shifts.manage', input.branch_id, true);
   const once = input.recurrence === 'once';
   const workingOnce = once && input.occurrence_status === 'working';
-  const setWeekday = (weekday: number, checked: boolean) => {
+  const setWeekday = (weekday: number, status: 'working' | 'off' | '') => {
     const existing = input.weekly_days.filter((day) => day.weekday !== weekday);
-    update({ weekly_days: checked ? [...existing, { weekday, status: 'working', start: '08:00', end: '16:00' }] : existing });
+    const previous = input.weekly_days.find((day) => day.weekday === weekday);
+    update({ weekly_days: status ? [...existing, { weekday, status, start: previous?.start ?? '08:00', end: previous?.end ?? '16:00' }] : existing });
   };
   const setWeeklyRule = (weekday: number, patch: Partial<ShiftScheduleInput['weekly_days'][number]>) => update({
     weekly_days: input.weekly_days.map((day) => day.weekday === weekday ? { ...day, ...patch } : day),
@@ -298,12 +319,14 @@ function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, 
   const setRotationRule = (offset: number, patch: Partial<RotationDayRule>) => update({
     rotation: input.rotation.map((day) => day.day_offset === offset ? { ...day, ...patch } : day),
   });
-  return <Modal title={entry ? 'Edit schedule' : 'Create schedule'} onClose={() => !busy && setEditor(null)} contained>
+  return <Modal title={entry ? 'Edit schedule' : editor.copiedFrom ? 'Copy schedule to another employee' : 'Create schedule'} onClose={() => !busy && setEditor(null)} contained>
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void onSave(); }}>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
         <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">This saves a future roster only. It never starts or stops an attendance shift and does not change business opening hours.</p>
+        {entry && <button type="button" className={ghostBtn} disabled={busy || !canWrite} onClick={() => onCopy(entry)}><Copy className="h-4 w-4" /> Copy saved schedule to another employee</button>}
+        {editor.copiedFrom && <p role="status" className="text-xs text-muted-foreground">Copied from {editor.copiedFrom}. Choose an employee and review the dates, working days and OFF pattern before saving. Separate date cancellations or exceptions are not copied.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Employee"><select required className={inputCls} value={input.user_id} onChange={(event) => update({ user_id: event.target.value })}>{eligibleStaff.map((person) => <option key={person.user_id} value={person.user_id}>{person.full_name} · {person.role.replaceAll('_', ' ')}</option>)}</select></Field>
+          <Field label="Employee"><select required className={inputCls} value={input.user_id} onChange={(event) => update({ user_id: event.target.value })}><option value="" disabled>Choose an employee</option>{eligibleStaff.map((person) => <option key={person.user_id} value={person.user_id}>{person.full_name} · {person.role.replaceAll('_', ' ')}</option>)}</select></Field>
           <Field label="Branch"><select required className={inputCls} value={input.branch_id} onChange={(event) => {
             const branchId = event.target.value;
             const current = staff.find((person) => person.user_id === input.user_id);
@@ -323,18 +346,21 @@ function ScheduleEditor({ editor, setEditor, ws, branches, staff, busy, onSave, 
           {input.recurrence === 'rotation' && <Field label="Rotation anchor date"><input type="date" required className={inputCls} value={input.rotation_anchor_date ?? input.start_date} onChange={(event) => update({ rotation_anchor_date: event.target.value })} /></Field>}
         </div>
         {input.recurrence === 'weekly' && <fieldset className="space-y-2 rounded-xl border border-border p-3"><legend className="px-1 text-xs font-black">Selected weekdays and daily times</legend>
+          <p className="text-xs text-muted-foreground">Choose Working, OFF or No assignment for each named day. Only days you mark OFF are saved as days off.</p>
           {WEEKDAYS.map((weekday) => {
             const rule = input.weekly_days.find((day) => day.weekday === weekday.value);
             return <div key={weekday.value} className="grid gap-2 rounded-lg bg-muted/50 p-2 sm:grid-cols-[110px_110px_1fr_1fr] sm:items-center">
-              <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={Boolean(rule)} onChange={(event) => setWeekday(weekday.value, event.target.checked)} />{weekday.label}</label>
-              {rule ? <><select aria-label={`${weekday.label} status`} className={inputCls} value={rule.status} onChange={(event) => setWeeklyRule(weekday.value, { status: event.target.value as 'working' | 'off' })}><option value="working">Working</option><option value="off">OFF</option></select>
-                {rule.status === 'working' ? <><input aria-label={`${weekday.label} start`} type="time" required className={inputCls} value={rule.start ?? ''} onChange={(event) => setWeeklyRule(weekday.value, { start: event.target.value })} /><input aria-label={`${weekday.label} end`} type="time" required className={inputCls} value={rule.end ?? ''} onChange={(event) => setWeeklyRule(weekday.value, { end: event.target.value })} /></> : <span className="text-xs text-muted-foreground sm:col-span-2">Weekly OFF day</span>}</> : <span className="text-xs text-muted-foreground sm:col-span-3">Not included</span>}
+              <span className="text-xs font-bold">{weekday.label}</span>
+              <select aria-label={`${weekday.label} status`} className={inputCls} value={rule?.status ?? ''} onChange={(event) => setWeekday(weekday.value, event.target.value as 'working' | 'off' | '')}><option value="">No assignment</option><option value="working">Working</option><option value="off">OFF</option></select>
+              {rule ? <>
+                {rule.status === 'working' ? <><input aria-label={`${weekday.label} start`} type="time" required className={inputCls} value={rule.start ?? ''} onChange={(event) => setWeeklyRule(weekday.value, { start: event.target.value })} /><input aria-label={`${weekday.label} end`} type="time" required className={inputCls} value={rule.end ?? ''} onChange={(event) => setWeeklyRule(weekday.value, { end: event.target.value })} /></> : <span className="text-xs text-muted-foreground sm:col-span-2">Weekly OFF day</span>}</> : <span className="text-xs text-muted-foreground sm:col-span-2">No roster entry; not an OFF day</span>}
             </div>;
           })}
         </fieldset>}
         {input.recurrence === 'rotation' && <fieldset className="space-y-2 rounded-xl border border-border p-3"><legend className="px-1 text-xs font-black">Rotation pattern</legend>
+          <p className="text-xs text-muted-foreground">Day names below show the first cycle from the anchor date. The pattern repeats every {input.rotation.length} days, so weekdays can change in later cycles. Use recurring weekly days for fixed weekday days off.</p>
           {input.rotation.map((rule, index) => <div key={rule.day_offset} className="grid gap-2 rounded-lg bg-muted/50 p-2 sm:grid-cols-[80px_110px_1fr_1fr] sm:items-center">
-            <span className="text-xs font-bold">Day {index + 1}</span>
+            <span className="text-xs font-bold">Day {index + 1}{(input.rotation_anchor_date || input.start_date) && <span className="block font-normal">{rosterDayName(rotationDayDate(input.rotation_anchor_date || input.start_date, rule.day_offset))}<br />{rotationDayDate(input.rotation_anchor_date || input.start_date, rule.day_offset)}</span>}</span>
             <select aria-label={`Rotation day ${index + 1} status`} className={inputCls} value={rule.status} onChange={(event) => setRotationRule(rule.day_offset, { status: event.target.value as 'working' | 'off' })}><option value="working">Working</option><option value="off">OFF</option></select>
             {rule.status === 'working' ? <><input aria-label={`Rotation day ${index + 1} start`} type="time" required className={inputCls} value={rule.start ?? ''} onChange={(event) => setRotationRule(rule.day_offset, { start: event.target.value })} /><input aria-label={`Rotation day ${index + 1} end`} type="time" required className={inputCls} value={rule.end ?? ''} onChange={(event) => setRotationRule(rule.day_offset, { end: event.target.value })} /></> : <span className="text-xs text-muted-foreground sm:col-span-2">OFF day</span>}
           </div>)}

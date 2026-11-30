@@ -14,10 +14,18 @@ it('does not show upgrade for a cashier with a stale global owner label',async()
  fireEvent.keyDown(screen.getByRole('button',{name:'Open account menu'}),{key:'Enter'});await screen.findByRole('menu');
  expect(screen.queryByText('Subscription & upgrade')).not.toBeInTheDocument();
 });
-it('shows the selected manager business billing destination',async()=>{
- const workspaces=[{id:'p',role:'manager'}];mocks.list.mockResolvedValue(workspaces);const client=new QueryClient();
+it('shows billing only for a business owner',async()=>{
+ const workspaces=[{id:'p',role:'owner'}];mocks.list.mockResolvedValue(workspaces);const client=new QueryClient();
  render(<QueryClientProvider client={client}><AccountMenu onDashboard={()=>{}}/></QueryClientProvider>);
  await waitFor(()=>expect(client.getQueryData(['workspaces','u',false])).toEqual(workspaces));
  fireEvent.keyDown(screen.getByRole('button',{name:'Open account menu'}),{key:'Enter'});
- expect(await screen.findByText('Subscription & upgrade')).toHaveAttribute('href','/account#subscription-p');
+ expect(await screen.findByText('Subscription & upgrade')).toHaveAttribute('href','/account#subscription');
+});
+
+it('does not show billing for a staff manager',async()=>{
+ const workspaces=[{id:'p',role:'manager'}];mocks.list.mockResolvedValue(workspaces);const client=new QueryClient();
+ render(<QueryClientProvider client={client}><AccountMenu onDashboard={()=>{}}/></QueryClientProvider>);
+ await waitFor(()=>expect(client.getQueryData(['workspaces','u',false])).toEqual(workspaces));
+ fireEvent.keyDown(screen.getByRole('button',{name:'Open account menu'}),{key:'Enter'});await screen.findByRole('menu');
+ expect(screen.queryByText('Subscription & upgrade')).not.toBeInTheDocument();
 });

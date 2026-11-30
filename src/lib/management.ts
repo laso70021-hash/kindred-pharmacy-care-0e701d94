@@ -9,7 +9,7 @@ export const recordFields: Record<RecordKind, string[]> = {
  profiles:['full_name','phone'],
  pharmacies:['name','owner_name','email','phone','address','city','registration_number','tax_number'],
 };
-export const recordInput=z.object({kind:recordKind,id:z.string().uuid(),action:z.enum(['edit','delete','deactivate']),values:z.record(z.string().max(5000)).default({}),confirmation:z.string().optional()}).superRefine((data,ctx)=>{
+export const recordInput=z.object({kind:recordKind,id:z.string().uuid(),action:z.enum(['edit','delete','deactivate']),values:z.record(z.string(),z.string().max(5000)).default({}),confirmation:z.string().optional()}).superRefine((data,ctx)=>{
  if(data.kind==='pharmacies'&&data.action==='delete'&&data.confirmation!==pharmacyDeleteConfirmation)ctx.addIssue({code:'custom',path:['confirmation'],message:`Type ${pharmacyDeleteConfirmation} to confirm pharmacy deletion.`});
 });
 export function safeRecordValues(kind:RecordKind, values:Record<string,string>) {
