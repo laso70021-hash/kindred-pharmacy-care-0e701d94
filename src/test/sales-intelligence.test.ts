@@ -184,12 +184,12 @@ describe("authoritative sales intelligence calculations", () => {
     expect(r.metrics.transactions).toBe(1);
     expect(r.categories[0]?.value).toBe(1);
   });
-  it("uses verified conversion factors and declines mixed-unit AMP", () => {
+  it("uses recorded quantities for AMP and keeps normalized product-unit metrics separate", () => {
     const r = calculateIntelligence(
       source([sale({ items: [item({ unit_multiplier: 10 })] })]),
       filters,
     );
-    expect(r.metrics.amp).toBe(9);
+    expect(r.metrics.amp).toBe(90);
     expect(r.metrics.app).toBe(9);
     const mixed = sale({
       items: [
@@ -197,7 +197,34 @@ describe("authoritative sales intelligence calculations", () => {
         item({ id: "b", quantity: 1, total: 100, base_unit: "ml" }),
       ],
     });
-    expect(calculateIntelligence(source([mixed]), filters).metrics.amp).toBeNull();
+    expect(calculateIntelligence(source([mixed]), filters).metrics.amp).toBe(90);
+  });
+  it("uses legacy linked classifications without conversion metadata and excludes unknown or non-medicine lines", () => {
+    const legacy = sale({
+      subtotal: 300,
+      discount: 0,
+      tax: 0,
+      total: 300,
+      items: [
+        item({
+          id: "medicine",
+          quantity: 2,
+          total: 200,
+          historical_attributes: true,
+          unit_multiplier: null,
+          base_unit: null,
+        }),
+        item({ id: "unknown", quantity: 1, total: 50, classification: "unknown" }),
+        item({ id: "other", quantity: 1, total: 50, classification: "other" }),
+      ],
+    });
+    const result = calculateIntelligence(source([legacy]), filters);
+    expect(result.metrics.revenue).toBe(300);
+    expect(result.metrics.amp).toBe(100);
+    expect(result.metrics.medicine_units).toBe(2);
+    expect(result.top_three.amp).toBe(100);
+    expect(result.warnings.join(" ")).toContain("linked product/category");
+    expect(result.warnings.join(" ")).toContain("Unclassified product lines are excluded");
   });
   it("uses chronological day/week/quarter buckets and complete zero-sale days", () => {
     expect(reportBucket("2026-11-01T00:00:00", "week")).toBe("2026-10-26");
@@ -225,29 +252,63 @@ describe("authoritative sales intelligence calculations", () => {
   });
   it("clips attendance using the branch timezone instead of the organization timezone", () => {
     const src = source([sale()]);
-    src.shifts = [{
-      id: "shift", user_id: "employee", timezone: "America/New_York",
-      started_at: "2026-11-01T02:00:00Z", ended_at: "2026-11-01T07:00:00Z",
-      break_seconds: 0, break_started_at: null,
-    } as IntelligenceShift];
+    src.shifts = [
+      {
+        id: "shift",
+        user_id: "employee",
+        timezone: "America/New_York",
+        started_at: "2026-11-01T02:00:00Z",
+        ended_at: "2026-11-01T07:00:00Z",
+        break_seconds: 0,
+        break_started_at: null,
+      } as IntelligenceShift,
+    ];
     const r = calculateIntelligence(src, filters);
     // November 1 begins at 04:00 UTC in New York; DST ends during this shift.
     expect(r.employees[0]?.hours).toBe(3);
   });
   it("continues ranking through actual attendance employees with zero linked sales and uses profile photos", () => {
     const src = source([sale()]);
-    src.shifts = ['employee','zero-a','zero-b','zero-c'].map((user_id,index) => ({
-      id: `attendance-${index}`, user_id, branch_id: 'branch', employee_name: user_id,
-      started_at: '2026-11-10T05:00:00Z', ended_at: '2026-11-10T13:00:00Z',
-      break_seconds: 0, break_started_at: null,
-    } as IntelligenceShift));
-    src.staff = [{ id: 'zero-c', name: 'Profile name', avatar_url: 'https://example.test/profile.png', role: 'cashier', branch_ids: [], branch_id: 'branch' }];
+    src.shifts = ["employee", "zero-a", "zero-b", "zero-c"].map(
+      (user_id, index) =>
+        ({
+          id: `attendance-${index}`,
+          user_id,
+          branch_id: "branch",
+          employee_name: user_id,
+          started_at: "2026-11-10T05:00:00Z",
+          ended_at: "2026-11-10T13:00:00Z",
+          break_seconds: 0,
+          break_started_at: null,
+        }) as IntelligenceShift,
+    );
+    src.staff = [
+      {
+        id: "zero-c",
+        name: "Profile name",
+        avatar_url: "https://example.test/profile.png",
+        role: "cashier",
+        branch_ids: [],
+        branch_id: "branch",
+      },
+    ];
     const r = calculateIntelligence(src, filters);
-    expect(r.employees.map(person => person.rank)).toEqual([1,2,3,4]);
-    expect(r.employees[3]).toMatchObject({ id: 'zero-c', name: 'Profile name', avatar_url: 'https://example.test/profile.png', revenue: 0, transactions: 0, hours: 8 });
+    expect(r.employees.map((person) => person.rank)).toEqual([1, 2, 3, 4]);
+    expect(r.employees[3]).toMatchObject({
+      id: "zero-c",
+      name: "Profile name",
+      avatar_url: "https://example.test/profile.png",
+      revenue: 0,
+      transactions: 0,
+      hours: 8,
+    });
     expect(r.top_three.revenue).toBe(180);
-    expect(calculateIntelligence(src, {...filters, employee_ids:['employee']}).employees).toHaveLength(1);
-    expect(calculateIntelligence(src, {...filters, branch_id:'other-branch'}).employees).toHaveLength(0);
+    expect(
+      calculateIntelligence(src, { ...filters, employee_ids: ["employee"] }).employees,
+    ).toHaveLength(1);
+    expect(
+      calculateIntelligence(src, { ...filters, branch_id: "other-branch" }).employees,
+    ).toHaveLength(0);
   });
   it("handles zero denominators and disallows unreliable monetary magnitudes", () => {
     const r = calculateIntelligence(source([]), filters);

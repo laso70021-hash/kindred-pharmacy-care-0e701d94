@@ -653,3 +653,5 @@
 .report-workspace-canvas:has(.pdf-theme-graphite-dark){background:#252525}
 .report-workspace-canvas:has(.pdf-theme-midnight-blue),.report-workspace-canvas:has(.pdf-theme-electric-indigo){background:#14132f}
 .pdf-kpis small.pdf-medicine-label{letter-spacing:.5px;line-height:1.3;white-space:normal}
+
+.pdf-medicine-basis{display:block;font-size:8px;line-height:1.2;opacity:.8}

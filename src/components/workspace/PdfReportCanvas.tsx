@@ -249,10 +249,14 @@ export function PdfReportCanvas({
           <Tags />
         </span>
         <section>
-          <small className="pdf-medicine-label" title="Net medicine sales divided by verified medicine units">
+          <small
+            className="pdf-medicine-label"
+            title="Net classified medicine sales divided by recorded quantity sold. Unclassified items are excluded; historical classification may use linked product/category details."
+          >
             Average medicine price{view === "ranking" ? " · TOP 3" : ""}
           </small>
           <strong>{money(metrics.amp)}</strong>
+          <span className="pdf-medicine-basis">per classified unit sold</span>
         </section>
       </div>
       <svg className="pdf-banner-art" viewBox="0 0 90 90" aria-hidden="true">
@@ -505,7 +509,13 @@ export function PdfReportCanvas({
                             tickLine={false}
                           />
                           <Tooltip />
-                          <Bar isAnimationActive={false} yAxisId="revenue" dataKey="revenue" fill={accent} cursor="pointer">
+                          <Bar
+                            isAnimationActive={false}
+                            yAxisId="revenue"
+                            dataKey="revenue"
+                            fill={accent}
+                            cursor="pointer"
+                          >
                             {report.trend.map((row) => (
                               <Cell
                                 key={row.key}
@@ -711,9 +721,9 @@ export function PdfReportCanvas({
       )}
       <div className="pdf-caption">
         {document.source.business.name} · {document.filters.starts_on} — {document.filters.ends_on}{" "}
-        · {document.source.timezone} · TZS · AMP = net medicine sales ÷ verified medicine units.
-        Ranking uses actual shift-linked sales; unassigned sales: {money(report.unassigned_revenue)}
-        .
+        · {document.source.timezone} · TZS · AMP = net classified medicine sales ÷ recorded medicine
+        quantity sold. Ranking uses actual shift-linked sales; unassigned sales:{" "}
+        {money(report.unassigned_revenue)}.
       </div>
       {report.warnings.length > 0 && (
         <details className="pdf-coverage">

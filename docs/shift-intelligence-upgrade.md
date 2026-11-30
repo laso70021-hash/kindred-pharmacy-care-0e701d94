@@ -28,7 +28,7 @@ Extend existing attendance, roster, blind reconciliation, opening hours, notific
 
 ## Important existing-data limits
 
-Current sale items do not snapshot historical cost, medicine classification or unit conversion. Current sales do not record a channel. Do not reconstruct these from today's product prices or invent classifications/channels. New records will preserve reliable attributes; historical AMP/profit/channel coverage must remain explicit and unavailable where unsupported. Supplier orders cannot be attributed to the buyer employee as a supplier salesperson.
+Historical sale items can lack reporting snapshots. Historical costs and channels remain unavailable when not recorded; current buying/selling prices must not replace transaction values. Medicine classification prefers the sale snapshot, then explicit linked-product classification, then recognized medicine categories. Current catalogue fallback is identified in coverage notes, and unknown/non-medicine lines are excluded from AMP. Supplier orders cannot be attributed to the buyer employee as a supplier salesperson.
 
 ## Verification and delivery record
 
@@ -48,3 +48,10 @@ Reports Center now uses horizontal filters and opens an isolated report canvas b
 The Report actions menu offers return, archive and an authenticated three-page PDF download. PDF dependencies load on demand. Export reauthorizes via `get_intelligence_report_export` and records the existing server audit event before rendering. Downloads contain no executable JavaScript. The archive lists only caller-created metadata under RLS; reopening and exporting recheck current scope and entitlements. Metadata saves the original cutoff, filters and theme; it is not an immutable financial snapshot, and later corrections to existing records may be reflected. No browser financial archive is stored.
 
 Validation includes browser generation/archive/download, PDF page count/dimensions and visual inspection, deterministic engine/chart/workflow tests, TypeScript and production build. Rolled-back database checks cover cashier archive isolation, reopen/export denial, branch denial and trigger execute grants. Internal snapshot triggers no longer have public RPC execute grants. The dependency update removes reported high/critical findings; moderate findings remain in existing build tools. Broader checklist items above remain separately scoped and are not implied complete by this release.
+
+
+## Average medicine price correction
+
+AMP consistently means net sales of classified medicines divided by recorded medicine quantity sold. It is weighted from sale lines for each employee, branch, selected filter and Top 3 cohort. Recorded selling units can include tablets, bottles and strips; AMP is an operational average per sold unit, not a normalized clinical-dose price. Physical-dose conversions remain separate in the product-unit metric. Unknown/non-medicine items do not make classified medicine totals unavailable. Zero eligible medicine quantity still returns N/A.
+
+`20261130160600_resolve_medicine_reporting_relationships.sql` resolves historical classifications through same-tenant product/category joins without rewriting old sale rows. Sale-time classifications retain priority. Future sale snapshots capture a category-derived classification when the product reporting field is unknown. Existing tenant/branch/finance checks, private helper grants, and historical cost restrictions remain enforced. Verified the selected branch for 26–30 November: medicine net sales 755,255 / recorded quantity 1,238 = AMP TZS 610.06; browser report, employee rows and Top 3 now display calculated values.

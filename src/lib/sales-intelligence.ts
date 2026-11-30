@@ -226,9 +226,7 @@ interface Accumulator {
   costKnown: boolean;
   medicineRevenue: bigint;
   medicineUnits: number;
-  medicineKnown: boolean;
   allUnitsKnown: boolean;
-  medicineBases: Set<string>;
   bases: Set<string>;
 }
 const accumulator = (): Accumulator => ({
@@ -240,13 +238,11 @@ const accumulator = (): Accumulator => ({
   costKnown: true,
   medicineRevenue: 0n,
   medicineUnits: 0,
-  medicineKnown: true,
   allUnitsKnown: true,
-  medicineBases: new Set(),
   bases: new Set(),
 });
 function metrics(a: Accumulator, profit: boolean): ReportMetrics {
-  const medicineKnown = a.medicineKnown && a.medicineBases.size === 1;
+  const medicineKnown = a.medicineUnits > 0;
   return {
     revenue: amount(a.revenue),
     transactions: a.transactions.size,
@@ -257,7 +253,7 @@ function metrics(a: Accumulator, profit: boolean): ReportMetrics {
     profit: profit && a.costKnown ? amount(a.revenue - a.cost) : null,
     medicine_units: medicineKnown ? a.medicineUnits : null,
     medicine_revenue: medicineKnown ? amount(a.medicineRevenue) : null,
-    base_unit: medicineKnown ? ([...a.medicineBases][0] ?? null) : null,
+    base_unit: medicineKnown ? "recorded selling unit" : null,
   };
 }
 function merge(target: Accumulator, source: Accumulator) {
@@ -268,11 +264,9 @@ function merge(target: Accumulator, source: Accumulator) {
   target.medicineRevenue += source.medicineRevenue;
   target.medicineUnits += source.medicineUnits;
   target.costKnown &&= source.costKnown;
-  target.medicineKnown &&= source.medicineKnown;
   target.allUnitsKnown &&= source.allUnitsKnown;
   source.transactions.forEach((id) => target.transactions.add(id));
   source.bases.forEach((x) => target.bases.add(x));
-  source.medicineBases.forEach((x) => target.medicineBases.add(x));
 }
 function localDateTime(value: string) {
   return Temporal.PlainDateTime.from(value.replace(" ", "T"));
@@ -425,18 +419,17 @@ export function calculateIntelligence(
         a.baseUnits += qty * item.unit_multiplier!;
       }
       if (item.classification === "unknown" && qty > 0) {
-        a.medicineKnown = false;
         warnings.add(
-          "AMP unavailable where medicine classification was not captured at sale time.",
+          "Unclassified product lines are excluded from average medicine price; classify linked products to include them.",
         );
       }
       if (item.classification === "medicine") {
         a.medicineRevenue += revenue;
-        if (!converted) a.medicineKnown = false;
-        else {
-          a.medicineUnits += qty * item.unit_multiplier!;
-          a.medicineBases.add(item.base_unit!);
-        }
+        a.medicineUnits += qty;
+        if (item.historical_attributes && qty > 0)
+          warnings.add(
+            "Historical medicine classification uses linked product/category details; it may reflect current catalogue corrections.",
+          );
       }
       groups.set(item.group, (groups.get(item.group) ?? 0n) + revenue);
       if (qty > 0) {
@@ -456,7 +449,6 @@ export function calculateIntelligence(
             : net - money(sale.items.reduce((n, i) => n + (i.refund_net ?? 0), 0));
       if (!sale.items.length) {
         a.costKnown = false;
-        a.medicineKnown = false;
         a.allUnitsKnown = false;
         groups.set("Missing line details", (groups.get("Missing line details") ?? 0n) + a.revenue);
       }
@@ -489,9 +481,9 @@ export function calculateIntelligence(
       names.set(sale.employee_id, { name: sale.employee_name, avatar_url: sale.avatar_url });
     } else unassigned += a.revenue;
   }
-  if (total.medicineBases.size > 1)
+  if (total.medicineUnits > 0)
     warnings.add(
-      "AMP unavailable across incompatible medicine base units; filter to a comparable unit.",
+      "Average medicine price is net classified medicine sales divided by recorded quantity sold, across selling units (for example tablets, strips and bottles); it is not a clinical dose price.",
     );
   if (!total.costKnown)
     warnings.add(
