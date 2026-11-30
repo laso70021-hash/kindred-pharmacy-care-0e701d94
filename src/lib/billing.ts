@@ -67,7 +67,7 @@ export function daysLeft(dateIso: string | null | undefined, now: Date = new Dat
 export const STATUS_LABELS: Record<AccountStatus, string> = {
   pending: 'Waiting for approval',
   trial: 'Free trial',
-  active: 'Active (paid yearly)',
+  active: 'Active',
   expired: 'Expired',
   suspended: 'Suspended',
   rejected: 'Not approved',

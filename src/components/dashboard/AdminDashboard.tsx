@@ -1,3 +1,4 @@
+import { AdminSubscriptions } from './AdminSubscriptions';
 import { AdminOverview } from './AdminOverview';
 import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
 import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
@@ -89,7 +90,6 @@ import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { askPharmacyAssistant } from '@/lib/ai-assistant.functions';
 import { RegistrationsPanel, useRegistrations, needsAction } from '@/components/dashboard/RegistrationsPanel';
-import { STATUS_LABELS } from '@/lib/billing';
 import { filterByRange, presetRange, type DateRange } from '@/lib/date-range';
 import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter';
 
@@ -1557,75 +1557,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           {/* ========================================================
               MODULE 13: SUBSCRIPTIONS & BILLING
              ======================================================== */}
-          {activeNav === 'subscriptions' && (
-            <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
-              <div>
-                <h2 className="text-lg font-black text-slate-900">Tenant Subscriptions & Billing Status</h2>
-                <p className="text-xs text-slate-500">
-                  Real-time pharmacy tier plans and recurring billing statuses.
-                </p>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
-                      <th className="py-2.5">Business</th>
-                      <th className="py-2.5">Active Plan</th>
-                      <th className="py-2.5">Yearly Fee</th>
-                      <th className="py-2.5">Billing Status</th>
-                      <th className="py-2.5">Ends</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {registrations.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="py-3 font-bold text-slate-900">
-                          {r.name}
-                          <span className="ml-2 text-[10px] font-semibold text-slate-400">
-                            {r.business_type === 'supplier' ? 'Supplier' : 'Pharmacy'}
-                          </span>
-                        </td>
-                        <td className="py-3">
-                          <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                            {r.plan_name}
-                          </span>
-                        </td>
-                        <td className="py-3 font-bold text-slate-800">
-                          {r.yearly_price ? `TZS ${formatNumber(r.yearly_price)} /yr` : 'Custom'}
-                        </td>
-                        <td className="py-3">
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                              r.effective_status === 'active'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : r.effective_status === 'trial'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : r.effective_status === 'pending'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {STATUS_LABELS[r.effective_status]}
-                          </span>
-                        </td>
-                        <td className="py-3 text-slate-500">
-                          {r.effective_status === 'trial' || (r.effective_status === 'expired' && r.billing_choice === 'trial')
-                            ? formatDateDeterministic(r.trial_ends_at || '')
-                            : r.subscription_ends_at
-                              ? formatDateDeterministic(r.subscription_ends_at)
-                              : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {registrations.length === 0 && (
-                  <div className="p-8 text-center text-slate-500 text-xs">No subscriptions yet.</div>
-                )}
-              </div>
-            </div>
-          )}
+          {activeNav === 'subscriptions' && <AdminSubscriptions registrations={registrations} plans={plans} onApprovals={()=>setActiveNav('registrations')} />}
 
           {/* ========================================================
               MODULE 14: PLANS & ENTITLEMENTS

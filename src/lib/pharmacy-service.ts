@@ -1093,6 +1093,11 @@ export class PharmacyService {
     if (error) throw new Error(error.message);
   }
 
+  static async setSubscription(args: ReturnType<typeof import('./admin-subscription').subscriptionChange>): Promise<void> {
+    const {error} = await (typedSupabase as SupabaseClient).rpc('admin_set_subscription',args);
+    if(error)throw new Error(error.message);
+  }
+
   static async extendTrial(pharmacyId: string, days: number): Promise<void> {
     const { error } = await supabase.rpc('extend_trial', { _pharmacy_id: pharmacyId, _days: days });
     if (error) throw new Error(error.message);
