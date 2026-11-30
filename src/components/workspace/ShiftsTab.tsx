@@ -38,6 +38,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const rules = state.snapshot?.rules ?? DEFAULT_SHIFT_RULES;
   const fmt = (value: string | null) => formatShiftTime(value,rules.timezone);
   const [branch, setBranch] = useState('');
+  const [section, setSection] = useState<'attendance' | 'schedule'>('attendance');
   const planned = (rules.employee_minutes?.[userId] ?? rules.default_shift_minutes ?? 480) / 60;
   const [openingCash, setOpeningCash] = useState('0');
   const [drawer, setDrawer] = useState('');

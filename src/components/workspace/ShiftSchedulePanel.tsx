@@ -103,9 +103,6 @@ export function ShiftSchedulePanel({ ws, userId, canManage, branches, staff, def
     }
     return grouped;
   }, [entries]);
-  const teamBadge = rosterBadge(undefined);
-  void teamBadge;
-
   const openNew = () => {
     if (!anchor || !availableBranches.length) return;
     const branchId = branch || availableBranches[0]!.id;
