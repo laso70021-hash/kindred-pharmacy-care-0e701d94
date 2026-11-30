@@ -1126,6 +1126,7 @@ export type Database = {
           handover_notes: Json | null
           handover_to: string | null
           id: string
+          last_activity_at: string | null
           note: string | null
           opening_cash: number
           pharmacy_id: string
@@ -1163,6 +1164,7 @@ export type Database = {
           handover_notes?: Json | null
           handover_to?: string | null
           id?: string
+          last_activity_at?: string | null
           note?: string | null
           opening_cash?: number
           pharmacy_id: string
@@ -1200,6 +1202,7 @@ export type Database = {
           handover_notes?: Json | null
           handover_to?: string | null
           id?: string
+          last_activity_at?: string | null
           note?: string | null
           opening_cash?: number
           pharmacy_id?: string
@@ -2389,6 +2392,7 @@ export type Database = {
           action: string
           actor_id: string | null
           created_at: string
+          details: Json | null
           id: string
           minutes: number | null
           note: string | null
@@ -2400,6 +2404,7 @@ export type Database = {
           action: string
           actor_id?: string | null
           created_at?: string
+          details?: Json | null
           id?: string
           minutes?: number | null
           note?: string | null
@@ -2411,6 +2416,7 @@ export type Database = {
           action?: string
           actor_id?: string | null
           created_at?: string
+          details?: Json | null
           id?: string
           minutes?: number | null
           note?: string | null
@@ -2428,6 +2434,66 @@ export type Database = {
           },
           {
             foreignKeyName: "shift_events_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_report_deliveries: {
+        Row: {
+          attempts: number
+          created_at: string
+          id: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          payload: Json
+          pharmacy_id: string
+          revision: number
+          sent_at: string | null
+          shift_id: string
+          status: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          payload: Json
+          pharmacy_id: string
+          revision: number
+          sent_at?: string | null
+          shift_id: string
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          payload?: Json
+          pharmacy_id?: string
+          revision?: number
+          sent_at?: string | null
+          shift_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_report_deliveries_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_report_deliveries_shift_id_fkey"
             columns: ["shift_id"]
             isOneToOne: false
             referencedRelation: "employee_shifts"
@@ -3370,6 +3436,20 @@ export type Database = {
         }
         Returns: string
       }
+      admin_assign_business_role: {
+        Args: {
+          _active?: boolean
+          _branches?: string[]
+          _organization?: boolean
+          _pharmacy: string
+          _remove_platform_admin?: boolean
+          _replacement_owner?: string
+          _role: Database["public"]["Enums"]["user_role"]
+          _user: string
+        }
+        Returns: undefined
+      }
+      admin_business_role_context: { Args: { _user: string }; Returns: Json }
       admin_change_plan: {
         Args: { _pharmacy_id: string; _plan_id: string }
         Returns: undefined
@@ -3380,6 +3460,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["user_role"]
           _user_id: string
         }
+        Returns: undefined
+      }
+      administratively_close_shift: {
+        Args: { _end: string; _reason: string; _shift: string }
         Returns: undefined
       }
       admit_covlo_request: {
@@ -3418,11 +3502,29 @@ export type Database = {
         Args: { _note: string; _order: string; _status: string }
         Returns: undefined
       }
+      approve_shift_extension: {
+        Args: { _minutes: number; _note: string; _shift: string }
+        Returns: undefined
+      }
       arrive_delivery_pickup: {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
+      business_day_summary: {
+        Args: {
+          _branch?: string
+          _calendar?: boolean
+          _day?: string
+          _pharmacy: string
+        }
+        Returns: Json
+      }
+      business_hours_configuration: {
+        Args: { _pharmacy: string }
+        Returns: Json
+      }
+      business_hours_week: { Args: { _rules: Json }; Returns: Json }
       business_permission_codes: { Args: never; Returns: string[] }
       can_access_branch: {
         Args: { _branch: string; _pharmacy: string }
@@ -3430,6 +3532,10 @@ export type Database = {
       }
       can_access_covlo_scope: {
         Args: { _branch: string; _pharmacy: string }
+        Returns: boolean
+      }
+      can_manage_business_subscription: {
+        Args: { _pharmacy: string }
         Returns: boolean
       }
       can_manage_delivery: { Args: { _job: string }; Returns: boolean }
@@ -3449,6 +3555,7 @@ export type Database = {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
       }
+      claim_shift_reports: { Args: { _shift?: string }; Returns: Json[] }
       close_shift:
         | {
             Args: {
@@ -3470,6 +3577,17 @@ export type Database = {
             }
             Returns: Json
           }
+      close_shift_checked: {
+        Args: {
+          _counted: number
+          _handover?: Json
+          _handover_cash?: number
+          _note: string
+          _shift: string
+          _to_user?: string
+        }
+        Returns: string
+      }
       correct_batch_stock: {
         Args: {
           _batch: string
@@ -3550,6 +3668,10 @@ export type Database = {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
       }
+      evaluate_business_hours: {
+        Args: { _at: string; _configuration: Json }
+        Returns: Json
+      }
       extend_trial: {
         Args: { _days: number; _pharmacy_id: string }
         Returns: undefined
@@ -3618,10 +3740,21 @@ export type Database = {
       }
       is_pharmacy_owner: { Args: { _pharmacy_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      manual_start_shift: {
+        Args: {
+          _branch: string
+          _drawer?: string
+          _minutes: number
+          _opening_cash?: number
+          _pharmacy: string
+        }
+        Returns: string
+      }
       mark_shift_auto_started: {
         Args: { _pharmacy: string }
         Returns: undefined
       }
+      my_dashboard_roles: { Args: never; Returns: Json }
       my_invitations: {
         Args: never
         Returns: {
@@ -3633,6 +3766,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }[]
       }
+      my_open_shift: { Args: never; Returns: Json }
       next_tracking_number: { Args: { _pharmacy: string }; Returns: string }
       notify_user: {
         Args: {
@@ -3708,6 +3842,10 @@ export type Database = {
           your_stock: number
         }[]
       }
+      preview_business_hours: {
+        Args: { _configuration: Json; _pharmacy: string }
+        Returns: Json
+      }
       receive_stock_transfer: {
         Args: { _items: Json; _note?: string; _transfer: string }
         Returns: string
@@ -3719,6 +3857,10 @@ export type Database = {
       record_shift_cash: {
         Args: { _amount: number; _kind: string; _note: string }
         Returns: string
+      }
+      request_shift_extension: {
+        Args: { _minutes: number; _note: string; _shift: string }
+        Returns: undefined
       }
       request_stock_transfer: {
         Args: {
@@ -3804,6 +3946,18 @@ export type Database = {
         Args: { _id?: string; _module: string; _pharmacy: string; _row: Json }
         Returns: string
       }
+      save_business_hours: {
+        Args: { _configuration: Json; _pharmacy: string }
+        Returns: undefined
+      }
+      save_business_shelf: {
+        Args: { _id?: string; _pharmacy: string; _row: Json }
+        Returns: string
+      }
+      save_shift_rules: {
+        Args: { _pharmacy: string; _rules: Json }
+        Returns: undefined
+      }
       seed_business_access: { Args: { _pharmacy: string }; Returns: undefined }
       send_wholesale_quote: {
         Args: {
@@ -3852,7 +4006,16 @@ export type Database = {
         Returns: string
       }
       shift_close_summary: { Args: { _shift: string }; Returns: Json }
+      shift_heartbeat: { Args: { _pharmacy: string }; Returns: undefined }
+      shift_reminders: { Args: never; Returns: undefined }
+      shift_report_activity: { Args: { _shift: string }; Returns: Json }
+      shift_rules: { Args: { _pharmacy: string }; Returns: Json }
+      shift_snapshot: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
       shift_summary: { Args: { _shift: string }; Returns: Json }
+      shift_time_metrics: { Args: { _shift: string }; Returns: Json }
       staff_access_history: {
         Args: { _pharmacy: string }
         Returns: {
@@ -3937,6 +4100,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_owned_provider_roles: { Args: { _user: string }; Returns: undefined }
       transfer_available_qty: {
         Args: { _branch: string; _exclude?: string; _product: string }
         Returns: number
@@ -3950,10 +4114,15 @@ export type Database = {
         Args: { pharmacy_uuid: string }
         Returns: boolean
       }
+      validate_business_hours_draft: {
+        Args: { _configuration: Json }
+        Returns: undefined
+      }
       validate_delivery_coordinates: {
         Args: { _lat: number; _lng: number }
         Returns: undefined
       }
+      validate_weekly_hours: { Args: { _week: Json }; Returns: boolean }
       workspace_batches: {
         Args: {
           _branches?: string[]
