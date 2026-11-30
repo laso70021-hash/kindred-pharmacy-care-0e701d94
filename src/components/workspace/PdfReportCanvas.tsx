@@ -249,7 +249,9 @@ export function PdfReportCanvas({
           <Tags />
         </span>
         <section>
-          <small>AMP{view === "ranking" ? " TOP 3" : ""}</small>
+          <small className="pdf-medicine-label" title="Net medicine sales divided by verified medicine units">
+            Average medicine price{view === "ranking" ? " · TOP 3" : ""}
+          </small>
           <strong>{money(metrics.amp)}</strong>
         </section>
       </div>
