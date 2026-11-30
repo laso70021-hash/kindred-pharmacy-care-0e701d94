@@ -9,7 +9,8 @@ const state = vi.hoisted(() => ({
 }));
 const stores = vi.hoisted(() => ({
   readOfflineCache: vi.fn(async () => undefined),
-  offlineOperations: vi.fn(async () => []),
+  offlineOperations: vi.fn(async (): Promise<import("@/lib/offline-store").OfflineOperation[]> => []),
+  sync: vi.fn(async () => {}),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => state.auth }));
 vi.mock("@tanstack/react-router", () => ({ useLocation: () => ({ pathname: state.path }) }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/pharmacy-service", () => ({
   WorkspaceService: { listWorkspaces: vi.fn(async () => []) },
 }));
 vi.mock("@/lib/offline-sync", () => ({
-  syncOfflineOperations: vi.fn(),
+  syncOfflineOperations: stores.sync,
   isNetworkFailure: () => false,
 }));
 vi.mock("@/lib/offline-store", () => ({
@@ -34,6 +35,7 @@ vi.mock("@/lib/offline-store", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  stores.offlineOperations.mockResolvedValue([]);
   vi.useRealTimers();
   state.auth.isLoading = true;
   state.path = "/pharmacy";
@@ -89,4 +91,15 @@ describe("offline startup splash", () => {
       expect(screen.queryByText("Opening your workspace…")).not.toBeInTheDocument();
     },
   );
+});
+
+it("automatically replays pending work at startup and when internet connectivity returns", async () => {
+ state.auth.isLoading=false;
+ stores.offlineOperations.mockResolvedValue([{id:'queued',userId:'user-a',pharmacyId:'p',branchId:'b',kind:'sale',payload:{},summary:'Pending sale',status:'pending',attempts:0,capturedAt:new Date().toISOString()}]);
+ render(<QueryClientProvider client={new QueryClient()}><OfflineProvider><p>Workspace ready</p></OfflineProvider></QueryClientProvider>);
+ await screen.findByText('Workspace ready');
+ await vi.waitFor(()=>expect(stores.sync).toHaveBeenCalledWith('user-a'));
+ stores.sync.mockClear();
+ act(()=>window.dispatchEvent(new Event('online')));
+ await vi.waitFor(()=>expect(stores.sync).toHaveBeenCalledWith('user-a'));
 });

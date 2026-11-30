@@ -57,7 +57,7 @@ export function AccountMenu({ onDashboard }: { onDashboard: () => void }) {
           </Link>
         </DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("afyadawa:app-update"))}>
-          <RefreshCw /> App updates & offline
+          <RefreshCw /> Device transactions
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void signOut()}>

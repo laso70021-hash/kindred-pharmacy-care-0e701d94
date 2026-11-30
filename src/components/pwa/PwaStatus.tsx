@@ -1,55 +1,71 @@
 import { OfflineCorrectionDialog } from "./OfflineCorrectionDialog";
 import type { OfflineOperation } from "@/lib/offline-store";
-import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import type { Workspace } from "@/lib/pharmacy-types";
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useOnline } from "@/hooks/useOnline";
 import { useOffline } from "./OfflineProvider";
-type InstallEvent = Event & { prompt: () => Promise<void> };
+import { loadOfflineRegistrar } from "@/lib/offline-registration";
+
+/** Connection monitoring and data replay run in OfflineProvider without a global status banner. */
 export function PwaStatus() {
-  const qc = useQueryClient(),
-    { user } = useAuth();
-  const [correcting, setCorrecting] = useState<OfflineOperation | null>(null),
-    [visibleCount, setVisibleCount] = useState(100);
-  const [preparing, setPreparing] = useState(false),
-    [prepared, setPrepared] = useState("");
-  const online = useOnline(),
-    { operations, sync, retry, correct, error } = useOffline();
-  const [open, setOpen] = useState(false),
-    [install, setInstall] = useState<InstallEvent | null>(null),
-    [ready, setReady] = useState(false),
-    [update, setUpdate] = useState<(() => void) | null>(null);
-  const [registrationError, setRegistrationError] = useState('');
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const publicPage = ["/", "/auth", "/reset-password"].includes(pathname);
+  const [correcting, setCorrecting] = useState<OfflineOperation | null>(null);
+  const [visibleCount, setVisibleCount] = useState(100);
+  const online = useOnline();
+  const { operations, retry, correct, error } = useOffline();
+  const [open, setOpen] = useState(false);
+  const [update, setUpdate] = useState<(() => void) | null>(null);
   useEffect(() => {
-    const showUpdates = () => setOpen(true);
-    window.addEventListener('afyadawa:app-update', showUpdates);
-    const handler = (event: Event) => {
-      event.preventDefault();
-      setInstall(event as InstallEvent);
-    };
-    window.addEventListener("beforeinstallprompt", handler);
-    if (!('serviceWorker' in navigator)) setRegistrationError('Offline app is not supported in this browser. Open Afyadawa in Chrome, Edge or Safari to prepare it.');
-    else void import("virtual:pwa-register")
-      .then(({ registerSW }) => {
+    setOpen(false);
+    setCorrecting(null);
+  }, [pathname]);
+  useEffect(() => {
+    let stopped = false,
+      registered = false,
+      inFlight = false;
+    const showTransactions = () => setOpen(true);
+    const register = async () => {
+      if (stopped || registered || inFlight || !navigator.onLine || !("serviceWorker" in navigator))
+        return;
+      inFlight = true;
+      try {
+        const { registerSW } = await loadOfflineRegistrar();
+        if (stopped) return;
         const apply = registerSW({
           immediate: true,
-          onOfflineReady: () => setReady(true),
-          onRegisteredSW: (_url, registration) => { if (registration?.active) setReady(true); },
-          onRegisterError: () => setRegistrationError('Offline app preparation failed. Reconnect and reload to retry.'),
-          onNeedRefresh: () =>
-            setUpdate(() => () => {
-              void apply(true);
-            }),
+          onRegisteredSW: (_url, registration) => {
+            registered = Boolean(registration);
+          },
+          onRegisterError: () => {
+            registered = false;
+          },
+          onNeedRefresh: () => {
+            if (!stopped)
+              setUpdate(() => () => {
+                void apply(true);
+              });
+          },
         });
-      })
-      .catch(() => setRegistrationError('Offline app preparation failed. Reconnect and reload to retry.'));
+      } catch {
+        /* App preparation retries quietly on the next connection event. */
+      } finally {
+        inFlight = false;
+      }
+    };
+    window.addEventListener("afyadawa:app-update", showTransactions);
+    window.addEventListener("online", register);
+    void register();
     return () => {
-      window.removeEventListener('afyadawa:app-update', showUpdates);
-      window.removeEventListener('beforeinstallprompt', handler);
+      stopped = true;
+      window.removeEventListener("afyadawa:app-update", showTransactions);
+      window.removeEventListener("online", register);
     };
   }, []);
   const pending = operations.filter((o) => !["synced", "cancelled"].includes(o.status));
+  if (!user || publicPage) return null;
   return (
     <>
       {correcting && (
@@ -59,95 +75,28 @@ export function PwaStatus() {
           onSave={(payload, reason) => correct(correcting.id, payload, reason)}
         />
       )}
-      <div
-        className={`sticky top-0 z-40 flex flex-wrap justify-center items-center gap-3 px-3 py-2 text-xs ${online ? "bg-slate-100 text-slate-700" : "bg-amber-100 text-amber-950"}`}
-      >
-        <span>
-          {online
-            ? ready
-              ? "Offline app ready"
-              : registrationError ? 'Online · offline app unavailable' : "Online · preparing offline app…"
-            : "Offline · using saved device data"}
-        </span>
-        <button className="font-bold underline" onClick={() => setOpen((v) => !v)}>
-          Sync & offline ({pending.length} pending)
-        </button>
-        {install && (
-          <button
-            className="font-bold underline"
-            onClick={() => {
-              void install.prompt();
-              setInstall(null);
-            }}
-          >
-            Install AfyaDawa
-          </button>
-        )}
-        {update && (
-          <button className="font-bold underline" disabled={pending.length > 0} onClick={update}>
-            Update app{pending.length ? " after sync" : ""}
-          </button>
-        )}
-      </div>
       {open && (
-        <section className="relative z-40 border-b border-slate-200 bg-white p-4 text-sm space-y-3">
-          {registrationError && <p role="alert" className="text-amber-800">{registrationError}</p>}
-          <p>
-            Open your workspace, each required branch, inventory and receiving form online before
-            travelling offline. Sales, stock receipts and expenses are saved on this device until
-            confirmed by the database. Keep this browser’s data and return to the same account to
-            sync.
-          </p>
-          <p>
-            Offline receipts are provisional. Stock, prices, access and subscription are checked
-            again during sync; conflicts require review. Online-only actions include AI, transfers,
-            dispensing approvals and account administration.
-          </p>
-          <p className="text-xs text-slate-500">
-            On iPhone/iPad, use Share → Add to Home Screen. First-time sign-in and device
-            preparation need internet.
-          </p>
+        <section
+          className="relative z-40 border-b border-slate-200 bg-white p-4 text-sm space-y-3"
+          aria-label="Device transactions"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold">Device transactions</h2>
+            <button className="underline" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+          <p>Transactions synchronize automatically when a connection is available.</p>
           {error && (
             <p role="alert" className="text-rose-700">
               {error}
             </p>
           )}
-          {user && (
-            <button
-              disabled={!online || preparing}
-              className="rounded-lg border px-3 py-2 disabled:opacity-50"
-              onClick={async () => {
-                setPreparing(true);
-                try {
-                  const list = qc
-                    .getQueriesData<Workspace[]>({ queryKey: ["workspaces", user.id] })
-                    .flatMap(([, rows]) => rows ?? []);
-                  const id = new URLSearchParams(window.location.search).get("id");
-                  const ws = id
-                    ? list.find((w) => w.id === id)
-                    : (list.find((w) => w.role !== "admin") ?? list[0]);
-                  if (!ws)
-                    throw new Error("Open the pharmacy workspace you want to prepare first.");
-                  const { prepareOfflineWorkspace } = await import("@/lib/offline-prepare");
-                  setPrepared(await prepareOfflineWorkspace(qc, user.id, ws));
-                } catch (error) {
-                  setPrepared(error instanceof Error ? error.message : "Device preparation failed");
-                } finally {
-                  setPreparing(false);
-                }
-              }}
-            >
-              {preparing ? "Saving workspace…" : "Prepare this workspace for offline"}
+          {update && (
+            <button className="underline" disabled={pending.length > 0} onClick={update}>
+              Update app{pending.length ? " after sync" : ""}
             </button>
           )}
-          {prepared && <p role="status">{prepared}</p>}
-          <button
-            disabled={!online}
-            className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
-            onClick={() => void sync()}
-          >
-            Sync now
-          </button>
           <ul className="max-h-80 overflow-auto divide-y divide-slate-100">
             {[
               ...pending.slice().reverse(),
@@ -180,10 +129,13 @@ export function PwaStatus() {
                           ? "Sale lines: " +
                             (Array.isArray(o.payload["items"])
                               ? o.payload["items"]
-                                  .map(
-                                    (i: any) =>
-                                      `${i.name || i.product_id}: ${i.quantity} × TZS ${i.unit_price}`,
-                                  )
+                                  .map((item: unknown) => {
+                                    const i =
+                                      item && typeof item === "object"
+                                        ? (item as Record<string, unknown>)
+                                        : {};
+                                    return `${i["name"] || i["product_id"] || "Product"}: ${i["quantity"] ?? ""} × TZS ${i["unit_price"] ?? ""}`;
+                                  })
                                   .join("; ")
                               : "")
                           : o.kind === "receive"

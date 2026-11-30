@@ -52,7 +52,11 @@ export function BusinessSettings({
   const goHome = () => {
     setPage("home");
     if (window.location.hash === "#settings/business-hours")
-      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
   };
   const [search, setSearch] = useState("");
   const qc = useQueryClient();
@@ -73,6 +77,13 @@ export function BusinessSettings({
       `${b.name} ${b.city ?? ""}`.toLowerCase().includes(search.toLowerCase()),
   );
   const cards = [
+    {
+      title: "Device transactions",
+      description: "Review transactions that need attention. Synchronization runs automatically.",
+      Icon: Timer,
+      open: () => window.dispatchEvent(new Event("afyadawa:app-update")),
+      show: true,
+    },
     {
       title: "Business Profile",
       description: "Business details, registration, contact information and address.",

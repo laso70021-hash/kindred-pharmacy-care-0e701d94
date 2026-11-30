@@ -100,7 +100,7 @@ export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: stri
       {adding && <ExpenseForm busy={busy} onClose={() => setAdding(false)} onSave={(input) => void run(async () => {
         await offline.capture({pharmacyId:pid,branchId:null,kind:'expense',payload:input,summary:`Expense · ${input.category} · TZS ${formatNumber(input.amount)}`});
         setAdding(false);
-      }, 'Expense recorded; check Sync & offline for confirmation')} />}
+      }, 'Expense saved; synchronization runs automatically')} />}
     </div>
   );
 }
