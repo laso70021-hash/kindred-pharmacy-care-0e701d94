@@ -11,7 +11,6 @@ import {
   formatRosterInstant,
   localDateAt,
   moveScheduleAnchor,
-  rosterBadge,
   scheduleCalendar,
   schedulePeriodLabel,
   type RotationDayRule,

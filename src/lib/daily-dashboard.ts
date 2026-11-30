@@ -112,7 +112,7 @@ export interface DailyDashboardData {
   prescriptions: { pending: number; dispensed: number };
   deliveries: { id: string; label: string; status: string; createdAt: string; updatedAt: string }[];
 }
-export function dailySalesByUser(sales: DailySale[]) {
+export function dailySalesByUser(sales: DailySale[], permittedUserIds: readonly string[] = []) {
   const users = new Map<string, { id: string; total: number; transactions: number }>();
   const total = sales.reduce((sum, sale) => sum + sale.total, 0);
   for (const sale of sales) {
@@ -121,6 +121,9 @@ export function dailySalesByUser(sales: DailySale[]) {
     row.total += sale.total;
     row.transactions++;
     users.set(id, row);
+  }
+  for (const id of new Set(permittedUserIds)) {
+    if (id && id !== "unassigned" && !users.has(id)) users.set(id, { id, total: 0, transactions: 0 });
   }
   return [...users.values()]
     .sort((a, b) => b.total - a.total)
