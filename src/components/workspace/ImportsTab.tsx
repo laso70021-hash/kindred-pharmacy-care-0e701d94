@@ -22,8 +22,11 @@ import { matchPhotosToRows } from "@/lib/import-photos";
 import { aiMatchProductPhoto } from '@/lib/import-photos.functions';
 const shrink=(f:File)=>new Promise<string>((ok,no)=>{const img=new Image();const u=URL.createObjectURL(f);img.onload=()=>{const k=Math.min(1,512/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.8));};img.onerror=()=>no(new Error('Unreadable image'));img.src=u;});
 import { supabase } from '@/integrations/supabase/client';
-import { Sparkles, ImageIcon } from 'lucide-react';
+import { Sparkles, ImageIcon, Camera } from 'lucide-react';
 import { ProductImageBackfill } from "./ProductImageBackfill";
+import { runDataMapPipeline } from '@/lib/datamap-service';
+import type { DataMapStagedRow } from '@/lib/datamap-pipeline';
+import { datamapEnrichRows, datamapExtractImage } from '@/lib/datamap.functions';
 
 function download(name:string,text:string){const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
 export function ImportsTab({ws}:{ws:Workspace}) {
@@ -31,9 +34,12 @@ export function ImportsTab({ws}:{ws:Workspace}) {
  const [file,setFile]=useState<File|null>(null);const [sheets,setSheets]=useState<string[]>([]);const [sheet,setSheet]=useState(''); const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [confirm,setConfirm]=useState(false);
  const [branchId,setBranchId]=useState('');
  const [excluded,setExcluded]=useState<Set<number>>(new Set());
+ const [stagedRows,setStagedRows]=useState<DataMapStagedRow[]>([]);
  const qc=useQueryClient();const model=ENTRY_MODELS[module];
  const aiMap=useServerFn(aiMapImportColumns);
  const aiPhoto=useServerFn(aiMatchProductPhoto);
+ const extractImg=useServerFn(datamapExtractImage);
+ const enrichRows=useServerFn(datamapEnrichRows);
  const runAiMap=async()=>{setBusy(true);setNotice('');try{const r=await aiMap({data:{pharmacyId:ws.id,headers,sample:source.slice(0,6).map(row=>row.map(v=>String(v).slice(0,300))),fields:model.fields.map(f=>({key:f.key,label:f.label}))}});if(r.error)setNotice(r.error);else{setMapping(m=>({...m,...r.mapping}));setRows([]);setNotice(`AI matched ${Object.keys(r.mapping).length} columns. Check them, then preview.`);}}catch(e){setNotice(e instanceof Error?e.message:'AI mapping failed');}finally{setBusy(false);}};
  const attachPhotos=async(files:File[])=>{const imgs=files.filter(f=>f.type.startsWith('image/')&&f.size<=5*1024*1024);const matches=matchPhotosToRows(rows,imgs);setBusy(true);try{const used=new Set(matches.values());const taken=new Set(matches.keys());let aiCount=0;for(const f of imgs){if(used.has(f))continue;const candidates=rows.map((r,i)=>({i,label:[r['name'],r['brand_name'],r['generic_name'],r['strength'],r['dosage_form']].filter(Boolean).join(' · ').slice(0,200)})).filter(c=>!taken.has(c.i)&&!rows[c.i]?.['image_url']&&c.label).slice(0,800);if(!candidates.length)break;setNotice(`AI is reading photo ${f.name}…`);try{const r=await aiPhoto({data:{pharmacyId:ws.id,image:await shrink(f),candidates}});if(r.i!==null){matches.set(r.i,f);taken.add(r.i);aiCount++;}}catch(e){setNotice(e instanceof Error?e.message:'AI photo reading failed');break;}}if(!matches.size){setNotice('No photo matched a product, by file name or by AI reading the pack.');return;}const paths=new Map<number,string>();for(const [i,f] of matches){const safe=f.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-60);const path=`${ws.id}/${Date.now()}-${i}-${safe}`;const {error}=await supabase.storage.from('product-images').upload(path,f,{contentType:f.type});if(error)throw new Error(`Photo upload failed: ${error.message}`);paths.set(i,path);}setRows(all=>all.map((r,i)=>paths.has(i)?{...r,image_url:paths.get(i)!}:r));setNotice(`${paths.size} photos matched to products (${aiCount} recognised by AI from the pack; ${rows.length-paths.size} rows still without a photo).`);}catch(e){setNotice(e instanceof Error?e.message:'Photo upload failed');}finally{setBusy(false);}};
  const refsQuery=useQuery({queryKey:['entry-refs',ws.id],queryFn:()=>EntryService.references(ws.id)});
@@ -56,11 +62,40 @@ export function ImportsTab({ws}:{ws:Workspace}) {
  const lookupError=refsQuery.error??existingQuery.error;
  const unresolved=Array.from(new Map(errors.filter(e=>e.reason.startsWith('Unknown or ambiguous reference:')&&['category_name','supplier_name'].includes(e.column)).map(e=>{const value=rows[e.row-2]?.[e.column]??'';return [`${e.column}:${value.trim().toLowerCase()}`,{column:e.column,value}];})).values());
  const editable=can(ws,module==='staff'?'manageStaff':module==='branches'?'manageBranches':'manageStock',ws.status);
- const load=async(f:File,worksheet?:string)=>{if(branchBlocked){setNotice('Select an active branch before uploading products.');return;}setBusy(true);setNotice('');setRows([]);try{let data:string[][];
+ const load=async(f:File,worksheet?:string,mode:'upload'|'camera'|'image'='upload')=>{if(branchBlocked){setNotice('Select an active branch before uploading products.');return;}setBusy(true);setNotice('');setRows([]);setStagedRows([]);try{let data:string[][];
   if(f.size>10*1024*1024)throw new Error('Upload a file smaller than 10 MB');
-  if(f.name.toLowerCase().endsWith('.csv')){const parsed=Papa.parse<string[]>(await f.text(),{skipEmptyLines:'greedy'});if(parsed.errors.length)throw new Error(parsed.errors[0]?.message??'Invalid CSV');data=parsed.data;setSheets([]);}
+  const isImg=f.type.startsWith('image/')||/\.(png|jpe?g|webp)$/i.test(f.name);
+  if(isImg){
+   if(module!=='products')throw new Error('Image/camera OCR upload is supported for Products.');
+   setNotice('DataMap: extracting rows from image…');
+   const imgData=await shrink(f);
+   const ext=await extractImg({data:{pharmacyId:ws.id,image:imgData,fileName:f.name}});
+   if(ext.error)throw new Error(ext.error);
+   if(!ext.headers.length||!ext.rows.length)throw new Error('No tabular product rows detected in image.');
+   data=[...(ext.supplier_name?[[`Supplier: ${ext.supplier_name}`]]:[]),ext.headers,...ext.rows];
+   setSheets([]);
+  }else if(f.name.toLowerCase().endsWith('.csv')){const parsed=Papa.parse<string[]>(await f.text(),{skipEmptyLines:'greedy'});if(parsed.errors.length)throw new Error(parsed.errors[0]?.message??'Invalid CSV');data=parsed.data;setSheets([]);}
   else if(f.name.toLowerCase().endsWith('.xlsx')){const {default:read,readSheet}=await import('read-excel-file/browser');const names=(await read(f)).map(s=>s.sheet);setSheets(names);const selected=worksheet??names[0];setSheet(selected??'');const values=await readSheet(f,selected);data=values.map(r=>r.map(v=>v instanceof Date?v.toISOString().slice(0,10):String(v??'')));}
-  else throw new Error('Choose a CSV or .xlsx file');
+  else throw new Error('Choose a CSV, .xlsx, or image file');
+  if(module==='products'&&selectedBranch){
+   const result=await runDataMapPipeline({
+    pharmacyId:ws.id,selectedBranch,fileName:f.name,mime:f.type||(isImg?'image/jpeg':'text/csv'),mode:isImg?(mode==='camera'?'camera':'image'):'upload',
+    rawGrid:data,catalogue:existing,references:refs,aiEnabled:true,
+    deps:{
+     aiMapColumns:async(inp)=>aiMap({data:{pharmacyId:ws.id,...inp}}),
+     aiEnrichRows:async(batch)=>enrichRows({data:{pharmacyId:ws.id,rows:batch}}),
+    },
+   });
+   setHeaders(result.headers);setSource(result.sourceRows);setMapping(result.mapping);setExcluded(new Set());
+   setStagedRows(result.stagedRows);setRows(result.entryRows);
+   const unresolvedCount=result.stagedRows.filter(r=>r.unresolved.length>0||r.ambiguous.length>0).length;
+   const parts=[`DataMap processed ${result.entryRows.length} rows automatically.`];
+   if(unresolvedCount>0)parts.push(`${unresolvedCount} row(s) have unresolved or ambiguous fields kept staged.`);
+   if(result.deduplicated)parts.push('Reused existing staged capture.');
+   if(result.aiNotice)parts.push(result.aiNotice);
+   setNotice(parts.join(' '));
+   return;
+  }
   const h=(data[0]??[]).map(x=>x.trim());if(!h.length||new Set(h).size!==h.length)throw new Error('Column headers must be present and unique');
   if(data.length>5001)throw new Error('Import no more than 5000 rows at a time');setHeaders(h);setSource(data.slice(1).filter(r=>r.some(v=>v.trim())));const norm=(x:string)=>x.toLowerCase().replace(/\(.*?\)/g,'').replace(/[^a-z0-9]/g,'');setMapping(Object.fromEntries(model.fields.map(f=>[f.key,h.find(x=>x.toLowerCase()===f.key)??h.find(x=>norm(x)===norm(f.key)||norm(x)===norm(f.label))??h.find(x=>(HEADER_ALIASES[f.key]??[]).includes(norm(x)))??''])));
  }catch(e){setNotice(e instanceof Error?e.message:'Upload failed');setHeaders([]);}finally{setBusy(false);}};
@@ -70,7 +105,7 @@ export function ImportsTab({ws}:{ws:Workspace}) {
   {branchRequired&&<label className="block max-w-sm text-sm">Branch<select aria-label="Product import branch" className={inputCls} value={branchId} disabled={busy||branchesQuery.isPending} onChange={e=>{setBranchId(e.target.value);setRows([]);setConfirm(false);}}><option value="">Select a branch</option>{branches.filter(b=>b.is_active&&b.code.trim()).map(b=><option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}</select></label>}
   {branchRequired&&branchesQuery.error&&<p role="alert" className="text-sm text-destructive">Could not load branches.<Button variant="outline" onClick={()=>void branchesQuery.refetch()}>Retry</Button></p>}
   {branchRequired&&!branchesQuery.isPending&&!branchesQuery.error&&branches.filter(b=>b.is_active&&b.code.trim()).length===0&&<p role="status" className="text-sm text-muted-foreground">No active branch available.</p>}
-  {editable&&<label className="flex items-center gap-3 border border-dashed border-border rounded-lg p-4 text-sm"><Upload/><input aria-label="Upload import file" type="file" accept=".csv,.xlsx" disabled={busy||branchBlocked} onChange={e=>{const f=e.target.files?.[0];if(f){setFile(f);void load(f);}}}/></label>}
+  {editable&&<div className="flex flex-wrap gap-3"><label className="flex items-center gap-3 border border-dashed border-border rounded-lg p-4 text-sm"><Upload/><span>{module==='products'?'Upload CSV, Excel, or image':'Upload CSV or Excel'}</span><input aria-label="Upload import file" type="file" accept={module==='products'?'.csv,.xlsx,image/*':'.csv,.xlsx'} disabled={busy||branchBlocked} onChange={e=>{const f=e.target.files?.[0];if(f){setFile(f);void load(f,undefined,'upload');}}}/></label>{module==='products'&&<label className="flex items-center gap-3 border border-dashed border-border rounded-lg p-4 text-sm"><Camera/><span>Camera capture</span><input aria-label="Capture stock photo" type="file" accept="image/*" capture="environment" disabled={busy||branchBlocked} onChange={e=>{const f=e.target.files?.[0];if(f){setFile(f);void load(f,undefined,'camera');}}}/></label>}</div>}
   {module === "products" && !existingQuery.isPending && !existingQuery.error && <PublicProductImageScan products={existing.map(p=>({name:p["name"]??"",strength:p["strength"],dosage_form:p["dosage_form"],image_url:p["image_url"]}))} disabled={busy}/>}
   {module === "products" && editable && (
     <ProductImageBackfill
@@ -92,7 +127,7 @@ export function ImportsTab({ws}:{ws:Workspace}) {
    {lookupError&&<div role="alert" className="text-sm text-destructive">Could not check existing records: {lookupError.message}<Button variant="outline" onClick={()=>{void refsQuery.refetch();void existingQuery.refetch();}}>Retry</Button></div>}
    {!checking&&issues.length>0&&<ImportIssuesPanel issues={issues} validCount={readyRows.length-blocked.size} excludedCount={excluded.size} onSet={setCell} onExclude={i=>setExcluded(x=>new Set(x).add(i))} onRestoreAll={()=>setExcluded(new Set())}/>}
    {!checking&&unresolved.length>0&&<div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Resolve unmatched categories and suppliers</h3><PlanFeatureGate ws={ws} feature="import_ai"><ImportAutoResolve pharmacyId={ws.id} unresolved={unresolved} rows={rows} disabled={!editable||busy||!!lookupError} onApply={async results=>{await qc.invalidateQueries({queryKey:['entry-refs',ws.id]});await refsQuery.refetch();setRows(all=>results.reduce((acc,r)=>replaceEntryReference(acc,r.column,r.value,r.name),all));}}/></PlanFeatureGate></div><div className="grid gap-3 sm:grid-cols-2">{unresolved.map(({column,value})=><div key={`${column}:${value}`} className="space-y-2"><label className="text-sm">{column==='category_name'?'Category':'Supplier'}: {value}<select aria-label={`Resolve ${column} ${value}`} className={inputCls} value="" onChange={e=>{if(e.target.value)setRows(all=>replaceEntryReference(all,column,value,e.target.value==='__none__'?'':e.target.value));}}><option value="">Choose a replacement for all matching rows</option><option value="__none__">{column==='category_name'?'No category':'No supplier'}</option>{(refs[column]??[]).map((option,i)=><option key={`${option.value}:${i}`} value={option.value}>{option.label}</option>)}</select></label>{column==='category_name'&&<PlanFeatureGate ws={ws} feature="import_ai"><ImportCategorySuggestion key={`${ws.id}:${value}`} pharmacyId={ws.id} value={value} rows={rows.filter(row=>(row['category_name']??'').trim().toLowerCase()===value.trim().toLowerCase())} disabled={!editable||busy||!!lookupError} onApply={category=>setRows(all=>replaceEntryReference(all,'category_name',value,category))}/></PlanFeatureGate>}</div>)}</div></div>}
-   <div className="overflow-auto max-h-96 border border-border rounded-lg"><table className="text-xs text-left"><thead><tr><th className="p-2">Row</th>{model.fields.map(f=><th className="p-2" key={f.key}>{f.key}</th>)}</tr></thead><tbody>{rows.slice(0,100).map((r,i)=><tr key={i}><td className="p-2">{i+2}</td>{model.fields.map(f=><td className="p-1" key={f.key}><input aria-label={`Row ${i+2} ${f.key}`} className="border border-input rounded p-1 w-32 bg-background text-foreground" readOnly={branchRequired&&f.key==='branch_code'} value={r[f.key]??''} onChange={e=>setRows(all=>all.map((x,n)=>n===i?{...x,[f.key]:e.target.value}:x))}/></td>)}</tr>)}</tbody></table></div>{rows.length>100&&<p className="text-sm text-muted-foreground">First 100 rows shown; all {rows.length} rows validated. Correct later rows in your file and upload again.</p>}
+   <div className="overflow-auto max-h-96 border border-border rounded-lg"><table className="text-xs text-left"><thead><tr><th className="p-2">Row</th>{model.fields.map(f=><th className="p-2" key={f.key}>{f.key}</th>)}</tr></thead><tbody>{rows.slice(0,100).map((r,i)=><tr key={i}><td className="p-2">{i+2}</td>{model.fields.map(f=>{const prov=stagedRows[i]?.provenance[f.key];return <td className="p-1" key={f.key}><input aria-label={`Row ${i+2} ${f.key}`} title={prov?`Source: ${prov.source}${prov.detail?` (${prov.detail})`:''}`:undefined} className="border border-input rounded p-1 w-32 bg-background text-foreground" readOnly={branchRequired&&f.key==='branch_code'} value={r[f.key]??''} onChange={e=>setRows(all=>all.map((x,n)=>n===i?{...x,[f.key]:e.target.value}:x))}/></td>;})}</tr>)}</tbody></table></div>{rows.length>100&&<p className="text-sm text-muted-foreground">First 100 rows shown; all {rows.length} rows validated. Correct later rows in your file and upload again.</p>}
    {!checking&&errors.length>0&&<p className="text-sm text-destructive">Import is blocked by {errors.length} errors. Fix them above, or click “Skip all problem rows” to import the {readyRows.length-blocked.size} ready rows now and fix the rest later.</p>}
    {!checking&&blocked.size>0&&<Button variant="outline" onClick={()=>setExcluded(x=>new Set([...x,...blocked]))}>Skip all problem rows ({blocked.size})</Button>}
    {!editable&&<p className="text-sm text-muted-foreground">Your account does not currently have permission to import these records.</p>}
