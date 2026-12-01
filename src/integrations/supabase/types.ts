@@ -544,6 +544,48 @@ export type Database = {
           },
         ]
       }
+      business_report_preferences: {
+        Row: {
+          layout: Json
+          pharmacy_id: string
+          revision: number
+          theme: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          layout?: Json
+          pharmacy_id: string
+          revision?: number
+          theme?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          layout?: Json
+          pharmacy_id?: string
+          revision?: number
+          theme?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_report_preferences_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_report_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -611,6 +653,156 @@ export type Database = {
           phone?: string | null
         }
         Relationships: []
+      }
+      covlo_document_reviews: {
+        Row: {
+          branch_id: string
+          capture_id: string
+          capture_mode: string
+          chunks: Json
+          classification: Json
+          created_at: string
+          expected_chunks: number
+          expires_at: string
+          file_name: string
+          fingerprint: string
+          group_id: string | null
+          id: string
+          imported_at: string | null
+          kind: string
+          last_error: string | null
+          mime_type: string | null
+          original_path: string | null
+          page_order: number
+          parent_capture_id: string | null
+          pharmacy_id: string
+          processing_status: string
+          raw_sources: Json
+          result: Json | null
+          revision: number
+          session_id: string | null
+          source_count: number
+          status: string
+          target_row_id: string | null
+          thread_id: string | null
+          updated_at: string
+          user_id: string
+          validation: Json | null
+          verification: Json | null
+          work_revision: number
+          working: Json | null
+        }
+        Insert: {
+          branch_id: string
+          capture_id?: string
+          capture_mode?: string
+          chunks?: Json
+          classification?: Json
+          created_at?: string
+          expected_chunks: number
+          expires_at?: string
+          file_name: string
+          fingerprint: string
+          group_id?: string | null
+          id?: string
+          imported_at?: string | null
+          kind: string
+          last_error?: string | null
+          mime_type?: string | null
+          original_path?: string | null
+          page_order?: number
+          parent_capture_id?: string | null
+          pharmacy_id: string
+          processing_status?: string
+          raw_sources?: Json
+          result?: Json | null
+          revision?: number
+          session_id?: string | null
+          source_count: number
+          status?: string
+          target_row_id?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id: string
+          validation?: Json | null
+          verification?: Json | null
+          work_revision?: number
+          working?: Json | null
+        }
+        Update: {
+          branch_id?: string
+          capture_id?: string
+          capture_mode?: string
+          chunks?: Json
+          classification?: Json
+          created_at?: string
+          expected_chunks?: number
+          expires_at?: string
+          file_name?: string
+          fingerprint?: string
+          group_id?: string | null
+          id?: string
+          imported_at?: string | null
+          kind?: string
+          last_error?: string | null
+          mime_type?: string | null
+          original_path?: string | null
+          page_order?: number
+          parent_capture_id?: string | null
+          pharmacy_id?: string
+          processing_status?: string
+          raw_sources?: Json
+          result?: Json | null
+          revision?: number
+          session_id?: string | null
+          source_count?: number
+          status?: string
+          target_row_id?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id?: string
+          validation?: Json | null
+          verification?: Json | null
+          work_revision?: number
+          working?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "covlo_document_reviews_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "datamap_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       covlo_messages: {
         Row: {
@@ -721,6 +913,7 @@ export type Database = {
           feature_slug: string
           finalized_at: string | null
           id: string
+          metering_basis: string
           model: string | null
           period_start: string
           pharmacy_id: string
@@ -739,6 +932,7 @@ export type Database = {
           feature_slug?: string
           finalized_at?: string | null
           id?: string
+          metering_basis?: string
           model?: string | null
           period_start?: string
           pharmacy_id: string
@@ -757,6 +951,7 @@ export type Database = {
           feature_slug?: string
           finalized_at?: string | null
           id?: string
+          metering_basis?: string
           model?: string | null
           period_start?: string
           pharmacy_id?: string
@@ -831,6 +1026,275 @@ export type Database = {
             columns: ["pharmacy_id"]
             isOneToOne: false
             referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_document_links: {
+        Row: {
+          child_id: string
+          child_revision: number
+          created_at: string
+          created_by: string
+          parent_id: string
+        }
+        Insert: {
+          child_id: string
+          child_revision: number
+          created_at?: string
+          created_by: string
+          parent_id: string
+        }
+        Update: {
+          child_id?: string
+          child_revision?: number
+          created_at?: string
+          created_by?: string
+          parent_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_document_links_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: true
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_document_links_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_document_links_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_mapping_profiles: {
+        Row: {
+          created_at: string
+          id: string
+          mapping: Json
+          name: string
+          pharmacy_id: string
+          target: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          mapping: Json
+          name: string
+          pharmacy_id: string
+          target: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          mapping?: Json
+          name?: string
+          pharmacy_id?: string
+          target?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_mapping_profiles_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_mapping_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_product_aliases: {
+        Row: {
+          alias: string
+          approved_by: string
+          created_at: string
+          id: string
+          pharmacy_id: string
+          product_id: string
+          review_id: string
+          supplier_id: string | null
+        }
+        Insert: {
+          alias: string
+          approved_by: string
+          created_at?: string
+          id?: string
+          pharmacy_id: string
+          product_id: string
+          review_id: string
+          supplier_id?: string | null
+        }
+        Update: {
+          alias?: string
+          approved_by?: string
+          created_at?: string
+          id?: string
+          pharmacy_id?: string
+          product_id?: string
+          review_id?: string
+          supplier_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_product_aliases_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_sessions: {
+        Row: {
+          branch_id: string
+          created_at: string
+          id: string
+          name: string
+          pharmacy_id: string
+          revision: number
+          settings: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          branch_id: string
+          created_at?: string
+          id?: string
+          name: string
+          pharmacy_id: string
+          revision?: number
+          settings?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          pharmacy_id?: string
+          revision?: number
+          settings?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_sessions_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_sessions_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_sessions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_versions: {
+        Row: {
+          actor_id: string
+          changes: Json
+          created_at: string
+          id: string
+          reason: string
+          review_id: string
+          revision: number
+          snapshot: Json
+          stage: string
+        }
+        Insert: {
+          actor_id: string
+          changes?: Json
+          created_at?: string
+          id?: string
+          reason: string
+          review_id: string
+          revision: number
+          snapshot: Json
+          stage: string
+        }
+        Update: {
+          actor_id?: string
+          changes?: Json
+          created_at?: string
+          id?: string
+          reason?: string
+          review_id?: string
+          revision?: number
+          snapshot?: Json
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_versions_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_versions_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
             referencedColumns: ["id"]
           },
         ]
@@ -1302,6 +1766,64 @@ export type Database = {
             columns: ["recorded_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      generated_business_reports: {
+        Row: {
+          as_of: string
+          branch_id: string | null
+          created_at: string
+          created_by: string
+          filters: Json
+          id: string
+          kind: string
+          pharmacy_id: string
+          theme: string
+        }
+        Insert: {
+          as_of?: string
+          branch_id?: string | null
+          created_at?: string
+          created_by: string
+          filters: Json
+          id?: string
+          kind: string
+          pharmacy_id: string
+          theme: string
+        }
+        Update: {
+          as_of?: string
+          branch_id?: string | null
+          created_at?: string
+          created_by?: string
+          filters?: Json
+          id?: string
+          kind?: string
+          pharmacy_id?: string
+          theme?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generated_business_reports_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_business_reports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_business_reports_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
             referencedColumns: ["id"]
           },
         ]
@@ -1938,6 +2460,9 @@ export type Database = {
           name: string
           packaging: string | null
           pharmacy_id: string | null
+          report_base_unit: string | null
+          report_classification: string
+          report_unit_multiplier: number | null
           selling_price: number
           sku: string | null
           strength: string | null
@@ -1962,6 +2487,9 @@ export type Database = {
           name: string
           packaging?: string | null
           pharmacy_id?: string | null
+          report_base_unit?: string | null
+          report_classification?: string
+          report_unit_multiplier?: number | null
           selling_price?: number
           sku?: string | null
           strength?: string | null
@@ -1986,6 +2514,9 @@ export type Database = {
           name?: string
           packaging?: string | null
           pharmacy_id?: string | null
+          report_base_unit?: string | null
+          report_classification?: string
+          report_unit_multiplier?: number | null
           selling_price?: number
           sku?: string | null
           strength?: string | null
@@ -2163,6 +2694,14 @@ export type Database = {
           id: string
           product_id: string
           quantity: number
+          report_base_unit: string | null
+          report_category_id: string | null
+          report_category_name: string | null
+          report_classification: string | null
+          report_group_name: string | null
+          report_product_name: string | null
+          report_unit_cost: number | null
+          report_unit_multiplier: number | null
           sale_id: string
           total_price: number
           unit_price: number
@@ -2173,6 +2712,14 @@ export type Database = {
           id?: string
           product_id: string
           quantity?: number
+          report_base_unit?: string | null
+          report_category_id?: string | null
+          report_category_name?: string | null
+          report_classification?: string | null
+          report_group_name?: string | null
+          report_product_name?: string | null
+          report_unit_cost?: number | null
+          report_unit_multiplier?: number | null
           sale_id: string
           total_price: number
           unit_price: number
@@ -2183,6 +2730,14 @@ export type Database = {
           id?: string
           product_id?: string
           quantity?: number
+          report_base_unit?: string | null
+          report_category_id?: string | null
+          report_category_name?: string | null
+          report_classification?: string | null
+          report_group_name?: string | null
+          report_product_name?: string | null
+          report_unit_cost?: number | null
+          report_unit_multiplier?: number | null
           sale_id?: string
           total_price?: number
           unit_price?: number
@@ -2260,6 +2815,9 @@ export type Database = {
           payment_status: string | null
           pharmacy_id: string
           prescription_notes: string | null
+          report_branch_name: string | null
+          report_channel: string | null
+          report_employee_name: string | null
           shift_id: string | null
           subtotal: number
           tax: number | null
@@ -2278,6 +2836,9 @@ export type Database = {
           payment_status?: string | null
           pharmacy_id: string
           prescription_notes?: string | null
+          report_branch_name?: string | null
+          report_channel?: string | null
+          report_employee_name?: string | null
           shift_id?: string | null
           subtotal?: number
           tax?: number | null
@@ -2296,6 +2857,9 @@ export type Database = {
           payment_status?: string | null
           pharmacy_id?: string
           prescription_notes?: string | null
+          report_branch_name?: string | null
+          report_channel?: string | null
+          report_employee_name?: string | null
           shift_id?: string | null
           subtotal?: number
           tax?: number | null
@@ -2335,6 +2899,89 @@ export type Database = {
             columns: ["shift_id"]
             isOneToOne: false
             referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_targets: {
+        Row: {
+          amount: number
+          branch_id: string | null
+          created_at: string
+          created_by: string
+          currency: string
+          employee_id: string | null
+          ends_on: string
+          id: string
+          name: string
+          period: string
+          pharmacy_id: string
+          revision: number
+          starts_on: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          branch_id?: string | null
+          created_at?: string
+          created_by: string
+          currency?: string
+          employee_id?: string | null
+          ends_on: string
+          id?: string
+          name: string
+          period: string
+          pharmacy_id: string
+          revision?: number
+          starts_on: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          branch_id?: string | null
+          created_at?: string
+          created_by?: string
+          currency?: string
+          employee_id?: string | null
+          ends_on?: string
+          id?: string
+          name?: string
+          period?: string
+          pharmacy_id?: string
+          revision?: number
+          starts_on?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_targets_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
             referencedColumns: ["id"]
           },
         ]
@@ -2382,6 +3029,76 @@ export type Database = {
             foreignKeyName: "shift_cash_movements_shift_id_fkey"
             columns: ["shift_id"]
             isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_declarations: {
+        Row: {
+          bank: number
+          branch_id: string | null
+          card: number
+          cash: number
+          id: string
+          mobile: number
+          notes: string
+          pharmacy_id: string
+          request: Json
+          request_id: string
+          shift_id: string
+          submitted_at: string
+          user_id: string
+        }
+        Insert: {
+          bank: number
+          branch_id?: string | null
+          card: number
+          cash: number
+          id?: string
+          mobile: number
+          notes?: string
+          pharmacy_id: string
+          request: Json
+          request_id: string
+          shift_id: string
+          submitted_at?: string
+          user_id: string
+        }
+        Update: {
+          bank?: number
+          branch_id?: string | null
+          card?: number
+          cash?: number
+          id?: string
+          mobile?: number
+          notes?: string
+          pharmacy_id?: string
+          request?: Json
+          request_id?: string
+          shift_id?: string
+          submitted_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_declarations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_declarations_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_declarations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: true
             referencedRelation: "employee_shifts"
             referencedColumns: ["id"]
           },
@@ -2438,6 +3155,128 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "employee_shifts"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_reconciliation_audit: {
+        Row: {
+          action: string
+          actor_id: string
+          at: string
+          branch_id: string | null
+          details: Json
+          id: string
+          pharmacy_id: string
+          shift_id: string
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          at?: string
+          branch_id?: string | null
+          details: Json
+          id?: string
+          pharmacy_id: string
+          shift_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          at?: string
+          branch_id?: string | null
+          details?: Json
+          id?: string
+          pharmacy_id?: string
+          shift_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_reconciliation_audit_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliation_audit_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliation_audit_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_reconciliations: {
+        Row: {
+          branch_id: string | null
+          closed_at: string
+          exceptions: Json
+          pharmacy_id: string
+          recorded: Json
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          revision: number
+          shift_id: string
+          status: string
+          variances: Json
+        }
+        Insert: {
+          branch_id?: string | null
+          closed_at: string
+          exceptions?: Json
+          pharmacy_id: string
+          recorded: Json
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          shift_id: string
+          status?: string
+          variances?: Json
+        }
+        Update: {
+          branch_id?: string | null
+          closed_at?: string
+          exceptions?: Json
+          pharmacy_id?: string
+          recorded?: Json
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          shift_id?: string
+          status?: string
+          variances?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_reconciliations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliations_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: true
+            referencedRelation: "shift_declarations"
+            referencedColumns: ["shift_id"]
           },
         ]
       }
@@ -2571,6 +3410,8 @@ export type Database = {
           branch_id: string
           cancelled_reason: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           ends_at: string
           id: string
           local_end_date: string
@@ -2589,6 +3430,8 @@ export type Database = {
           branch_id: string
           cancelled_reason?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           ends_at: string
           id?: string
           local_end_date: string
@@ -2607,6 +3450,8 @@ export type Database = {
           branch_id?: string
           cancelled_reason?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           ends_at?: string
           id?: string
           local_end_date?: string
@@ -2627,6 +3472,13 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_occurrences_deleted_by_fkey"
+            columns: ["deleted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -2792,6 +3644,8 @@ export type Database = {
           branch_id: string
           created_at: string
           created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
           end_date: string
           end_time: string | null
           id: string
@@ -2817,6 +3671,8 @@ export type Database = {
           branch_id: string
           created_at?: string
           created_by: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           end_date: string
           end_time?: string | null
           id?: string
@@ -2842,6 +3698,8 @@ export type Database = {
           branch_id?: string
           created_at?: string
           created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           end_date?: string
           end_time?: string | null
           id?: string
@@ -2874,6 +3732,13 @@ export type Database = {
           {
             foreignKeyName: "shift_schedules_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_deleted_by_fkey"
+            columns: ["deleted_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -3322,6 +4187,7 @@ export type Database = {
           name: string
           price_tzs_annual: number
           price_tzs_monthly: number
+          report_features: Json
           slug: string
           support_tier: string | null
           updated_at: string
@@ -3343,6 +4209,7 @@ export type Database = {
           name: string
           price_tzs_annual?: number
           price_tzs_monthly?: number
+          report_features?: Json
           slug: string
           support_tier?: string | null
           updated_at?: string
@@ -3364,6 +4231,7 @@ export type Database = {
           name?: string
           price_tzs_annual?: number
           price_tzs_monthly?: number
+          report_features?: Json
           slug?: string
           support_tier?: string | null
           updated_at?: string
@@ -3848,6 +4716,25 @@ export type Database = {
         Returns: undefined
       }
       admin_register_business: { Args: { _payload: Json }; Returns: string }
+      admin_save_checkout_settings: {
+        Args: { _accounts: Json; _instructions: string; _qr_path: string }
+        Returns: undefined
+      }
+      admin_set_report_features: {
+        Args: { _features: Json; _plan: string }
+        Returns: undefined
+      }
+      admin_set_subscription: {
+        Args: {
+          _ends: string
+          _expected: Json
+          _pharmacy: string
+          _plan: string
+          _reason: string
+          _status: string
+        }
+        Returns: undefined
+      }
       admin_set_user_role: {
         Args: {
           _role: Database["public"]["Enums"]["user_role"]
@@ -3903,6 +4790,11 @@ export type Database = {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
+      blind_handover_candidates: { Args: { _shift: string }; Returns: Json }
+      blind_shift_context: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
       business_day_summary: {
         Args: {
@@ -3932,12 +4824,17 @@ export type Database = {
         Returns: boolean
       }
       can_manage_delivery: { Args: { _job: string }; Returns: boolean }
+      can_read_billing_asset: { Args: { _path: string }; Returns: boolean }
       can_read_shift_schedule: {
         Args: { _branch: string; _employee: string; _pharmacy: string }
         Returns: boolean
       }
       can_receive_business_report: {
         Args: { _pharmacy: string; _recipient: string }
+        Returns: boolean
+      }
+      can_reconcile_shift: {
+        Args: { _branch?: string; _pharmacy: string }
         Returns: boolean
       }
       can_see_delivery: { Args: { _job: string }; Returns: boolean }
@@ -4030,6 +4927,32 @@ export type Database = {
         }
         Returns: string
       }
+      commit_covlo_document_review: {
+        Args: {
+          _confirmed: boolean
+          _create_categories: boolean
+          _excluded: number
+          _expected: number
+          _prescriptions: Json
+          _receive_stock: boolean
+          _review: string
+          _rows: Json
+        }
+        Returns: Json
+      }
+      commit_covlo_document_review_legacy: {
+        Args: {
+          _confirmed: boolean
+          _create_categories: boolean
+          _excluded: number
+          _expected: number
+          _prescriptions: Json
+          _receive_stock: boolean
+          _review: string
+          _rows: Json
+        }
+        Returns: Json
+      }
       correct_batch_stock: {
         Args: {
           _batch: string
@@ -4043,6 +4966,19 @@ export type Database = {
         Args: { _payload: Json; _pharmacy: string; _type: string }
         Returns: string
       }
+      create_covlo_document_review: {
+        Args: {
+          _branch: string
+          _chunks: number
+          _fingerprint: string
+          _kind: string
+          _name: string
+          _pharmacy: string
+          _sources: number
+          _thread: string
+        }
+        Returns: Json
+      }
       create_delivery_job: {
         Args: {
           _dropoff: string
@@ -4055,6 +4991,16 @@ export type Database = {
           _recipient: string
         }
         Returns: string
+      }
+      create_intelligence_report: {
+        Args: {
+          _filters: Json
+          _kind: string
+          _pharmacy: string
+          _request: string
+          _theme: string
+        }
+        Returns: Json
       }
       create_registration: {
         Args: { _payload: Json; _user_id: string }
@@ -4097,9 +5043,128 @@ export type Database = {
             }
             Returns: string
           }
+      datamap_allowed: {
+        Args: {
+          _branch: string
+          _pharmacy: string
+          _target: string
+          _write?: boolean
+        }
+        Returns: boolean
+      }
+      datamap_create_capture: {
+        Args: {
+          _fingerprint: string
+          _mime: string
+          _mode: string
+          _name: string
+          _session: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_create_session: {
+        Args: {
+          _branch: string
+          _name: string
+          _pharmacy: string
+          _target: string
+        }
+        Returns: Json
+      }
+      datamap_document_allowed: {
+        Args: { _review: string; _write?: boolean }
+        Returns: boolean
+      }
+      datamap_merge_documents: {
+        Args: {
+          _children: string[]
+          _confirmed: boolean
+          _expected: number
+          _parent: string
+        }
+        Returns: Json
+      }
+      datamap_post: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_post_guarded: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_post_transaction: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_save: {
+        Args: {
+          _expected: number
+          _reason: string
+          _review: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_separate_documents: {
+        Args: { _expected: number; _parent: string }
+        Returns: Json
+      }
+      datamap_set_status: {
+        Args: {
+          _error?: string
+          _expected: number
+          _review: string
+          _status: string
+        }
+        Returns: Json
+      }
+      datamap_store_analysis: {
+        Args: {
+          _analysis: Json
+          _expected: number
+          _index: number
+          _review: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_store_sources: {
+        Args: {
+          _count: number
+          _expected: number
+          _review: string
+          _sources: Json
+        }
+        Returns: Json
+      }
       delete_expense_record: {
         Args: { _confirmation: string; _id: string }
         Returns: string
+      }
+      delete_shift_schedule_entry: {
+        Args: {
+          _expected_revision: number
+          _occurrence: string
+          _reason: string
+          _schedule: string
+        }
+        Returns: Json
       }
       delivery_exception: {
         Args: { _action: string; _job: string; _reason: string }
@@ -4118,6 +5183,10 @@ export type Database = {
         Args: { _days: number; _pharmacy_id: string }
         Returns: undefined
       }
+      finalize_covlo_audio_request: {
+        Args: { _audit: string; _model: string; _operation: string }
+        Returns: undefined
+      }
       finalize_covlo_request: {
         Args: {
           _audit_id: string
@@ -4130,7 +5199,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_intelligence_report: { Args: { _id: string }; Returns: Json }
+      get_intelligence_report_export: { Args: { _id: string }; Returns: Json }
       get_public_delivery_tracking: { Args: { _job: string }; Returns: Json }
+      get_shift_reconciliation: { Args: { _shift: string }; Returns: Json }
+      get_subscription_checkout_settings: { Args: never; Returns: Json }
       has_any_business_permission: {
         Args: { _permission: string; _pharmacy: string; _write?: boolean }
         Returns: boolean
@@ -4211,6 +5284,37 @@ export type Database = {
           user_id: string
         }[]
       }
+      list_supplier_prescription_ledger: {
+        Args: {
+          _branch?: string
+          _from?: number
+          _pharmacy: string
+          _to?: number
+        }
+        Returns: {
+          branch_id: string | null
+          created_at: string
+          created_by: string | null
+          dispensed_at: string | null
+          dispensed_by: string | null
+          id: string
+          items: Json
+          notes: string | null
+          patient_name: string
+          patient_phone: string | null
+          pharmacy_id: string
+          prescriber: string | null
+          review_note: string | null
+          sale_id: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "prescriptions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       manual_start_shift: {
         Args: {
           _branch: string
@@ -4242,6 +5346,11 @@ export type Database = {
         }[]
       }
       my_open_shift: { Args: never; Returns: Json }
+      my_operation_policy: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
+      my_shift_declaration: { Args: { _shift: string }; Returns: Json }
       next_tracking_number: { Args: { _pharmacy: string }; Returns: string }
       notify_user: {
         Args: {
@@ -4254,6 +5363,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      operational_settings: { Args: { _pharmacy: string }; Returns: Json }
       pharmacy_has_plan_feature: {
         Args: { _feature: string; _pharmacy_id: string }
         Returns: boolean
@@ -4333,6 +5443,23 @@ export type Database = {
         Args: { _amount: number; _kind: string; _note: string }
         Returns: string
       }
+      report_feature_enabled: {
+        Args: { _feature: string; _pharmacy: string }
+        Returns: boolean
+      }
+      reporting_context: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
+      reporting_source: {
+        Args: {
+          _as_of?: string
+          _filters: Json
+          _kind?: string
+          _pharmacy: string
+        }
+        Returns: Json
+      }
       request_shift_extension: {
         Args: { _minutes: number; _note: string; _shift: string }
         Returns: undefined
@@ -4368,6 +5495,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      require_covlo_document_permission: {
+        Args: { _branch: string; _kind: string; _pharmacy: string }
+        Returns: undefined
+      }
       respond_wholesale_quote: {
         Args: {
           _accept: boolean
@@ -4388,6 +5519,15 @@ export type Database = {
       }
       review_shift: {
         Args: { _decision: string; _note: string; _shift: string }
+        Returns: undefined
+      }
+      review_shift_reconciliation: {
+        Args: {
+          _decision: string
+          _note: string
+          _revision: number
+          _shift: string
+        }
         Returns: undefined
       }
       review_stock_transfer: {
@@ -4427,6 +5567,33 @@ export type Database = {
       }
       save_business_shelf: {
         Args: { _id?: string; _pharmacy: string; _row: Json }
+        Returns: string
+      }
+      save_covlo_document_chunk: {
+        Args: {
+          _analysis: Json
+          _expected: number
+          _hash: string
+          _index: number
+          _review: string
+        }
+        Returns: Json
+      }
+      save_operational_settings: {
+        Args: { _configuration: Json; _pharmacy: string; _revision: number }
+        Returns: undefined
+      }
+      save_report_preferences: {
+        Args: { _layout: Json; _pharmacy: string; _theme: string }
+        Returns: undefined
+      }
+      save_sales_target: {
+        Args: {
+          _id?: string
+          _pharmacy: string
+          _revision?: number
+          _row: Json
+        }
         Returns: string
       }
       save_shift_rules: {
@@ -4471,6 +5638,15 @@ export type Database = {
       }
       set_document_status: {
         Args: { _id: string; _note?: string; _status: string }
+        Returns: undefined
+      }
+      set_product_reporting_attributes: {
+        Args: {
+          _classification: string
+          _multiplier: number
+          _product: string
+          _unit: string
+        }
         Returns: undefined
       }
       set_staff_access: {
@@ -4582,7 +5758,33 @@ export type Database = {
         }
         Returns: string
       }
+      submit_blind_shift_close: {
+        Args: {
+          _bank: number
+          _card: number
+          _cash: number
+          _handover_cash?: number
+          _mobile: number
+          _notes: string
+          _request: string
+          _shift: string
+          _to?: string
+        }
+        Returns: Json
+      }
       submit_registration: { Args: { _payload: Json }; Returns: string }
+      submit_subscription_checkout: {
+        Args: {
+          _expected_amount: number
+          _method: string
+          _months: number
+          _pharmacy: string
+          _plan_slug: string
+          _receipt_path: string
+          _reference: string
+        }
+        Returns: string
+      }
       submit_subscription_payment: {
         Args: {
           _method: string
@@ -4592,6 +5794,10 @@ export type Database = {
           _reference: string
         }
         Returns: string
+      }
+      subscription_checkout_quote: {
+        Args: { _months: number; _pharmacy: string; _plan_slug: string }
+        Returns: Json
       }
       supplier_catalog: {
         Args: never
