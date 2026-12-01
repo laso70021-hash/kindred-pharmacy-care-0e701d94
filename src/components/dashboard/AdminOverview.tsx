@@ -64,6 +64,8 @@ type MetricState = {
   safety: number | null;
   restock: number | null;
   recommendationError: boolean;
+  ocr: number | null;
+  ocrError: boolean;
 };
 export interface AdminOverviewProps {
   pharmacies: Pharmacy[];
@@ -337,7 +339,7 @@ export function AdminOverview(props: AdminOverviewProps) {
               },
               {
                 title: "OCR Documents",
-                value: "Not tracked",
+                value: metric(metrics.ocr, metrics.ocrError),
                 Icon: FileText,
                 color: "text-blue-600 bg-blue-100",
               },
@@ -354,7 +356,8 @@ export function AdminOverview(props: AdminOverviewProps) {
             ))}
           </div>
           <p className="px-3 pb-2 text-[8px] text-slate-500">
-            Completed Covlo requests follow selected dates. Alerts are current pending records.
+            Covlo requests and processed document reviews follow selected dates. Safety includes
+            pending safety and expiry recommendations; alerts are current pending records.
           </p>
         </section>
         <section className={panel}>
@@ -710,7 +713,7 @@ export function AdminOverview(props: AdminOverviewProps) {
               icon={<Sparkles />}
               title="AI Recommendations"
               action={allRecommendations ? "Show Less" : "View All"}
-              onAction={() => setAllRecommendations(value => !value)}
+              onAction={() => setAllRecommendations((value) => !value)}
             />
             <div className="space-y-1.5 p-2">
               {recommendations.map((row) => (

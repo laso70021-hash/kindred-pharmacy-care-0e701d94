@@ -4,6 +4,8 @@ export interface OfflineOperation {
   userId: string;
   pharmacyId: string | null;
   branchId: string | null;
+  /** Device-only attendance attribution; not a client authority for server sale writes. */
+  shiftId?: string | null;
   kind: OfflineKind;
   payload: Record<string, unknown>;
   capturedAt: string;
@@ -186,6 +188,7 @@ export async function replaceRejectedOperation(
         userId,
         pharmacyId: old.pharmacyId,
         branchId: old.branchId,
+        ...(old.shiftId ? {shiftId:old.shiftId} : {}),
         kind: old.kind,
         payload,
         capturedAt: old.capturedAt,

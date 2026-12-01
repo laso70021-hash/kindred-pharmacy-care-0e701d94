@@ -108,6 +108,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
         pharmacyId: pid,
         branchId: branch,
         kind: "sale",
+        ...(shiftState.mine && (shiftState.mine.branch_id===branch||shiftState.mine.branch_id===null) ? {shiftId:shiftState.mine.id} : {}),
         payload: {
           items: cart.map((l) => ({
             product_id: l.id,

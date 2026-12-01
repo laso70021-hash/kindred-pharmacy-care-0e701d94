@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -22,14 +22,16 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function Modal({ title, onClose, children, wide, contained = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; contained?: boolean }) {
+  const dialogRef=useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {if(e.key!=='Escape'||e.defaultPrevented)return;const dialogs=document.querySelectorAll('[role="dialog"][aria-modal="true"]');if(dialogs[dialogs.length-1]===dialogRef.current){e.preventDefault();onClose();}};
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
     <div className={`fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex justify-center p-3 sm:p-4 ${contained ? 'items-center overflow-hidden' : 'items-start sm:items-center overflow-y-auto'}`} onMouseDown={onClose}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-label={title}
         aria-modal="true"

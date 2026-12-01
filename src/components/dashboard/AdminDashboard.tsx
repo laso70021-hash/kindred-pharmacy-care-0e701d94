@@ -13,7 +13,7 @@ import { BRAND } from '@/lib/brand';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { subscriptionRevenue, recordedAIRequests } from '@/lib/admin-dashboard-metrics';
+import { subscriptionRevenue, recordedAIRequests, recordedOCRDocuments } from '@/lib/admin-dashboard-metrics';
 import { useServerFn } from '@tanstack/react-start';
 import { Link } from '@tanstack/react-router';
 import {
@@ -115,7 +115,8 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const revenueRecords = useQuery({ queryKey: ['admin-confirmed-subscriptions'], queryFn: () => PharmacyService.getConfirmedSubscriptionRevenue(), retry: false });
   const aiRequestRecords = useQuery({ queryKey: ['admin-covlo-requests'], queryFn: () => PharmacyService.getRecordedCovloRequests(), retry: false });
 
-  const recommendationCounts = useQuery({ queryKey: ['admin-pending-recommendations'], queryFn: () => PharmacyService.getPendingRecommendationCounts(), retry: false });
+  const recommendationCounts = useQuery({ queryKey: ['admin-pending-recommendations'], queryFn: () => PharmacyService.getPendingRecommendationCounts(), retry: false, refetchInterval:60000 });
+  const ocrRecords = useQuery({ queryKey:['admin-ocr-documents'],queryFn:()=>PharmacyService.getRecordedOCRDocuments(),enabled:isSuperAdmin,retry:false,refetchInterval:60000 });
 
   // Core Data States (Direct from Supabase)
   const [allPharmacies, setPharmacies] = useState<Pharmacy[]>([]);
@@ -202,6 +203,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     void revenueRecords.refetch();
     void aiRequestRecords.refetch();
     void recommendationCounts.refetch();
+    void ocrRecords.refetch();
     void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-health'] });
     void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-product-sales'] });
     try {
@@ -817,7 +819,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               <AdminOverview
                 pharmacies={allPharmacies} users={allUsers} sales={sales} purchases={purchases}
                 stockAlerts={stockAlertsCount} payments={revenueRecords.data ?? []} dateRange={dateRange}
-                metrics={{ revenue: totalPlatformRevenue, revenueError: revenueRecords.isError, requests: covloRequestCount, requestsError: aiRequestRecords.isError, safety: recommendationCounts.data?.safety ?? null, restock: recommendationCounts.data?.restock ?? null, recommendationError: recommendationCounts.isError }}
+                metrics={{ revenue: totalPlatformRevenue, revenueError: revenueRecords.isError, requests: covloRequestCount, requestsError: aiRequestRecords.isError, safety: recommendationCounts.data?.safety ?? null, restock: recommendationCounts.data?.restock ?? null, recommendationError: recommendationCounts.isError, ocr: ocrRecords.data ? recordedOCRDocuments(ocrRecords.data,dateRange) : null, ocrError: ocrRecords.isError }}
                 features={aiFeatures} recommendations={recommendations} registrations={registrations} activity={auditLogs}
                 onNavigate={setActiveNav} onToggleFeature={handleToggleAIFeature}
                 chat={{ messages: chatMessages, input: inputMessage, busy: isAiLoading, onInput: setInputMessage, onSubmit: handleSendMessage, onReset: () => { if (!isAiLoading) { setChatMessages([]); setInputMessage(''); } } }}

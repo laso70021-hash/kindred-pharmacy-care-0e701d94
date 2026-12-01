@@ -1,5 +1,6 @@
 import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
+import { SMART_MEMORY_TITLE } from './smart-import-transforms';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
 import type { RecordedSubscription, RecordedAIRequest } from './admin-dashboard-metrics';
@@ -102,7 +103,7 @@ export class PharmacyService {
   }
   static async getPendingRecommendationCounts(): Promise<{ safety: number; restock: number }> {
     const [safety, inventory] = await Promise.all([
-      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'safety'),
+      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').in('category', ['safety','expiry']),
       supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'inventory'),
     ]);
     if (safety.error || inventory.error) throw new Error(safety.error?.message ?? inventory.error?.message);
@@ -124,6 +125,13 @@ export class PharmacyService {
       .select('id,created_at').eq('status', 'completed').order('id').range(from, to));
     if (error) throw new Error(error.message);
     return data.map(row => ({ id: row.id, createdAt: row.created_at }));
+  }
+  /** One review per processed upload, independent of the number of extraction sections. No document contents are fetched. */
+  static async getRecordedOCRDocuments(): Promise<RecordedAIRequest[]> {
+    const { data, error } = await allRows((from, to) => supabase.from('covlo_document_reviews')
+      .select('id,created_at').neq('chunks','{}').order('id').range(from,to));
+    if (error) throw new Error(error.message);
+    return data.map(row => ({id:row.id,createdAt:row.created_at}));
   }
   // ==========================================
   // 1. PLANS & ENTITLEMENTS
@@ -1724,8 +1732,11 @@ export class WorkspaceService {
   }
 
   /** Deletes products permanently (batches/movements cascade). Products with sales or purchase history are kept to protect records. */
-  static async deleteProducts(pharmacyId: string, ids: string[]): Promise<{ deleted: number; kept: number }> {
+  static async deleteProducts(pharmacyId: string, ids: string[]): Promise<{ deleted: number; kept: number; keptProducts: {id:string;reasons:string[]}[] }> {
+    ids=[...new Set(ids)];
     const used = new Set<string>();
+    const reasons=new Map<string,Set<string>>();
+    const keep=(id:string,reason:string)=>{used.add(id);reasons.set(id,new Set([...(reasons.get(id)??[]),reason]));};
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
       const [a, b, stock] = await Promise.all([
@@ -1734,16 +1745,30 @@ export class WorkspaceService {
         allRows((from,to) => supabase.from('inventory_batches').select('product_id').eq('pharmacy_id',pharmacyId).in('product_id',chunk).gt('quantity',0).order('id').range(from,to)),
       ]);
       fail(a.error); fail(b.error); fail(stock.error);
-      for (const r of [...(a.data ?? []), ...(b.data ?? []), ...stock.data]) if (r.product_id) used.add(r.product_id as string);
+      for(const row of a.data??[])if(row.product_id)keep(row.product_id as string,'Recorded sales history');
+      for(const row of b.data??[])if(row.product_id)keep(row.product_id as string,'Recorded purchase-order history');
+      for(const row of stock.data)if(row.product_id)keep(row.product_id as string,'Remaining quantity in inventory batches (including expired stock)');
     }
     const free = ids.filter((id) => !used.has(id));
     let deleted = 0;
+    const deletedIds=new Set<string>();
     for (let i = 0; i < free.length; i += 200) {
       const { data, error } = await supabase.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200)).select('id');
       fail(error);
       deleted += data?.length ?? 0;
+      for(const row of data??[])deletedIds.add(row.id);
     }
-    return { deleted, kept: ids.length - deleted };
+    return { deleted, kept: ids.length - deleted, keptProducts:ids.filter(id=>!deletedIds.has(id)).map(id=>({id,reasons:[...(reasons.get(id)??['Not deleted by the database: access or linked-record restriction'])]})) };
+  }
+
+  /** Reversible catalogue status update; stock and history are not modified. RLS controls each affected row. */
+  static async deactivateProducts(pharmacyId:string,ids:string[]):Promise<{deactivated:number;kept:number}>{
+    const unique=[...new Set(ids)];let deactivated=0;
+    for(let start=0;start<unique.length;start+=200){
+      const {data,error}=await supabase.from('products').update({is_active:false}).eq('pharmacy_id',pharmacyId).in('id',unique.slice(start,start+200)).select('id');
+      fail(error);deactivated+=data?.length??0;
+    }
+    return {deactivated,kept:unique.length-deactivated};
   }
 
   static async deleteExpense(id: string): Promise<void> {
@@ -1936,6 +1961,11 @@ export interface Prescription {
 }
 
 export class PrescriptionService {
+  static async supplierLedger(pharmacyId: string, branchId: string | null): Promise<Prescription[]> {
+    const {data,error}=await allRows((from,to)=>(supabase.rpc as any)('list_supplier_prescription_ledger',{_pharmacy:pharmacyId,_branch:branchId,_from:from,_to:to}));
+    fail(error);
+    return (data??[]).map((row:any)=>({id:String(row.id),branch_id:row.branch_id??null,patient_name:String(row.patient_name??''),patient_phone:String(row.patient_phone??''),prescriber:String(row.prescriber??''),notes:String(row.notes??''),items:Array.isArray(row.items)?row.items:[],status:row.status,review_note:row.review_note??null,created_at:row.created_at,dispensed_at:row.dispensed_at??null}));
+  }
   static async list(pharmacyId: string, branchIds: string[] | null = null): Promise<Prescription[]> {
     if (branchIds?.length === 0) return [];
     let query = supabase.from('prescriptions').select('*').eq('pharmacy_id', pharmacyId);
@@ -2026,8 +2056,8 @@ export class RoleHomeService {
     }
     if (kind === 'pharmacist') {
       const [{ count: pending, error: e1 }, { count: done, error: e2 }] = await Promise.all([
-        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending');return branchIds?q.in('branch_id',branchIds):q;})(),
-        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString());return branchIds?q.in('branch_id',branchIds):q;})(),
+        (()=>{const q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending');return branchIds?q.in('branch_id',branchIds):q;})(),
+        (()=>{const q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString());return branchIds?q.in('branch_id',branchIds):q;})(),
       ]);
       fail(e1); fail(e2); out["rxPending"] = pending ?? 0; out["rxDispensed"] = done ?? 0;
     }
@@ -2110,9 +2140,10 @@ export class ProfileService {
 }
 
 /** Caller-owned chat history. Database fields and RLS enforce immutable scope. */
+/** Private staging uses the same authenticated client and tenant-scoped document rows. */
 export class CovloService {
   static async threads(pharmacyId: string, userId: string, branchId: string | null) {
-    let query = typedSupabase.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', pharmacyId).eq('user_id', userId).order('updated_at', { ascending: false }).limit(50);
+    let query = typedSupabase.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', pharmacyId).eq('user_id', userId).neq('title', SMART_MEMORY_TITLE).order('updated_at', { ascending: false }).limit(50);
     query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null);
     const { data, error } = await query;
     if (error) throw error;

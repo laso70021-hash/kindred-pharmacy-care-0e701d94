@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   error: null as { message: string } | null,
   count: 0,
   eq: vi.fn(),
+  in: vi.fn(),
   range: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: db.from } }));
@@ -20,6 +21,7 @@ beforeEach(() => {
       select: vi.fn(() => query),
       order: vi.fn(() => query),
       eq: db.eq.mockImplementation(() => query),
+      in: db.in.mockImplementation(() => query),
       range: db.range.mockImplementation(async () => ({
         data: db.pages.shift() ?? [],
         error: db.error,
@@ -58,6 +60,7 @@ it("counts recorded completed Covlo requests and exact pending recommendations",
   db.count = 3;
   expect(await PharmacyService.getPendingRecommendationCounts()).toEqual({ safety: 3, restock: 3 });
   expect(db.eq).toHaveBeenCalledWith("status", "pending");
+  expect(db.in).toHaveBeenCalledWith('category',['safety','expiry']);
   db.error = { message: "Count unavailable" };
   await expect(PharmacyService.getPendingRecommendationCounts()).rejects.toThrow(
     "Count unavailable",

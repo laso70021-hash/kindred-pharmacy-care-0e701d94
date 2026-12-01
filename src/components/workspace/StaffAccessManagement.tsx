@@ -18,7 +18,7 @@ const permissionLabel = (code: string) => {
     "staff.permissions": "Manage permission profiles",
     "branches.all": "View all branches",
     "sales.pos": "Access point of sale",
-    "ai.use": "Use AI assistance",
+    "ai.use": "Use specialized AI tools (basic Covlo is included)",
   };
   return labels[code] ?? `${words(action ?? "view")} ${words(group ?? "access")}`;
 };

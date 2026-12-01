@@ -18,6 +18,9 @@ export function subscriptionRevenue(records: RecordedSubscription[], range: Date
 export function recordedAIRequests(records: RecordedAIRequest[], range: DateRange | null) {
   return filterByRange(records, (r) => r.createdAt, range).length;
 }
+export function recordedOCRDocuments(records: RecordedAIRequest[], range: DateRange | null) {
+  return new Set(filterByRange(records, (row) => row.createdAt, range).map((row) => row.id)).size;
+}
 export function confirmedRevenueTrend(records: RecordedSubscription[], range: DateRange | null) {
   const days = new Map<string, number>();
   for (const row of filterByRange(records, (r) => r.confirmedAt, range)) {

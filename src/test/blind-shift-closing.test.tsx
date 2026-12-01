@@ -5,14 +5,27 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   summary: vi.fn(),
   activity: vi.fn(),
-  operations: [] as { kind: string; pharmacyId: string; userId: string; status: string }[],
+  operations: [] as import("@/lib/offline-store").OfflineOperation[],
+  durable: null as import("@/lib/offline-store").OfflineOperation[] | null,
+  sync: vi.fn(),
+  retry: vi.fn(),
+  correct: vi.fn(),
 }));
 vi.mock("@/lib/shift-service", () => ({
   ShiftService: { blindClose: mocks.close, summary: mocks.summary, activity: mocks.activity },
 }));
 vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: { getStaff: async () => [] } }));
 vi.mock("@/components/pwa/OfflineProvider", () => ({
-  useOffline: () => ({ operations: mocks.operations }),
+  useOffline: () => ({
+    operations: mocks.operations,
+    sync: mocks.sync,
+    retry: mocks.retry,
+    correct: mocks.correct,
+    error: "",
+  }),
+}));
+vi.mock("@/lib/offline-store", () => ({
+  offlineOperations: async () => mocks.durable ?? mocks.operations,
 }));
 import { BlindShiftCloseModal } from "@/components/workspace/BlindShiftCloseModal";
 import { declarationAmount } from "@/lib/blind-reconciliation";
@@ -26,7 +39,15 @@ const mount = () =>
       <BlindShiftCloseModal
         ws={{ id: "p", role: "cashier" } as Workspace}
         userId="u"
-        shift={{ id: "s" } as Shift}
+        shift={
+          {
+            id: "s",
+            pharmacy_id: "p",
+            branch_id: "b",
+            started_at: "2026-12-01T05:00:00Z",
+            ended_at: null,
+          } as Shift
+        }
         mode="end"
         onClose={() => {}}
       />
@@ -34,6 +55,8 @@ const mount = () =>
   );
 beforeEach(() => {
   mocks.operations = [];
+  mocks.durable = null;
+  mocks.sync.mockResolvedValue(undefined);
   mocks.close.mockResolvedValue({ status: "closed" });
 });
 afterEach(() => {
@@ -74,8 +97,57 @@ it("never fetches a financial summary and submits all four independent declarati
   );
 });
 it("blocks closing while an offline sale still needs synchronization", () => {
-  mocks.operations = [{ kind: "sale", pharmacyId: "p", userId: "u", status: "pending" }];
+  mocks.operations = [sale()];
   mount();
   expect(screen.getByRole("alert")).toHaveTextContent("Sync or resolve");
   expect(screen.getByRole("button", { name: "Submit & End Shift" })).toBeDisabled();
+});
+
+function sale(
+  overrides: Partial<import("@/lib/offline-store").OfflineOperation> = {},
+): import("@/lib/offline-store").OfflineOperation {
+  return {
+    id: "receipt-a",
+    kind: "sale",
+    pharmacyId: "p",
+    branchId: "b",
+    userId: "u",
+    status: "pending",
+    capturedAt: "2026-12-01T06:00:00Z",
+    payload: {},
+    summary: "Sale",
+    attempts: 0,
+    ...overrides,
+  };
+}
+it("does not let earlier shifts or another branch block the current shift", () => {
+  mocks.operations = [
+    sale({ id: "old", capturedAt: "2026-11-30T06:00:00Z" }),
+    sale({ id: "other", branchId: "other" }),
+    sale({ id: "explicit-old", shiftId: "previous-shift" }),
+  ];
+  mount();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+it("offers a usable synchronization action without showing financial totals", async () => {
+  mocks.operations = [sale()];
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Sync sales now" }));
+  await waitFor(() => expect(mocks.sync).toHaveBeenCalledOnce());
+  expect(screen.getByText(/Receipt receipt-/)).toBeInTheDocument();
+  expect(mocks.summary).not.toHaveBeenCalled();
+});
+it("rechecks durable queued sales before submitting a previously clear form", async () => {
+  mocks.durable = [sale()];
+  mount();
+  for (const label of [
+    "Physical cash counted (TZS)",
+    "Mobile money received (TZS)",
+    "Card payments (TZS)",
+    "Bank transfers (TZS)",
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit & End Shift" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("pending"));
+  expect(mocks.close).not.toHaveBeenCalled();
 });

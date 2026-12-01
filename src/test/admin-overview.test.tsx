@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { AdminOverview } from "@/components/dashboard/AdminOverview";
@@ -62,6 +62,10 @@ it("renders the reference panels and routes subscription ledger and navigation a
   expect(props.onToggleFeature).toHaveBeenCalledWith("feature-3", true);
   expect(await screen.findByText("Demo medicine")).toBeTruthy();
   expect(screen.queryByRole("navigation")).toBeNull();
+  expect(
+    within(screen.getByText("OCR Documents").parentElement!).getByText("13"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Not tracked")).not.toBeInTheDocument();
 });
 it("switches the chart to actual subscription ledger dates rather than assuming a sales commission", () => {
   const props = overviewFixture();

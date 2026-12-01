@@ -30,6 +30,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   const canReceive=hasPermission(ws,'inventory.receive',ws.active_branch_id??null,true);
   const canAdjust=hasPermission(ws,'inventory.adjust',ws.active_branch_id??null,true);
   const canDelete=online&&hasPermission(ws,'products.delete',null,true);
+  const canDeactivate=online&&hasPermission(ws,'products.edit',null,true);
   const buying=hasPermission(ws,'prices.buying');
   const selling=hasPermission(ws,'prices.selling');
   const { products, batches, branches, branch, setBranch, allowAll, isLoading, error, key } = useInventoryScope(ws);
@@ -42,7 +43,9 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   const [busy, setBusy] = useState(false);
   const [pendingDelete,setPendingDelete]=useState<{pid:string;branch:string;products:WsProduct[]}|null>(null);
   const [selectionRevision,setSelectionRevision]=useState(0);
+  const [deleteReport,setDeleteReport]=useState<{pid:string;kept:number;products:{product:WsProduct;reasons:string[]}[]}|null>(null);
   useEffect(()=>{setPendingDelete(null);},[pid,branch,canDelete]);
+  useEffect(()=>{setDeleteReport(null);},[pid,branch]);
   const changeBranch = (id: string) => { setEditing(null); setReceiving(null); setBranch(id); };
 
   const refresh = () => {
@@ -64,9 +67,13 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
     if(!pendingDelete||pendingDelete.pid!==pid||pendingDelete.branch!==branch||!canDelete||busy)return;
     setBusy(true);
     try {
-      const {deleted,kept}=await WorkspaceService.deleteProducts(pid,pendingDelete.products.map(p=>p.id));
-      if(deleted)toast.success(`Deleted ${deleted} product(s)${kept?` · ${kept} kept (stock, history or access restrictions)`:''}`);
-      else toast.info(`${kept} product(s) kept because of stock, history or access restrictions. Mark products inactive if needed.`);
+      const {deleted,kept,keptProducts=[]}=await WorkspaceService.deleteProducts(pid,pendingDelete.products.map(p=>p.id));
+      if(deleted)toast.success(`Deleted ${deleted} product(s)${kept?` · ${kept} kept. Review reasons below.`:''}`);
+      else toast.info(`${kept} product(s) retained. Review the reasons shown.`);
+      if(kept)setDeleteReport({pid,kept,products:keptProducts.flatMap(item=>{
+        const product=pendingDelete.products.find(product=>product.id===item.id);
+        return product?[{product,reasons:item.reasons}]:[];
+      })});
       setPendingDelete(null);setSelectionRevision(v=>v+1);
     } catch(error){toast.error(errorText(error));}
     finally {
@@ -164,6 +171,25 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
       )}
 
       {pendingDelete&&canDelete&&pendingDelete.pid===pid&&pendingDelete.branch===branch&&<DeleteProductsDialog key={pendingDelete.products.map(p=>p.id).join()} products={pendingDelete.products} busy={busy} onCancel={()=>setPendingDelete(null)} onConfirm={()=>void confirmDelete()}/>}
+      {deleteReport?.pid===pid&&<Modal title="Products retained" contained onClose={()=>{if(!busy)setDeleteReport(null);}}>
+        <div className="p-4 space-y-3 text-sm">
+          <p>{deleteReport.kept} product(s) were kept. Remaining stock includes expired batches, even when the saleable stock displayed is zero.</p>
+          <ul className="max-h-64 overflow-auto space-y-3">{deleteReport.products.map(({product,reasons})=><li key={product.id}><strong>{product.name} · {product.sku}</strong><ul className="list-disc pl-5">{reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></li>)}</ul>
+          <p>Marking a product inactive stops future use while retaining its stock and records. Correct an incorrect stock count through an authorized stock adjustment; do not erase stock to remove the product.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className={ghostBtn} disabled={busy} onClick={()=>setDeleteReport(null)}>Close</button>
+            {canDeactivate&&deleteReport.products.some(item=>item.product.is_active)&&<button className={primaryBtn} disabled={busy} onClick={()=>{
+              const ids=deleteReport.products.filter(item=>item.product.is_active).map(item=>item.product.id);
+              setBusy(true);
+              void WorkspaceService.deactivateProducts(pid,ids).then(result=>{
+                if(result.deactivated)toast.success(`Marked ${result.deactivated} product(s) inactive. Stock and history retained.`);
+                if(result.kept)toast.info(`${result.kept} product(s) were not changed. Check your product-edit access.`);
+                setDeleteReport(null);setSelectionRevision(value=>value+1);refresh();
+              }).catch(error=>toast.error(errorText(error))).finally(()=>setBusy(false));
+            }}>Mark retained products inactive</button>}
+          </div>
+        </div>
+      </Modal>}
       {editing && editing.id && !entryProducts.some(p=>p.id===editing.id) && <Modal title="Edit product" onClose={()=>setEditing(null)}><Empty>Loading product…</Empty></Modal>}
       {editing && (!editing.id || entryProducts.some(p=>p.id===editing.id)) && <EntryForm module="products" initial={editing.id ? editInitial(editing.id) : undefined} existing={entryProducts} references={refs} onClose={()=>setEditing(null)} onSave={async row=>{if (!editing.id) {
         await EntryService.save(pid,'products',row);

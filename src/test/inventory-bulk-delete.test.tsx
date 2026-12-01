@@ -5,7 +5,8 @@ import { InventoryTab } from "@/components/workspace/InventoryTab";
 import type { Workspace, WsProduct } from "@/lib/pharmacy-types";
 
 const services = vi.hoisted(() => ({
-  remove: vi.fn(async () => ({ deleted: 1, kept: 1 })),
+  remove: vi.fn(async () => ({ deleted: 1, kept: 1, keptProducts: [{id:'p2',reasons:['Remaining quantity in inventory batches (including expired stock)']}] })),
+  deactivate: vi.fn(async()=>({deactivated:1,kept:0})),
   success: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
@@ -33,7 +34,7 @@ const products: WsProduct[] = [1, 2].map((n) => ({
 }));
 vi.mock("@/lib/pharmacy-service", () => ({
   EntryService: { list: vi.fn(async () => []), references: vi.fn(async () => ({})) },
-  WorkspaceService: { deleteProducts: services.remove },
+  WorkspaceService: { deleteProducts: services.remove, deactivateProducts:services.deactivate },
 }));
 vi.mock("@/hooks/useInventoryScope", () => ({
   useInventoryScope: () => ({
@@ -92,6 +93,11 @@ it("bulk deletes from the inventory grid only after confirmation, reports kept p
   });
   fireEvent.click(screen.getByRole("button", { name: "Permanently delete 2 products" }));
   await waitFor(() => expect(services.remove).toHaveBeenCalledWith("business", ["p1", "p2"]));
+  await screen.findByRole('dialog',{name:'Products retained'});
+  expect(screen.getByText('Remaining quantity in inventory batches (including expired stock)')).toBeInTheDocument();
+  expect(services.deactivate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Mark retained products inactive'}));
+  await waitFor(()=>expect(services.deactivate).toHaveBeenCalledWith('business',['p2']));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(services.success).toHaveBeenCalledWith(expect.stringContaining("1 kept"));
   expect(screen.getByRole("button", { name: "Delete selected (0)" })).toBeDisabled();

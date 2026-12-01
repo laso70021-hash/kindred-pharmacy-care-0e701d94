@@ -17,7 +17,7 @@ import {
 import { syncOfflineOperations } from "@/lib/offline-sync";
 import { BRAND } from "@/lib/brand";
 
-type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payload" | "summary">;
+type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payload" | "summary" | 'shiftId'>;
 interface OfflineContextValue {
   operations: OfflineOperation[];
   capture: (input: Capture) => Promise<OfflineOperation>;

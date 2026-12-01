@@ -1,0 +1,39 @@
+/* Neutral on purpose. Override the variables with Afyadawa's theme tokens. */
+.bi { --bi-ink:#1d2433; --bi-muted:#667085; --bi-line:#d9dee7; --bi-accent:#0b6b5c; --bi-ai:#e6f0ff; --bi-warn:#fff3d6; --bi-err:#fde4e1;
+  font: 14px/1.45 system-ui, sans-serif; color: var(--bi-ink); display: grid; gap: 16px; }
+.bi button, .bi select, .bi input:not([type=checkbox]) { font: inherit; }
+.bi button { padding: 8px 14px; border: 1px solid var(--bi-line); border-radius: 6px; background: #fff; cursor: pointer; }
+.bi button:focus-visible, .bi input:focus-visible, .bi select:focus-visible { outline: 2px solid var(--bi-accent); outline-offset: 1px; }
+.bi button:disabled { opacity: .5; cursor: not-allowed; }
+.bi button[aria-pressed=true] { background: var(--bi-ink); color: #fff; }
+.bi-primary { background: var(--bi-accent) !important; color: #fff; border-color: var(--bi-accent) !important; }
+.bi-ghost { border-color: transparent !important; background: transparent !important; color: var(--bi-muted); }
+.bi-source { display: grid; gap: 12px; max-width: 560px; }
+.bi-task { display:grid; gap:8px; padding:12px; border:1px solid var(--bi-line); border-radius:8px; }
+.bi-task textarea { width:100%; padding:10px; border:1px solid var(--bi-line); border-radius:6px; resize:vertical; }
+.bi-drop { display: grid; gap: 4px; padding: 28px; text-align: center; border: 2px dashed var(--bi-line); border-radius: 10px; cursor: pointer; }
+.bi-drop small { color: var(--bi-muted); }
+.bi-url { padding: 9px 10px; border: 1px solid var(--bi-line); border-radius: 6px; }
+.bi-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bi-files li { display: flex; justify-content: space-between; align-items: center; }
+.bi fieldset { border: 1px solid var(--bi-line); border-radius: 6px; display: flex; gap: 16px; flex-wrap: wrap; }
+.bi-msg { margin: 0; padding: 10px 12px; border-radius: 6px; }
+.bi-error { background: var(--bi-err); } .bi-info { background: var(--bi-warn); } .bi-done { background: #dff3e7; }
+.bi-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bi-legend { margin-left: auto; color: var(--bi-muted); display: flex; gap: 6px; align-items: center; }
+.bi-legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--bi-line); display: inline-block; }
+.bi-scroll { overflow: auto; max-height: 62vh; border: 1px solid var(--bi-line); border-radius: 8px; }
+.bi table { border-collapse: collapse; min-width: 100%; }
+.bi th { position: sticky; top: 0; background: #f6f7f9; text-align: left; font-weight: 600; padding: 8px; white-space: nowrap; border-bottom: 1px solid var(--bi-line); text-transform: capitalize; }
+.bi td { padding: 0; border-bottom: 1px solid var(--bi-line); vertical-align: top; }
+.bi td:first-child { padding: 8px; color: var(--bi-muted); }
+.bi td input:not([type=checkbox]) { width: 100%; min-width: 110px; padding: 8px; border: 0; background: transparent; }
+.bi td input[type=checkbox] { margin: 10px; }
+.bi td:nth-child(2) input { min-width: 220px; }
+.bi .bi-ai { background: var(--bi-ai); } .bi .bi-warn { background: var(--bi-warn); } .bi td.bi-err, i.bi-err { background: var(--bi-err); }
+.bi-row-error td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+.bi-suggest { margin: 0 6px 6px; padding: 2px 8px !important; font-size: 12px; }
+.bi-camera { position: fixed; inset: 0; z-index: 50; background: #000; display: grid; grid-template-rows: 1fr auto; }
+.bi-camera video { width: 100%; height: 100%; object-fit: contain; }
+.bi-camera-bar { display: flex; gap: 8px; justify-content: center; padding: 14px; background: #111; }
+.bi-camera .bi-error { margin: 24px; align-self: center; color: var(--bi-ink); }

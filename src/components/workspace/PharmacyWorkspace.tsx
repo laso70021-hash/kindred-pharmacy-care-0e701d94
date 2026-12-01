@@ -1,3 +1,4 @@
+import { PrescriptionCaptureLedger } from './PrescriptionCaptureLedger';
 import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
 import { BusinessBilling } from '@/components/account/BusinessBilling';
 import { TrialCountdownBadge } from './TrialCountdownBadge';
@@ -56,7 +57,7 @@ import { homeFor } from '@/lib/role-home';
 import type { RestockPrefill } from '@/lib/supplier-match';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
-import { hasPermission } from '@/lib/access';
+import { hasPermission, hasCovloAccess } from '@/lib/access';
 
 const sub = () => () => {};
 
@@ -90,16 +91,19 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const extra: ExtraNotice[] = rem ? [{ id: 'expiry', kind: 'warning', link: '/account',
     title: rem.level === 'expired' ? 'Your account has expired' : `Your ${ws.status === 'trial' ? 'free trial' : 'yearly plan'} ends in ${rem.days} day${rem.days === 1 ? '' : 's'}`,
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
-  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
+  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
+    if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
+    if(item.id==='covlo')return hasCovloAccess(ws);
     if(!ws.access)return item.show;
     const organization=['settings','expenses','ai-reports'].includes(item.id)||ws.business_type==='supplier'&&['orders','payments','reports','messages','invoices','demand'].includes(item.id);
     return hasPermission(ws,modulePermissions[item.id]??'dashboard.view',organization?null:ws.active_branch_id??null);
   };
 
   const supplierNav = [
+    {s:'Supplier Portal',id:'rx-capture',label:'Prescription ledger',Icon:Pill,show:ws.role==='owner'||ws.role==='admin'},
     { s: 'Supplier Portal', id: 'overview', label: 'Dashboard', Icon: LayoutDashboard, show: true },
     { s: 'Supplier Portal', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
     { s: 'Supplier Portal', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
@@ -147,6 +151,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'System', id: 'settings', label: 'Settings', Icon: GitBranch, show: ws.role === 'owner' || ws.role === 'admin' },
   ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
+  const sidebarNav = nav;
 
   const navigation = (collapsed = false) => (
       <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">
@@ -155,8 +160,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           <button type="button" className="hidden xl:inline-flex shrink-0 rounded-md p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onClick={() => setSidebarCollapsed(value => !value)}>{collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>
         </div>
         <nav aria-label="Workspace navigation" className={`${collapsed ? 'p-2' : 'p-3'} space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain`}>
-          {nav.map((n, i) => (<div key={n.id}>
-            {n.s !== nav[i - 1]?.s && <div className={collapsed ? 'sr-only' : 'px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>{n.s}</div>}
+          {sidebarNav.map((n, i) => (<div key={n.id}>
+            {n.s !== sidebarNav[i - 1]?.s && <div className={collapsed ? 'sr-only' : 'px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>{n.s}</div>}
             <button aria-label={n.label} aria-current={tab === n.id ? 'page' : undefined} title={collapsed ? n.label : undefined} onClick={() => setTab(n.id)} className={`w-full flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold ${collapsed ? 'justify-center px-2' : 'px-3'} ${tab === n.id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
               <n.Icon className="w-4 h-4 shrink-0" /> <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
             </button></div>))}
@@ -236,7 +241,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'pos' && <PosTab ws={ws} />}
           {tab === 'billing' && ws.role==='owner' && <BusinessBilling pharmacyId={ws.id} userId={userId} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
-          {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="ai"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
+          {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="covlo"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
+          {tab === 'rx-capture' && <PrescriptionCaptureLedger ws={ws} />}
           {tab === 'rx' && <DispenserTab ws={ws} userId={userId} />}
           {tab === 'restock' && <MarketplaceTab key={prefill?.name ?? 'all'} ws={ws} userId={userId} prefill={prefill} onClearPrefill={() => setPrefill(null)} onOrdered={() => { setPrefill(null); setTab('orders'); }} />}
           {tab === 'orders' && <OrdersTab ws={ws} />}
@@ -250,7 +256,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           </>}
         </main>
       </div>
-      {tab !== 'covlo' && hasPermission(ws,'ai.use') && <CovloBubble key={`${userId}:${ws.id}:${scope.branch}:${ws.access?.revision || ''}`} ws={ws} />}
+      {tab !== 'covlo' && hasCovloAccess(ws) && <CovloBubble key={`${userId}:${ws.id}:${scope.branch}:${ws.access?.revision || ''}`} ws={ws} onOpenWorkspace={()=>setTab('covlo')} />}
     </div>
   );
 }

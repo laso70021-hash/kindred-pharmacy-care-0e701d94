@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Mic, Paperclip, Send, X } from "lucide-react";
+import { useState } from "react";
+import { Paperclip, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { readCovloAttachment, type CovloAttachment } from "@/lib/covlo-client";
 import { useOnline } from "@/hooks/useOnline";
@@ -7,23 +7,16 @@ import { useOnline } from "@/hooks/useOnline";
 export function CovloComposer({
   busy,
   onSend,
+  voice,
 }: {
   busy: boolean;
+  voice?: (language: "en" | "sw") => import("react").ReactNode;
   onSend: (text: string, language: "en" | "sw", attachment?: CovloAttachment) => Promise<boolean>;
 }) {
   const online = useOnline();
   const [draft, setDraft] = useState("");
   const [language, setLanguage] = useState<"en" | "sw">("en");
   const [attachment, setAttachment] = useState<CovloAttachment>();
-  const [listening, setListening] = useState(false);
-  const speech = useRef<any>(null);
-  const [voiceSupported, setVoiceSupported] = useState(false);
-  useEffect(() => {
-    setVoiceSupported(
-      !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition),
-    );
-    return () => speech.current?.abort();
-  }, []);
   const submit = async () => {
     if (busy || !online || !draft.trim()) return;
     if (await onSend(draft, language, attachment)) {
@@ -107,44 +100,12 @@ export function CovloComposer({
             }}
           />
         </label>
-        {voiceSupported && (
-          <button
-            disabled={busy || !online}
-            className={`flex gap-1 items-center ${listening ? "text-red-600" : "text-slate-600"}`}
-            onClick={() => {
-              if (listening) {
-                speech.current?.stop();
-                return;
-              }
-              const Recognition =
-                (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-              const recognition = new Recognition();
-              speech.current = recognition;
-              recognition.lang = language === "sw" ? "sw-TZ" : "en-TZ";
-              recognition.onresult = (e: any) =>
-                setDraft((d) => (d + " " + e.results[0][0].transcript).trim().slice(0, 4000));
-              recognition.onend = () => setListening(false);
-              recognition.onerror = () => {
-                setListening(false);
-                toast.error("Voice input unavailable. You can type your question.");
-              };
-              try {
-                recognition.start();
-                setListening(true);
-              } catch {
-                setListening(false);
-              }
-            }}
-          >
-            <Mic className="h-4 w-4" />
-            {listening ? "Stop dictation" : "Dictate"}
-          </button>
-        )}
+        {voice?.(language)}
       </div>
       <p className="text-xs text-slate-500">
         Sending shares your question and attachment with the AI provider. Remove patient
-        identifiers. Voice uses your browser’s speech service. Clinical decisions require
-        professional review.
+        identifiers. Voice uses OpenRouter speech services. Clinical decisions require professional
+        review.
       </p>
     </div>
   );

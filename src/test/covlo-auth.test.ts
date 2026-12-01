@@ -30,7 +30,7 @@ function context() {
     userId: "user-a",
     supabase: {
       rpc: async (name: string) => ({
-        data: name === "has_business_permission" ? state.allowed : false,
+        data: name === "can_access_covlo_scope" ? state.allowed : false,
         error: null,
       }),
       from: (table: string) => {

@@ -62,3 +62,12 @@ export interface AccessProfile {
   is_default: boolean;
   updated_at: string;
 }
+
+/** Core Covlo access follows membership/branch scope, never an owner-managed AI permission. */
+export function hasCovloAccess(ws: Workspace): boolean {
+  if (ws.role === 'owner' || ws.role === 'admin') return true;
+  if (!ws.access) return false;
+  const branch = ws.active_branch_id ?? null;
+  const ids = ws.assigned_branch_ids;
+  return branch ? ids === null || !!ids?.includes(branch) : ws.access.organization_access && !ids?.length;
+}
