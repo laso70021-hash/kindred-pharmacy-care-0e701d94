@@ -25,7 +25,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Sparkles, ImageIcon, Camera } from 'lucide-react';
 import { ProductImageBackfill } from "./ProductImageBackfill";
 import { runDataMapPipeline } from '@/lib/datamap-service';
-import type { DataMapStagedRow } from '@/lib/datamap-pipeline';
+import { blankCellStatus, provenanceStatus, updateDataMapStagedRow, type DataMapStagedRow } from '@/lib/datamap-pipeline';
 import { datamapEnrichRows, datamapExtractImage } from '@/lib/datamap.functions';
 
 function download(name:string,text:string){const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
@@ -57,7 +57,18 @@ export function ImportsTab({ws}:{ws:Workspace}) {
  const issues=detectImportIssues(rows,allErrors,excluded);
  const blocked=blockingRows(issues);
  const readyRows=rows.filter((_,i)=>!excluded.has(i));
- const setCell=(i:number,c:string,v:string)=>setRows(all=>all.map((x,n)=>n===i?{...x,[c]:v}:x));
+ const setCell=(i:number,c:string,v:string,acceptedSuggestion=false)=>{
+  const current=rows[i];if(!current)return;
+  const staged=stagedRows[i];
+  if(module==='products'&&staged){
+   let updated=updateDataMapStagedRow({...staged,values:current},c,v,{catalogue:existing,selectedBranch});
+   if(acceptedSuggestion)updated={...updated,provenance:{...updated.provenance,[c]:{source:'accepted_suggestion',detail:'AI candidate accepted manually in the editable grid'}}};
+   setRows(rows.map((row,n)=>n===i?updated.values:row));
+   setStagedRows(all=>all.map((row,n)=>n===i?updated:row));
+   return;
+  }
+  setRows(all=>all.map((x,n)=>n===i?{...x,[c]:v}:x));
+ };
  const checking=refsQuery.isPending||existingQuery.isPending;
  const lookupError=refsQuery.error??existingQuery.error;
  const unresolved=Array.from(new Map(errors.filter(e=>e.reason.startsWith('Unknown or ambiguous reference:')&&['category_name','supplier_name'].includes(e.column)).map(e=>{const value=rows[e.row-2]?.[e.column]??'';return [`${e.column}:${value.trim().toLowerCase()}`,{column:e.column,value}];})).values());
@@ -127,7 +138,27 @@ export function ImportsTab({ws}:{ws:Workspace}) {
    {lookupError&&<div role="alert" className="text-sm text-destructive">Could not check existing records: {lookupError.message}<Button variant="outline" onClick={()=>{void refsQuery.refetch();void existingQuery.refetch();}}>Retry</Button></div>}
    {!checking&&issues.length>0&&<ImportIssuesPanel issues={issues} validCount={readyRows.length-blocked.size} excludedCount={excluded.size} onSet={setCell} onExclude={i=>setExcluded(x=>new Set(x).add(i))} onRestoreAll={()=>setExcluded(new Set())}/>}
    {!checking&&unresolved.length>0&&<div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Resolve unmatched categories and suppliers</h3><PlanFeatureGate ws={ws} feature="import_ai"><ImportAutoResolve pharmacyId={ws.id} unresolved={unresolved} rows={rows} disabled={!editable||busy||!!lookupError} onApply={async results=>{await qc.invalidateQueries({queryKey:['entry-refs',ws.id]});await refsQuery.refetch();setRows(all=>results.reduce((acc,r)=>replaceEntryReference(acc,r.column,r.value,r.name),all));}}/></PlanFeatureGate></div><div className="grid gap-3 sm:grid-cols-2">{unresolved.map(({column,value})=><div key={`${column}:${value}`} className="space-y-2"><label className="text-sm">{column==='category_name'?'Category':'Supplier'}: {value}<select aria-label={`Resolve ${column} ${value}`} className={inputCls} value="" onChange={e=>{if(e.target.value)setRows(all=>replaceEntryReference(all,column,value,e.target.value==='__none__'?'':e.target.value));}}><option value="">Choose a replacement for all matching rows</option><option value="__none__">{column==='category_name'?'No category':'No supplier'}</option>{(refs[column]??[]).map((option,i)=><option key={`${option.value}:${i}`} value={option.value}>{option.label}</option>)}</select></label>{column==='category_name'&&<PlanFeatureGate ws={ws} feature="import_ai"><ImportCategorySuggestion key={`${ws.id}:${value}`} pharmacyId={ws.id} value={value} rows={rows.filter(row=>(row['category_name']??'').trim().toLowerCase()===value.trim().toLowerCase())} disabled={!editable||busy||!!lookupError} onApply={category=>setRows(all=>replaceEntryReference(all,'category_name',value,category))}/></PlanFeatureGate>}</div>)}</div></div>}
-   <div className="overflow-auto max-h-96 border border-border rounded-lg"><table className="text-xs text-left"><thead><tr><th className="p-2">Row</th>{model.fields.map(f=><th className="p-2" key={f.key}>{f.key}</th>)}</tr></thead><tbody>{rows.slice(0,100).map((r,i)=><tr key={i}><td className="p-2">{i+2}</td>{model.fields.map(f=>{const prov=stagedRows[i]?.provenance[f.key];return <td className="p-1" key={f.key}><input aria-label={`Row ${i+2} ${f.key}`} title={prov?`Source: ${prov.source}${prov.detail?` (${prov.detail})`:''}`:undefined} className="border border-input rounded p-1 w-32 bg-background text-foreground" readOnly={branchRequired&&f.key==='branch_code'} value={r[f.key]??''} onChange={e=>setRows(all=>all.map((x,n)=>n===i?{...x,[f.key]:e.target.value}:x))}/></td>;})}</tr>)}</tbody></table></div>{rows.length>100&&<p className="text-sm text-muted-foreground">First 100 rows shown; all {rows.length} rows validated. Correct later rows in your file and upload again.</p>}
+    <div className="overflow-auto max-h-96 border border-border rounded-lg"><table className="text-xs text-left"><thead><tr><th className="p-2">Row</th>{model.fields.map(f=><th className="p-2" key={f.key}>{f.key}</th>)}</tr></thead><tbody>{rows.slice(0,100).map((r,i)=><tr key={i}><td className="p-2 align-top">{i+2}</td>{model.fields.map(f=>{
+     const dataMapRow=module==='products'?stagedRows[i]:undefined;
+     const prov=dataMapRow?.provenance[f.key];
+     const value=r[f.key]??'';
+     const suggestion=!value?dataMapRow?.suggestions[f.key]:undefined;
+     const unavailable=!!dataMapRow&&!value&&!suggestion;
+     const status=suggestion?'AI suggestion · not imported':unavailable?blankCellStatus(f.key):prov?provenanceStatus(prov):'';
+     return <td className="p-1 align-top" key={f.key}>
+      <input
+       aria-label={`Row ${i+2} ${f.key}`}
+       title={prov?`${provenanceStatus(prov)}${prov.detail?` (${prov.detail})`:''}`:suggestion?.detail}
+       placeholder={suggestion?`Suggestion: ${suggestion.value}`:unavailable?blankCellStatus(f.key):''}
+       className="border border-input rounded p-1 w-32 bg-background text-foreground placeholder:text-muted-foreground placeholder:italic"
+       readOnly={branchRequired&&f.key==='branch_code'}
+       value={value}
+       onChange={e=>setCell(i,f.key,e.target.value)}
+      />
+      {status&&<div className="mt-1 max-w-32 text-[10px] leading-tight text-muted-foreground" data-cell-status={`${i}:${f.key}`}>{status}</div>}
+      {suggestion&&editable&&<button type="button" className="mt-1 text-[10px] font-semibold text-primary underline" aria-label={`Use Row ${i+2} ${f.key} suggestion`} onClick={()=>setCell(i,f.key,suggestion.value,true)}>Use suggestion</button>}
+     </td>;
+    })}</tr>)}</tbody></table></div>{rows.length>100&&<p className="text-sm text-muted-foreground">First 100 rows shown; all {rows.length} rows validated. Correct later rows in your file and upload again.</p>}
    {!checking&&errors.length>0&&<p className="text-sm text-destructive">Import is blocked by {errors.length} errors. Fix them above, or click “Skip all problem rows” to import the {readyRows.length-blocked.size} ready rows now and fix the rest later.</p>}
    {!checking&&blocked.size>0&&<Button variant="outline" onClick={()=>setExcluded(x=>new Set([...x,...blocked]))}>Skip all problem rows ({blocked.size})</Button>}
    {!editable&&<p className="text-sm text-muted-foreground">Your account does not currently have permission to import these records.</p>}
