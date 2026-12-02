@@ -96,4 +96,28 @@ describe('import category resolution',()=>{
   expect(screen.getByLabelText('Row 2 quantity')).toHaveValue('0');
   expect(screen.getByLabelText('Row 2 branch_code')).toHaveValue('001');
  });
+ it('automatically fills name evidence, renders AI suggestions separately, and recomputes on edit',async()=>{
+  enrichRows.mockResolvedValueOnce({patches:[{rowIndex:0,fields:{generic_name:'Amoxicillin',unit_of_measurement:'capsule',quantity:'999'}}],error:null});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
+  const file=new File([''],'context.csv',{type:'text/csv'});
+  Object.defineProperty(file,'text',{value:async()=> 'name,sku,selling_price,quantity\nAmoxicillin 500 mg capsules,AMX500,600,0'});
+  fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
+  await screen.findByText(/DataMap processed 1 rows automatically/i);
+  expect(screen.getByLabelText('Row 2 strength')).toHaveValue('500 mg');
+  expect(screen.getByLabelText('Row 2 dosage_form')).toHaveValue('capsule');
+  expect(screen.getByLabelText('Row 2 quantity')).toHaveValue('0');
+  expect(screen.getByLabelText('Row 2 generic_name')).toHaveValue('');
+  expect(screen.getByLabelText('Row 2 generic_name')).toHaveAttribute('placeholder','Suggestion: Amoxicillin');
+  expect(screen.getAllByText('AI suggestion · not imported')).toHaveLength(2);
+  expect(screen.queryByDisplayValue('999')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Use Row 2 generic_name suggestion'}));
+  expect(screen.getByLabelText('Row 2 generic_name')).toHaveValue('Amoxicillin');
+  fireEvent.change(screen.getByLabelText('Row 2 name'),{target:{value:'Ibuprofen 200mg tablets'}});
+  expect(screen.getByLabelText('Row 2 strength')).toHaveValue('200 mg');
+  expect(screen.getByLabelText('Row 2 dosage_form')).toHaveValue('tablet');
+  expect(screen.getByLabelText('Row 2 quantity')).toHaveValue('0');
+ });
 });

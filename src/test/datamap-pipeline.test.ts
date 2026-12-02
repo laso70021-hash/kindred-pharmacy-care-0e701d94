@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildUploadFingerprint,
   deterministicMapHeaders,
+  extractProductNameEvidence,
   extractStructuredGrid,
-  mergeAiEnrichment,
+  mergeAiSuggestions,
   runDeterministicFill,
+  updateDataMapStagedRow,
 } from '@/lib/datamap-pipeline';
 import { runDataMapPipeline } from '@/lib/datamap-service';
 import type { EntryRow } from '@/lib/entry-model';
@@ -75,6 +77,37 @@ describe('DataMap pipeline', () => {
     expect(extracted.mergedCells.has('1:2')).toBe(true);
   });
 
+  it('derives canonical strength and dosage form without inventing a unit or pack size', () => {
+    expect(extractProductNameEvidence('Amoxicillin 500 mg capsules')).toEqual({
+      strength: '500 mg',
+      dosage_form: 'capsule',
+    });
+    expect(extractProductNameEvidence('Co-amoxiclav 625mg tablets')).toEqual({
+      strength: '625 mg',
+      dosage_form: 'tablet',
+    });
+    // Multiple active-ingredient strengths are ambiguous, and pack evidence is not a dispensing unit.
+    expect(extractProductNameEvidence('Amoxicillin 500mg + Clavulanic Acid 125mg tablets').strength).toBe('');
+    expect(extractProductNameEvidence('Paracetamol 10x10').dosage_form).toBe('');
+
+    const extracted = extractStructuredGrid([
+      ['Product Name', 'SKU', 'Selling Price'],
+      ['Amoxicillin 500 mg capsules', 'AMX-NEW', '650'],
+    ]);
+    const row = runDeterministicFill({
+      extracted,
+      mapping: deterministicMapHeaders(extracted.headers),
+      catalogue: [],
+      selectedBranch: branch,
+    })[0]!;
+    expect(row.values['strength']).toBe('500 mg');
+    expect(row.values['dosage_form']).toBe('capsule');
+    expect(row.provenance['strength']?.source).toBe('name_evidence');
+    expect(row.provenance['dosage_form']?.source).toBe('name_evidence');
+    expect(row.values['unit_of_measurement']).toBe('');
+    expect(row.values['packaging']).toBe('');
+  });
+
   it('preserves explicit zeros, fills descriptive fields from exact catalogue match, and never copies another batch expiry or prices', () => {
     const grid = [
       ['Product Name', 'SKU', 'Quantity', 'Cost Price', 'Selling Price', 'Min Stock Level'],
@@ -91,7 +124,6 @@ describe('DataMap pipeline', () => {
     expect(row.provenance['quantity']?.source).toBe('source');
     expect(row.values['generic_name']).toBe('Amoxicillin');
     expect(row.provenance['generic_name']?.source).toBe('catalogue_exact');
-    // Never copies batch_number or expiry_date from another batch in catalogue
     expect(row.values['batch_number']).toBe('');
     expect(row.values['expiry_date']).toBe('');
   });
@@ -114,7 +146,7 @@ describe('DataMap pipeline', () => {
     expect(row.values['expiry_date']).toBe('');
   });
 
-  it('blocks AI enrichment from modifying protected fields or overwriting source values', () => {
+  it('keeps AI output as suggestions and blocks protected fields or overwrites', () => {
     const grid = [
       ['Product Name', 'SKU', 'Quantity', 'Selling Price', 'Batch Number', 'Expiry Date'],
       ['Ibuprofen 400mg', 'IBU-400', '15', '500', 'B-1', '2029-05-31'],
@@ -122,12 +154,11 @@ describe('DataMap pipeline', () => {
     const extracted = extractStructuredGrid(grid);
     const mapping = deterministicMapHeaders(extracted.headers);
     const staged = runDeterministicFill({ extracted, mapping, catalogue: [], selectedBranch: branch });
-    const enriched = mergeAiEnrichment(staged, [{
+    const enriched = mergeAiSuggestions(staged, [{
       rowIndex: 0,
       fields: {
         generic_name: 'Ibuprofen',
         unit_of_measurement: 'tablet',
-        // Attempted protected field tampering:
         quantity: '999',
         selling_price: '1',
         expiry_date: '2035-01-01',
@@ -135,15 +166,47 @@ describe('DataMap pipeline', () => {
       },
     }]);
     const row = enriched[0]!;
-    expect(row.values['generic_name']).toBe('Ibuprofen');
-    expect(row.provenance['generic_name']?.source).toBe('ai_enrichment');
+    expect(row.values['generic_name']).toBe('');
+    expect(row.values['unit_of_measurement']).toBe('');
+    expect(row.suggestions['generic_name']?.value).toBe('Ibuprofen');
+    expect(row.suggestions['unit_of_measurement']?.value).toBe('tablet');
+    expect(row.suggestions['quantity']).toBeUndefined();
+    expect(row.suggestions['selling_price']).toBeUndefined();
+    expect(row.suggestions['expiry_date']).toBeUndefined();
+    expect(row.suggestions['batch_number']).toBeUndefined();
     expect(row.values['quantity']).toBe('15');
     expect(row.values['selling_price']).toBe('500');
     expect(row.values['expiry_date']).toBe('2029-05-31');
     expect(row.values['batch_number']).toBe('B-1');
   });
 
-  it('runs full automatic pipeline for OCR/image-extracted rows and persists staged results with fingerprint deduplication', async () => {
+  it('recomputes name evidence on edits, invalidates stale suggestions and preserves explicit zero', () => {
+    const extracted = extractStructuredGrid([
+      ['Product Name', 'SKU', 'Quantity', 'Selling Price'],
+      ['Amoxicillin 500 mg capsules', 'AMX-NEW', '0', '650'],
+    ]);
+    const original = runDeterministicFill({
+      extracted,
+      mapping: deterministicMapHeaders(extracted.headers),
+      catalogue: [],
+      selectedBranch: branch,
+    })[0]!;
+    const withSuggestion = mergeAiSuggestions([original], [{ rowIndex: 0, fields: { generic_name: 'Amoxicillin' } }])[0]!;
+    const edited = updateDataMapStagedRow(withSuggestion, 'name', 'Ibuprofen 200mg tablets', {
+      catalogue: [],
+      selectedBranch: branch,
+    });
+
+    expect(edited.values['name']).toBe('Ibuprofen 200mg tablets');
+    expect(edited.values['strength']).toBe('200 mg');
+    expect(edited.values['dosage_form']).toBe('tablet');
+    expect(edited.values['quantity']).toBe('0');
+    expect(edited.suggestions['generic_name']).toBeUndefined();
+    expect(edited.provenance['name']?.source).toBe('manual');
+    expect(edited.provenance['strength']?.source).toBe('name_evidence');
+  });
+
+  it('runs full automatic pipeline for OCR/image-extracted rows and persists values separately from suggestions', async () => {
     const persistStaging = vi.fn().mockResolvedValue({ reviewId: 'rev-1', revision: 2, deduplicated: false, error: null });
     const aiEnrichRows = vi.fn().mockResolvedValue({
       patches: [{ rowIndex: 0, fields: { generic_name: 'Cetirizine', unit_of_measurement: 'tablet', quantity: '9999' } }],
@@ -170,7 +233,12 @@ describe('DataMap pipeline', () => {
     expect(res.reviewId).toBe('rev-1');
     expect(res.entryRows).toHaveLength(1);
     expect(res.entryRows[0]?.['supplier_name']).toBe('AfyaDist');
-    expect(res.entryRows[0]?.['generic_name']).toBe('Cetirizine');
+    expect(res.entryRows[0]?.['strength']).toBe('10 mg');
+    expect(res.entryRows[0]?.['generic_name']).toBe('');
+    expect(res.entryRows[0]?.['unit_of_measurement']).toBe('');
+    expect(res.stagedRows[0]?.suggestions['generic_name']?.value).toBe('Cetirizine');
+    expect(res.stagedRows[0]?.suggestions['unit_of_measurement']?.value).toBe('tablet');
+    expect(res.stagedRows[0]?.suggestions['quantity']).toBeUndefined();
     expect(res.entryRows[0]?.['quantity']).toBe('40');
     expect(res.entryRows[0]?.['branch_code']).toBe('MAIN');
     expect(persistStaging).toHaveBeenCalledTimes(1);
@@ -179,7 +247,8 @@ describe('DataMap pipeline', () => {
     );
     const stagingArg = persistStaging.mock.calls[0]?.[0];
     expect(stagingArg?.rows[0]?.id).toBe('row-1');
-    expect(stagingArg?.rows[0]?.values['generic_name']).toBe('Cetirizine');
+    expect(stagingArg?.rows[0]?.values['generic_name']).toBe('');
+    expect(stagingArg?.rows[0]?.suggestions['generic_name']?.value).toBe('Cetirizine');
     expect(stagingArg?.rows[0]?.values['description']).toBe('');
   });
 });

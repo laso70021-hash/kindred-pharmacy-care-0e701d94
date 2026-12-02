@@ -1,5 +1,10 @@
 # Roadmap — Role dashboards + Supplier Marketplace
 
+# DataMap context-aware autocomplete (Dec 2)
+- [ ] Add deterministic product-name evidence and separate uncertain per-cell suggestions in the shared pipeline.
+- [ ] Render provenance, inline suggestions and unavailable states; recompute staged rows on edits without losing zero values.
+- [ ] Add focused name-evidence, protected-blank and editable-grid regression tests; run them and verify the preview build.
+
 # Employee shift scheduling (Nov 30)
 - [ ] Add tenant/branch-scoped roster, recurrence, exceptions, revisions, notifications and reminder processing without changing attendance.
 - [ ] Add Schedule calendar/list and contained management forms alongside attendance.

@@ -8,7 +8,7 @@ import {
   buildUploadFingerprint,
   deterministicMapHeaders,
   extractStructuredGrid,
-  mergeAiEnrichment,
+  mergeAiSuggestions,
   PRODUCT_FIELDS,
   runDeterministicFill,
   type AiEnrichmentPatch,
@@ -174,7 +174,7 @@ export async function runDataMapPipeline(params: {
         const enrichRes = await params.deps.aiEnrichRows(candidates);
         if (enrichRes.error) notices.push(enrichRes.error);
         if (enrichRes.patches.length > 0) {
-          stagedRows = mergeAiEnrichment(stagedRows, enrichRes.patches);
+          stagedRows = mergeAiSuggestions(stagedRows, enrichRes.patches);
         }
       } catch {
         notices.push('AI enrichment skipped; deterministic fill preserved.');
