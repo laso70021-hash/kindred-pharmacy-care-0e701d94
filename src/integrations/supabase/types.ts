@@ -21,6 +21,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           password_required?: boolean
@@ -48,6 +49,7 @@ export type Database = {
           created_at: string
           email: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -69,6 +71,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -105,6 +108,7 @@ export type Database = {
           status: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           action_type?: string | null
           category?: string | null
@@ -155,6 +159,7 @@ export type Database = {
           lease_until: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id: number
@@ -183,6 +188,7 @@ export type Database = {
           topics: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delivery_hour?: number
@@ -232,6 +238,7 @@ export type Database = {
           summary: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error?: string | null
@@ -279,6 +286,7 @@ export type Database = {
           tokens_used: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           execution_time_ms?: number | null
@@ -332,6 +340,7 @@ export type Database = {
           pharmacy_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -385,6 +394,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           code?: string | null
@@ -437,6 +447,7 @@ export type Database = {
           id: string
           note: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -467,13 +478,13 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
-          customer: Json
+          customer: NonNullable<Json>
           delivery_info: string | null
           discount: number
           doc_number: string
           doc_type: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           notes: string | null
           payment_info: string | null
           pharmacy_id: string
@@ -485,16 +496,17 @@ export type Database = {
           total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
-          customer?: Json
+          customer?: NonNullable<Json>
           delivery_info?: string | null
           discount?: number
           doc_number: string
           doc_type: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           payment_info?: string | null
           pharmacy_id: string
@@ -509,13 +521,13 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
-          customer?: Json
+          customer?: NonNullable<Json>
           delivery_info?: string | null
           discount?: number
           doc_number?: string
           doc_type?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           payment_info?: string | null
           pharmacy_id?: string
@@ -544,6 +556,49 @@ export type Database = {
           },
         ]
       }
+      business_report_preferences: {
+        Row: {
+          layout: NonNullable<Json>
+          pharmacy_id: string
+          revision: number
+          theme: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          layout?: NonNullable<Json>
+          pharmacy_id: string
+          revision?: number
+          theme?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          layout?: NonNullable<Json>
+          pharmacy_id?: string
+          revision?: number
+          theme?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_report_preferences_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_report_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -554,6 +609,7 @@ export type Database = {
           pharmacy_id: string | null
           slug: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -592,6 +648,7 @@ export type Database = {
           message: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           business_name?: string | null
           created_at?: string
@@ -612,6 +669,173 @@ export type Database = {
         }
         Relationships: []
       }
+      covlo_document_reviews: {
+        Row: {
+          branch_id: string
+          capture_adjustments: Json | null
+          capture_id: string
+          capture_mode: string
+          chunks: NonNullable<Json>
+          classification: NonNullable<Json>
+          created_at: string
+          expected_chunks: number
+          expires_at: string
+          file_name: string
+          fingerprint: string
+          group_id: string | null
+          id: string
+          imported_at: string | null
+          kind: string
+          last_error: string | null
+          mime_type: string | null
+          original_path: string | null
+          page_order: number
+          parent_capture_id: string | null
+          pharmacy_id: string
+          processed_fingerprint: string | null
+          processed_path: string | null
+          processing_status: string
+          raw_sources: NonNullable<Json>
+          result: Json | null
+          revision: number
+          session_id: string | null
+          source_count: number
+          status: string
+          target_row_id: string | null
+          thread_id: string | null
+          updated_at: string
+          user_id: string
+          validation: Json | null
+          verification: Json | null
+          work_revision: number
+          working: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          capture_adjustments?: Json | null
+          capture_id?: string
+          capture_mode?: string
+          chunks?: NonNullable<Json>
+          classification?: NonNullable<Json>
+          created_at?: string
+          expected_chunks: number
+          expires_at?: string
+          file_name: string
+          fingerprint: string
+          group_id?: string | null
+          id?: string
+          imported_at?: string | null
+          kind: string
+          last_error?: string | null
+          mime_type?: string | null
+          original_path?: string | null
+          page_order?: number
+          parent_capture_id?: string | null
+          pharmacy_id: string
+          processed_fingerprint?: string | null
+          processed_path?: string | null
+          processing_status?: string
+          raw_sources?: NonNullable<Json>
+          result?: Json | null
+          revision?: number
+          session_id?: string | null
+          source_count: number
+          status?: string
+          target_row_id?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id: string
+          validation?: Json | null
+          verification?: Json | null
+          work_revision?: number
+          working?: Json | null
+        }
+        Update: {
+          branch_id?: string
+          capture_adjustments?: Json | null
+          capture_id?: string
+          capture_mode?: string
+          chunks?: NonNullable<Json>
+          classification?: NonNullable<Json>
+          created_at?: string
+          expected_chunks?: number
+          expires_at?: string
+          file_name?: string
+          fingerprint?: string
+          group_id?: string | null
+          id?: string
+          imported_at?: string | null
+          kind?: string
+          last_error?: string | null
+          mime_type?: string | null
+          original_path?: string | null
+          page_order?: number
+          parent_capture_id?: string | null
+          pharmacy_id?: string
+          processed_fingerprint?: string | null
+          processed_path?: string | null
+          processing_status?: string
+          raw_sources?: NonNullable<Json>
+          result?: Json | null
+          revision?: number
+          session_id?: string | null
+          source_count?: number
+          status?: string
+          target_row_id?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id?: string
+          validation?: Json | null
+          verification?: Json | null
+          work_revision?: number
+          working?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "covlo_document_reviews_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "datamap_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "covlo_document_reviews_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_parent_capture_fk"
+            columns: ["parent_capture_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       covlo_messages: {
         Row: {
           branch_id: string | null
@@ -623,6 +847,7 @@ export type Database = {
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           content: string
@@ -677,6 +902,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           created_at?: string
@@ -721,6 +947,7 @@ export type Database = {
           feature_slug: string
           finalized_at: string | null
           id: string
+          metering_basis: string
           model: string | null
           period_start: string
           pharmacy_id: string
@@ -731,6 +958,7 @@ export type Database = {
           tool_names: string[]
           total_tokens: number
         }
+        ComputedFields: never
         Insert: {
           actor_user_id: string
           branch_id?: string | null
@@ -739,6 +967,7 @@ export type Database = {
           feature_slug?: string
           finalized_at?: string | null
           id?: string
+          metering_basis?: string
           model?: string | null
           period_start?: string
           pharmacy_id: string
@@ -757,6 +986,7 @@ export type Database = {
           feature_slug?: string
           finalized_at?: string | null
           id?: string
+          metering_basis?: string
           model?: string | null
           period_start?: string
           pharmacy_id?: string
@@ -803,6 +1033,7 @@ export type Database = {
           pharmacy_id: string | null
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           allergies?: string | null
@@ -835,6 +1066,283 @@ export type Database = {
           },
         ]
       }
+      datamap_document_links: {
+        Row: {
+          child_id: string
+          child_revision: number
+          created_at: string
+          created_by: string
+          parent_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          child_id: string
+          child_revision: number
+          created_at?: string
+          created_by: string
+          parent_id: string
+        }
+        Update: {
+          child_id?: string
+          child_revision?: number
+          created_at?: string
+          created_by?: string
+          parent_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_document_links_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: true
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_document_links_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_document_links_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_mapping_profiles: {
+        Row: {
+          created_at: string
+          id: string
+          mapping: NonNullable<Json>
+          name: string
+          pharmacy_id: string
+          target: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          mapping: NonNullable<Json>
+          name: string
+          pharmacy_id: string
+          target: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          mapping?: NonNullable<Json>
+          name?: string
+          pharmacy_id?: string
+          target?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_mapping_profiles_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_mapping_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_product_aliases: {
+        Row: {
+          alias: string
+          approved_by: string
+          created_at: string
+          id: string
+          pharmacy_id: string
+          product_id: string
+          review_id: string
+          supplier_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          approved_by: string
+          created_at?: string
+          id?: string
+          pharmacy_id: string
+          product_id: string
+          review_id: string
+          supplier_id?: string | null
+        }
+        Update: {
+          alias?: string
+          approved_by?: string
+          created_at?: string
+          id?: string
+          pharmacy_id?: string
+          product_id?: string
+          review_id?: string
+          supplier_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_product_aliases_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_product_aliases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_sessions: {
+        Row: {
+          branch_id: string
+          created_at: string
+          id: string
+          name: string
+          pharmacy_id: string
+          revision: number
+          settings: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          created_at?: string
+          id?: string
+          name: string
+          pharmacy_id: string
+          revision?: number
+          settings?: NonNullable<Json>
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          pharmacy_id?: string
+          revision?: number
+          settings?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_sessions_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_sessions_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_sessions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_versions: {
+        Row: {
+          actor_id: string
+          changes: NonNullable<Json>
+          created_at: string
+          evidence: Json | null
+          id: string
+          reason: string
+          review_id: string
+          revision: number
+          snapshot: NonNullable<Json>
+          stage: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          changes?: NonNullable<Json>
+          created_at?: string
+          evidence?: Json | null
+          id?: string
+          reason: string
+          review_id: string
+          revision: number
+          snapshot: NonNullable<Json>
+          stage: string
+        }
+        Update: {
+          actor_id?: string
+          changes?: NonNullable<Json>
+          created_at?: string
+          evidence?: Json | null
+          id?: string
+          reason?: string
+          review_id?: string
+          revision?: number
+          snapshot?: NonNullable<Json>
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_versions_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_versions_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deliveries: {
         Row: {
           created_at: string
@@ -847,6 +1355,7 @@ export type Database = {
           status: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           destination_address: string
@@ -909,6 +1418,7 @@ export type Database = {
           previous_status: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           action?: string | null
           actor_id?: string | null
@@ -989,6 +1499,7 @@ export type Database = {
           updated_at: string
           wholesale_order_id: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           assignment_state?: string
@@ -1144,6 +1655,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           auto_started?: boolean
@@ -1269,6 +1781,7 @@ export type Database = {
           pharmacy_id: string | null
           recorded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category: string
@@ -1306,6 +1819,65 @@ export type Database = {
           },
         ]
       }
+      generated_business_reports: {
+        Row: {
+          as_of: string
+          branch_id: string | null
+          created_at: string
+          created_by: string
+          filters: NonNullable<Json>
+          id: string
+          kind: string
+          pharmacy_id: string
+          theme: string
+        }
+        ComputedFields: never
+        Insert: {
+          as_of?: string
+          branch_id?: string | null
+          created_at?: string
+          created_by: string
+          filters: NonNullable<Json>
+          id?: string
+          kind: string
+          pharmacy_id: string
+          theme: string
+        }
+        Update: {
+          as_of?: string
+          branch_id?: string | null
+          created_at?: string
+          created_by?: string
+          filters?: NonNullable<Json>
+          id?: string
+          kind?: string
+          pharmacy_id?: string
+          theme?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generated_business_reports_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_business_reports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_business_reports_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       import_history: {
         Row: {
           created_at: string
@@ -1320,6 +1892,7 @@ export type Database = {
           status: string
           successful_count: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1371,6 +1944,7 @@ export type Database = {
           received_date: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_number: string
           branch_id?: string | null
@@ -1435,6 +2009,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -1475,10 +2050,11 @@ export type Database = {
           kind: string
           pharmacy_id: string | null
           request_hash: string
-          result: Json
+          result: NonNullable<Json>
           synced_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           captured_at: string
@@ -1486,7 +2062,7 @@ export type Database = {
           kind: string
           pharmacy_id?: string | null
           request_hash: string
-          result: Json
+          result: NonNullable<Json>
           synced_at?: string
           user_id: string
         }
@@ -1497,7 +2073,7 @@ export type Database = {
           kind?: string
           pharmacy_id?: string | null
           request_hash?: string
-          result?: Json
+          result?: NonNullable<Json>
           synced_at?: string
           user_id?: string
         }
@@ -1544,6 +2120,7 @@ export type Database = {
           trial_ends_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           approved_at?: string | null
@@ -1622,6 +2199,7 @@ export type Database = {
           pharmacy_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           id?: string
@@ -1658,7 +2236,7 @@ export type Database = {
           access_role_id: string | null
           branch_id: string | null
           branch_ids: string[] | null
-          branch_permissions: Json
+          branch_permissions: NonNullable<Json>
           created_at: string
           email: string
           employment_status: string | null
@@ -1673,12 +2251,13 @@ export type Database = {
           staff_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
-          branch_permissions?: Json
+          branch_permissions?: NonNullable<Json>
           created_at?: string
           email: string
           employment_status?: string | null
@@ -1698,7 +2277,7 @@ export type Database = {
           access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
-          branch_permissions?: Json
+          branch_permissions?: NonNullable<Json>
           created_at?: string
           email?: string
           employment_status?: string | null
@@ -1743,7 +2322,7 @@ export type Database = {
           access_role_id: string | null
           branch_id: string | null
           branch_ids: string[] | null
-          branch_permissions: Json
+          branch_permissions: NonNullable<Json>
           created_at: string
           employment_status: string | null
           id: string
@@ -1756,12 +2335,13 @@ export type Database = {
           staff_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           access_revision?: number
           access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
-          branch_permissions?: Json
+          branch_permissions?: NonNullable<Json>
           created_at?: string
           employment_status?: string | null
           id?: string
@@ -1779,7 +2359,7 @@ export type Database = {
           access_role_id?: string | null
           branch_id?: string | null
           branch_ids?: string[] | null
-          branch_permissions?: Json
+          branch_permissions?: NonNullable<Json>
           created_at?: string
           employment_status?: string | null
           id?: string
@@ -1828,19 +2408,20 @@ export type Database = {
           description: string | null
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           description?: string | null
           key: string
           updated_at?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           description?: string | null
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -1852,7 +2433,7 @@ export type Database = {
           dispensed_at: string | null
           dispensed_by: string | null
           id: string
-          items: Json
+          items: NonNullable<Json>
           notes: string | null
           patient_name: string
           patient_phone: string | null
@@ -1862,6 +2443,7 @@ export type Database = {
           sale_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           created_at?: string
@@ -1869,7 +2451,7 @@ export type Database = {
           dispensed_at?: string | null
           dispensed_by?: string | null
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           patient_name: string
           patient_phone?: string | null
@@ -1886,7 +2468,7 @@ export type Database = {
           dispensed_at?: string | null
           dispensed_by?: string | null
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           patient_name?: string
           patient_phone?: string | null
@@ -1938,6 +2520,9 @@ export type Database = {
           name: string
           packaging: string | null
           pharmacy_id: string | null
+          report_base_unit: string | null
+          report_classification: string
+          report_unit_multiplier: number | null
           selling_price: number
           sku: string | null
           strength: string | null
@@ -1945,6 +2530,7 @@ export type Database = {
           unit_of_measurement: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           brand_name?: string | null
@@ -1962,6 +2548,9 @@ export type Database = {
           name: string
           packaging?: string | null
           pharmacy_id?: string | null
+          report_base_unit?: string | null
+          report_classification?: string
+          report_unit_multiplier?: number | null
           selling_price?: number
           sku?: string | null
           strength?: string | null
@@ -1986,6 +2575,9 @@ export type Database = {
           name?: string
           packaging?: string | null
           pharmacy_id?: string | null
+          report_base_unit?: string | null
+          report_classification?: string
+          report_unit_multiplier?: number | null
           selling_price?: number
           sku?: string | null
           strength?: string | null
@@ -2027,6 +2619,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -2057,6 +2650,7 @@ export type Database = {
           total_cost: number
           unit_cost: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2106,6 +2700,7 @@ export type Database = {
           supplier_id: string
           total_amount: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -2163,16 +2758,33 @@ export type Database = {
           id: string
           product_id: string
           quantity: number
+          report_base_unit: string | null
+          report_category_id: string | null
+          report_category_name: string | null
+          report_classification: string | null
+          report_group_name: string | null
+          report_product_name: string | null
+          report_unit_cost: number | null
+          report_unit_multiplier: number | null
           sale_id: string
           total_price: number
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           batch_id?: string | null
           created_at?: string
           id?: string
           product_id: string
           quantity?: number
+          report_base_unit?: string | null
+          report_category_id?: string | null
+          report_category_name?: string | null
+          report_classification?: string | null
+          report_group_name?: string | null
+          report_product_name?: string | null
+          report_unit_cost?: number | null
+          report_unit_multiplier?: number | null
           sale_id: string
           total_price: number
           unit_price: number
@@ -2183,6 +2795,14 @@ export type Database = {
           id?: string
           product_id?: string
           quantity?: number
+          report_base_unit?: string | null
+          report_category_id?: string | null
+          report_category_name?: string | null
+          report_classification?: string | null
+          report_group_name?: string | null
+          report_product_name?: string | null
+          report_unit_cost?: number | null
+          report_unit_multiplier?: number | null
           sale_id?: string
           total_price?: number
           unit_price?: number
@@ -2220,6 +2840,7 @@ export type Database = {
           reference_code: string | null
           sale_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           id?: string
@@ -2260,11 +2881,15 @@ export type Database = {
           payment_status: string | null
           pharmacy_id: string
           prescription_notes: string | null
+          report_branch_name: string | null
+          report_channel: string | null
+          report_employee_name: string | null
           shift_id: string | null
           subtotal: number
           tax: number | null
           total: number
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           cashier_id?: string | null
@@ -2278,6 +2903,9 @@ export type Database = {
           payment_status?: string | null
           pharmacy_id: string
           prescription_notes?: string | null
+          report_branch_name?: string | null
+          report_channel?: string | null
+          report_employee_name?: string | null
           shift_id?: string | null
           subtotal?: number
           tax?: number | null
@@ -2296,6 +2924,9 @@ export type Database = {
           payment_status?: string | null
           pharmacy_id?: string
           prescription_notes?: string | null
+          report_branch_name?: string | null
+          report_channel?: string | null
+          report_employee_name?: string | null
           shift_id?: string | null
           subtotal?: number
           tax?: number | null
@@ -2339,6 +2970,90 @@ export type Database = {
           },
         ]
       }
+      sales_targets: {
+        Row: {
+          amount: number
+          branch_id: string | null
+          created_at: string
+          created_by: string
+          currency: string
+          employee_id: string | null
+          ends_on: string
+          id: string
+          name: string
+          period: string
+          pharmacy_id: string
+          revision: number
+          starts_on: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          branch_id?: string | null
+          created_at?: string
+          created_by: string
+          currency?: string
+          employee_id?: string | null
+          ends_on: string
+          id?: string
+          name: string
+          period: string
+          pharmacy_id: string
+          revision?: number
+          starts_on: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          branch_id?: string | null
+          created_at?: string
+          created_by?: string
+          currency?: string
+          employee_id?: string | null
+          ends_on?: string
+          id?: string
+          name?: string
+          period?: string
+          pharmacy_id?: string
+          revision?: number
+          starts_on?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_targets_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_cash_movements: {
         Row: {
           amount: number
@@ -2350,6 +3065,7 @@ export type Database = {
           pharmacy_id: string
           shift_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -2387,6 +3103,77 @@ export type Database = {
           },
         ]
       }
+      shift_declarations: {
+        Row: {
+          bank: number
+          branch_id: string | null
+          card: number
+          cash: number
+          id: string
+          mobile: number
+          notes: string
+          pharmacy_id: string
+          request: NonNullable<Json>
+          request_id: string
+          shift_id: string
+          submitted_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bank: number
+          branch_id?: string | null
+          card: number
+          cash: number
+          id?: string
+          mobile: number
+          notes?: string
+          pharmacy_id: string
+          request: NonNullable<Json>
+          request_id: string
+          shift_id: string
+          submitted_at?: string
+          user_id: string
+        }
+        Update: {
+          bank?: number
+          branch_id?: string | null
+          card?: number
+          cash?: number
+          id?: string
+          mobile?: number
+          notes?: string
+          pharmacy_id?: string
+          request?: NonNullable<Json>
+          request_id?: string
+          shift_id?: string
+          submitted_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_declarations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_declarations_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_declarations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: true
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_events: {
         Row: {
           action: string
@@ -2400,6 +3187,7 @@ export type Database = {
           shift_id: string
           target_user: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -2441,6 +3229,130 @@ export type Database = {
           },
         ]
       }
+      shift_reconciliation_audit: {
+        Row: {
+          action: string
+          actor_id: string
+          at: string
+          branch_id: string | null
+          details: NonNullable<Json>
+          id: string
+          pharmacy_id: string
+          shift_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          at?: string
+          branch_id?: string | null
+          details: NonNullable<Json>
+          id?: string
+          pharmacy_id: string
+          shift_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          at?: string
+          branch_id?: string | null
+          details?: NonNullable<Json>
+          id?: string
+          pharmacy_id?: string
+          shift_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_reconciliation_audit_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliation_audit_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliation_audit_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_reconciliations: {
+        Row: {
+          branch_id: string | null
+          closed_at: string
+          exceptions: NonNullable<Json>
+          pharmacy_id: string
+          recorded: NonNullable<Json>
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          revision: number
+          shift_id: string
+          status: string
+          variances: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id?: string | null
+          closed_at: string
+          exceptions?: NonNullable<Json>
+          pharmacy_id: string
+          recorded: NonNullable<Json>
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          shift_id: string
+          status?: string
+          variances?: NonNullable<Json>
+        }
+        Update: {
+          branch_id?: string | null
+          closed_at?: string
+          exceptions?: NonNullable<Json>
+          pharmacy_id?: string
+          recorded?: NonNullable<Json>
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          shift_id?: string
+          status?: string
+          variances?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_reconciliations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliations_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_reconciliations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: true
+            referencedRelation: "shift_declarations"
+            referencedColumns: ["shift_id"]
+          },
+        ]
+      }
       shift_report_deliveries: {
         Row: {
           attempts: number
@@ -2449,13 +3361,14 @@ export type Database = {
           last_error: string | null
           lease_until: string | null
           next_attempt_at: string
-          payload: Json
+          payload: NonNullable<Json>
           pharmacy_id: string
           revision: number
           sent_at: string | null
           shift_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -2463,7 +3376,7 @@ export type Database = {
           last_error?: string | null
           lease_until?: string | null
           next_attempt_at?: string
-          payload: Json
+          payload: NonNullable<Json>
           pharmacy_id: string
           revision: number
           sent_at?: string | null
@@ -2477,7 +3390,7 @@ export type Database = {
           last_error?: string | null
           lease_until?: string | null
           next_attempt_at?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           pharmacy_id?: string
           revision?: number
           sent_at?: string | null
@@ -2506,18 +3419,19 @@ export type Database = {
           action: string
           actor_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           occurrence_id: string | null
           pharmacy_id: string
           revision: number
           schedule_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           occurrence_id?: string | null
           pharmacy_id: string
@@ -2528,7 +3442,7 @@ export type Database = {
           action?: string
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           occurrence_id?: string | null
           pharmacy_id?: string
@@ -2571,6 +3485,8 @@ export type Database = {
           branch_id: string
           cancelled_reason: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           ends_at: string
           id: string
           local_end_date: string
@@ -2585,10 +3501,13 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           cancelled_reason?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           ends_at: string
           id?: string
           local_end_date: string
@@ -2607,6 +3526,8 @@ export type Database = {
           branch_id?: string
           cancelled_reason?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           ends_at?: string
           id?: string
           local_end_date?: string
@@ -2627,6 +3548,13 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_occurrences_deleted_by_fkey"
+            columns: ["deleted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -2666,6 +3594,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cancelled_at?: string | null
           created_at?: string
@@ -2731,12 +3660,13 @@ export type Database = {
           expected_revision: number | null
           id: string
           idempotency_key: string
-          input: Json
+          input: NonNullable<Json>
           result_occurrence_count: number | null
           result_occurrence_id: string | null
           result_revision: number | null
           result_schedule_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action?: string
           actor_id: string
@@ -2744,7 +3674,7 @@ export type Database = {
           expected_revision?: number | null
           id?: string
           idempotency_key: string
-          input: Json
+          input: NonNullable<Json>
           result_occurrence_count?: number | null
           result_occurrence_id?: string | null
           result_revision?: number | null
@@ -2757,7 +3687,7 @@ export type Database = {
           expected_revision?: number | null
           id?: string
           idempotency_key?: string
-          input?: Json
+          input?: NonNullable<Json>
           result_occurrence_count?: number | null
           result_occurrence_id?: string | null
           result_revision?: number | null
@@ -2792,6 +3722,8 @@ export type Database = {
           branch_id: string
           created_at: string
           created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
           end_date: string
           end_time: string | null
           id: string
@@ -2802,7 +3734,7 @@ export type Database = {
           recurrence: string
           request_fingerprint: string | null
           revision: number
-          rotation: Json
+          rotation: NonNullable<Json>
           rotation_anchor_date: string | null
           shift_label: string | null
           start_date: string
@@ -2811,12 +3743,15 @@ export type Database = {
           timezone: string
           updated_at: string
           user_id: string
-          weekly_days: Json
+          weekly_days: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           created_at?: string
           created_by: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           end_date: string
           end_time?: string | null
           id?: string
@@ -2827,7 +3762,7 @@ export type Database = {
           recurrence: string
           request_fingerprint?: string | null
           revision?: number
-          rotation?: Json
+          rotation?: NonNullable<Json>
           rotation_anchor_date?: string | null
           shift_label?: string | null
           start_date: string
@@ -2836,12 +3771,14 @@ export type Database = {
           timezone: string
           updated_at?: string
           user_id: string
-          weekly_days?: Json
+          weekly_days?: NonNullable<Json>
         }
         Update: {
           branch_id?: string
           created_at?: string
           created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           end_date?: string
           end_time?: string | null
           id?: string
@@ -2852,7 +3789,7 @@ export type Database = {
           recurrence?: string
           request_fingerprint?: string | null
           revision?: number
-          rotation?: Json
+          rotation?: NonNullable<Json>
           rotation_anchor_date?: string | null
           shift_label?: string | null
           start_date?: string
@@ -2861,7 +3798,7 @@ export type Database = {
           timezone?: string
           updated_at?: string
           user_id?: string
-          weekly_days?: Json
+          weekly_days?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -2874,6 +3811,13 @@ export type Database = {
           {
             foreignKeyName: "shift_schedules_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_deleted_by_fkey"
+            columns: ["deleted_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -2905,6 +3849,7 @@ export type Database = {
           severity: string | null
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           alert_type: string
           created_at?: string
@@ -2955,6 +3900,7 @@ export type Database = {
           quantity: number
           reference_id: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id?: string | null
           created_at?: string
@@ -3021,6 +3967,7 @@ export type Database = {
           quantity: number
           source_batch_id: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_number: string
           cost_per_unit?: number | null
@@ -3067,6 +4014,7 @@ export type Database = {
           note: string | null
           transfer_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -3106,6 +4054,7 @@ export type Database = {
           requested_qty: number
           transfer_id: string
         }
+        ComputedFields: never
         Insert: {
           approved_qty?: number | null
           created_at?: string
@@ -3170,6 +4119,7 @@ export type Database = {
           transfer_number: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -3255,6 +4205,7 @@ export type Database = {
           status: string
           submitted_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_tzs?: number
           created_at?: string
@@ -3322,10 +4273,12 @@ export type Database = {
           name: string
           price_tzs_annual: number
           price_tzs_monthly: number
+          report_features: NonNullable<Json>
           slug: string
           support_tier: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           covlo_monthly_token_limit?: number | null
           created_at?: string
@@ -3343,6 +4296,7 @@ export type Database = {
           name: string
           price_tzs_annual?: number
           price_tzs_monthly?: number
+          report_features?: NonNullable<Json>
           slug: string
           support_tier?: string | null
           updated_at?: string
@@ -3364,6 +4318,7 @@ export type Database = {
           name?: string
           price_tzs_annual?: number
           price_tzs_monthly?: number
+          report_features?: NonNullable<Json>
           slug?: string
           support_tier?: string | null
           updated_at?: string
@@ -3383,6 +4338,7 @@ export type Database = {
           phone: string | null
           tax_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           contact_name?: string | null
@@ -3432,6 +4388,7 @@ export type Database = {
           ticket_number: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           category?: string | null
@@ -3493,6 +4450,7 @@ export type Database = {
           service_name: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           details?: string | null
           id?: string
@@ -3518,6 +4476,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3543,6 +4502,7 @@ export type Database = {
           sender_side: string
           supplier_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           buyer_pharmacy_id: string
@@ -3590,6 +4550,7 @@ export type Database = {
           order_id: string
           quantity: number
         }
+        ComputedFields: never
         Insert: {
           batch_number: string
           created_at?: string
@@ -3634,6 +4595,7 @@ export type Database = {
           order_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           created_at?: string
@@ -3671,6 +4633,7 @@ export type Database = {
           total_price: number
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3730,6 +4693,7 @@ export type Database = {
           supplier_note: string | null
           total_amount: number
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           buyer_pharmacy_id: string
@@ -3812,7 +4776,10 @@ export type Database = {
         Returns: string
       }
       accept_invitation: { Args: { _invite_id: string }; Returns: string }
-      acquire_ai_report_lock: { Args: never; Returns: boolean }
+      acquire_ai_report_lock: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       add_delivery_note: {
         Args: { _job: string; _lat: number; _lng: number; _note: string }
         Returns: undefined
@@ -3848,6 +4815,25 @@ export type Database = {
         Returns: undefined
       }
       admin_register_business: { Args: { _payload: Json }; Returns: string }
+      admin_save_checkout_settings: {
+        Args: { _accounts: Json; _instructions: string; _qr_path: string }
+        Returns: undefined
+      }
+      admin_set_report_features: {
+        Args: { _features: Json; _plan: string }
+        Returns: undefined
+      }
+      admin_set_subscription: {
+        Args: {
+          _ends: string
+          _expected: Json
+          _pharmacy: string
+          _plan: string
+          _reason: string
+          _status: string
+        }
+        Returns: undefined
+      }
       admin_set_user_role: {
         Args: {
           _role: Database["public"]["Enums"]["user_role"]
@@ -3903,6 +4889,11 @@ export type Database = {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
+      blind_handover_candidates: { Args: { _shift: string }; Returns: Json }
+      blind_shift_context: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
       business_day_summary: {
         Args: {
@@ -3918,7 +4909,10 @@ export type Database = {
         Returns: Json
       }
       business_hours_week: { Args: { _rules: Json }; Returns: Json }
-      business_permission_codes: { Args: never; Returns: string[] }
+      business_permission_codes: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       can_access_branch: {
         Args: { _branch: string; _pharmacy: string }
         Returns: boolean
@@ -3932,12 +4926,17 @@ export type Database = {
         Returns: boolean
       }
       can_manage_delivery: { Args: { _job: string }; Returns: boolean }
+      can_read_billing_asset: { Args: { _path: string }; Returns: boolean }
       can_read_shift_schedule: {
         Args: { _branch: string; _employee: string; _pharmacy: string }
         Returns: boolean
       }
       can_receive_business_report: {
         Args: { _pharmacy: string; _recipient: string }
+        Returns: boolean
+      }
+      can_reconcile_shift: {
+        Args: { _branch?: string; _pharmacy: string }
         Returns: boolean
       }
       can_see_delivery: { Args: { _job: string }; Returns: boolean }
@@ -4030,6 +5029,32 @@ export type Database = {
         }
         Returns: string
       }
+      commit_covlo_document_review: {
+        Args: {
+          _confirmed: boolean
+          _create_categories: boolean
+          _excluded: number
+          _expected: number
+          _prescriptions: Json
+          _receive_stock: boolean
+          _review: string
+          _rows: Json
+        }
+        Returns: Json
+      }
+      commit_covlo_document_review_legacy: {
+        Args: {
+          _confirmed: boolean
+          _create_categories: boolean
+          _excluded: number
+          _expected: number
+          _prescriptions: Json
+          _receive_stock: boolean
+          _review: string
+          _rows: Json
+        }
+        Returns: Json
+      }
       correct_batch_stock: {
         Args: {
           _batch: string
@@ -4043,6 +5068,19 @@ export type Database = {
         Args: { _payload: Json; _pharmacy: string; _type: string }
         Returns: string
       }
+      create_covlo_document_review: {
+        Args: {
+          _branch: string
+          _chunks: number
+          _fingerprint: string
+          _kind: string
+          _name: string
+          _pharmacy: string
+          _sources: number
+          _thread: string
+        }
+        Returns: Json
+      }
       create_delivery_job: {
         Args: {
           _dropoff: string
@@ -4055,6 +5093,16 @@ export type Database = {
           _recipient: string
         }
         Returns: string
+      }
+      create_intelligence_report: {
+        Args: {
+          _filters: Json
+          _kind: string
+          _pharmacy: string
+          _request: string
+          _theme: string
+        }
+        Returns: Json
       }
       create_registration: {
         Args: { _payload: Json; _user_id: string }
@@ -4097,9 +5145,145 @@ export type Database = {
             }
             Returns: string
           }
+      datamap_allowed: {
+        Args: {
+          _branch: string
+          _pharmacy: string
+          _target: string
+          _write?: boolean
+        }
+        Returns: boolean
+      }
+      datamap_create_capture: {
+        Args: {
+          _fingerprint: string
+          _mime: string
+          _mode: string
+          _name: string
+          _session: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_create_session: {
+        Args: {
+          _branch: string
+          _name: string
+          _pharmacy: string
+          _target: string
+        }
+        Returns: Json
+      }
+      datamap_document_allowed: {
+        Args: { _review: string; _write?: boolean }
+        Returns: boolean
+      }
+      datamap_link_capture: {
+        Args: { _capture: string; _parent: string; _row: string }
+        Returns: Json
+      }
+      datamap_merge_documents: {
+        Args: {
+          _children: string[]
+          _confirmed: boolean
+          _expected: number
+          _parent: string
+        }
+        Returns: Json
+      }
+      datamap_post: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_post_guarded: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_post_transaction: {
+        Args: {
+          _confirmed?: boolean
+          _dry_run?: boolean
+          _expected: number
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_reextract: {
+        Args: { _confirmed: boolean; _expected: number; _review: string }
+        Returns: Json
+      }
+      datamap_register_processed: {
+        Args: {
+          _adjustments: Json
+          _expected: number
+          _fingerprint: string
+          _review: string
+        }
+        Returns: Json
+      }
+      datamap_save: {
+        Args: {
+          _expected: number
+          _reason: string
+          _review: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_separate_documents: {
+        Args: { _expected: number; _parent: string }
+        Returns: Json
+      }
+      datamap_set_status: {
+        Args: {
+          _error?: string
+          _expected: number
+          _review: string
+          _status: string
+        }
+        Returns: Json
+      }
+      datamap_store_analysis: {
+        Args: {
+          _analysis: Json
+          _expected: number
+          _index: number
+          _review: string
+          _working: Json
+        }
+        Returns: Json
+      }
+      datamap_store_sources: {
+        Args: {
+          _count: number
+          _expected: number
+          _review: string
+          _sources: Json
+        }
+        Returns: Json
+      }
       delete_expense_record: {
         Args: { _confirmation: string; _id: string }
         Returns: string
+      }
+      delete_shift_schedule_entry: {
+        Args: {
+          _expected_revision: number
+          _occurrence: string
+          _reason: string
+          _schedule: string
+        }
+        Returns: Json
       }
       delivery_exception: {
         Args: { _action: string; _job: string; _reason: string }
@@ -4118,6 +5302,10 @@ export type Database = {
         Args: { _days: number; _pharmacy_id: string }
         Returns: undefined
       }
+      finalize_covlo_audio_request: {
+        Args: { _audit: string; _model: string; _operation: string }
+        Returns: undefined
+      }
       finalize_covlo_request: {
         Args: {
           _audit_id: string
@@ -4130,7 +5318,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_intelligence_report: { Args: { _id: string }; Returns: Json }
+      get_intelligence_report_export: { Args: { _id: string }; Returns: Json }
       get_public_delivery_tracking: { Args: { _job: string }; Returns: Json }
+      get_shift_reconciliation: { Args: { _shift: string }; Returns: Json }
+      get_subscription_checkout_settings: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_any_business_permission: {
         Args: { _permission: string; _pharmacy: string; _write?: boolean }
         Returns: boolean
@@ -4181,7 +5376,7 @@ export type Database = {
         Returns: boolean
       }
       is_pharmacy_owner: { Args: { _pharmacy_id: string }; Returns: boolean }
-      is_platform_admin: { Args: never; Returns: boolean }
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       list_shift_schedule: {
         Args: {
           _branch?: string
@@ -4211,6 +5406,37 @@ export type Database = {
           user_id: string
         }[]
       }
+      list_supplier_prescription_ledger: {
+        Args: {
+          _branch?: string
+          _from?: number
+          _pharmacy: string
+          _to?: number
+        }
+        Returns: {
+          branch_id: string | null
+          created_at: string
+          created_by: string | null
+          dispensed_at: string | null
+          dispensed_by: string | null
+          id: string
+          items: NonNullable<Json>
+          notes: string | null
+          patient_name: string
+          patient_phone: string | null
+          pharmacy_id: string
+          prescriber: string | null
+          review_note: string | null
+          sale_id: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "prescriptions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       manual_start_shift: {
         Args: {
           _branch: string
@@ -4229,9 +5455,9 @@ export type Database = {
         Args: { _schedule: string }
         Returns: number
       }
-      my_dashboard_roles: { Args: never; Returns: Json }
+      my_dashboard_roles: { Args: Record<PropertyKey, never>; Returns: Json }
       my_invitations: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           branch_name: string
           created_at: string
@@ -4241,7 +5467,12 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }[]
       }
-      my_open_shift: { Args: never; Returns: Json }
+      my_open_shift: { Args: Record<PropertyKey, never>; Returns: Json }
+      my_operation_policy: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
+      my_shift_declaration: { Args: { _shift: string }; Returns: Json }
       next_tracking_number: { Args: { _pharmacy: string }; Returns: string }
       notify_user: {
         Args: {
@@ -4254,6 +5485,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      operational_settings: { Args: { _pharmacy: string }; Returns: Json }
       pharmacy_has_plan_feature: {
         Args: { _feature: string; _pharmacy_id: string }
         Returns: boolean
@@ -4333,6 +5565,23 @@ export type Database = {
         Args: { _amount: number; _kind: string; _note: string }
         Returns: string
       }
+      report_feature_enabled: {
+        Args: { _feature: string; _pharmacy: string }
+        Returns: boolean
+      }
+      reporting_context: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
+      reporting_source: {
+        Args: {
+          _as_of?: string
+          _filters: Json
+          _kind?: string
+          _pharmacy: string
+        }
+        Returns: Json
+      }
       request_shift_extension: {
         Args: { _minutes: number; _note: string; _shift: string }
         Returns: undefined
@@ -4368,6 +5617,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      require_covlo_document_permission: {
+        Args: { _branch: string; _kind: string; _pharmacy: string }
+        Returns: undefined
+      }
       respond_wholesale_quote: {
         Args: {
           _accept: boolean
@@ -4388,6 +5641,15 @@ export type Database = {
       }
       review_shift: {
         Args: { _decision: string; _note: string; _shift: string }
+        Returns: undefined
+      }
+      review_shift_reconciliation: {
+        Args: {
+          _decision: string
+          _note: string
+          _revision: number
+          _shift: string
+        }
         Returns: undefined
       }
       review_stock_transfer: {
@@ -4427,6 +5689,33 @@ export type Database = {
       }
       save_business_shelf: {
         Args: { _id?: string; _pharmacy: string; _row: Json }
+        Returns: string
+      }
+      save_covlo_document_chunk: {
+        Args: {
+          _analysis: Json
+          _expected: number
+          _hash: string
+          _index: number
+          _review: string
+        }
+        Returns: Json
+      }
+      save_operational_settings: {
+        Args: { _configuration: Json; _pharmacy: string; _revision: number }
+        Returns: undefined
+      }
+      save_report_preferences: {
+        Args: { _layout: Json; _pharmacy: string; _theme: string }
+        Returns: undefined
+      }
+      save_sales_target: {
+        Args: {
+          _id?: string
+          _pharmacy: string
+          _revision?: number
+          _row: Json
+        }
         Returns: string
       }
       save_shift_rules: {
@@ -4473,6 +5762,15 @@ export type Database = {
         Args: { _id: string; _note?: string; _status: string }
         Returns: undefined
       }
+      set_product_reporting_attributes: {
+        Args: {
+          _classification: string
+          _multiplier: number
+          _product: string
+          _unit: string
+        }
+        Returns: undefined
+      }
       set_staff_access: {
         Args: {
           _active: boolean
@@ -4508,7 +5806,7 @@ export type Database = {
       }
       shift_close_summary: { Args: { _shift: string }; Returns: Json }
       shift_heartbeat: { Args: { _pharmacy: string }; Returns: undefined }
-      shift_reminders: { Args: never; Returns: undefined }
+      shift_reminders: { Args: Record<PropertyKey, never>; Returns: undefined }
       shift_report_activity: { Args: { _shift: string }; Returns: Json }
       shift_rules: { Args: { _pharmacy: string }; Returns: Json }
       shift_schedule_bounds: {
@@ -4529,7 +5827,10 @@ export type Database = {
         Args: { _day: string; _time: string; _timezone: string }
         Returns: string
       }
-      shift_schedule_server_time: { Args: never; Returns: string }
+      shift_schedule_server_time: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       shift_schedule_team: {
         Args: { _branch?: string; _pharmacy: string }
         Returns: {
@@ -4582,7 +5883,33 @@ export type Database = {
         }
         Returns: string
       }
+      submit_blind_shift_close: {
+        Args: {
+          _bank: number
+          _card: number
+          _cash: number
+          _handover_cash?: number
+          _mobile: number
+          _notes: string
+          _request: string
+          _shift: string
+          _to?: string
+        }
+        Returns: Json
+      }
       submit_registration: { Args: { _payload: Json }; Returns: string }
+      submit_subscription_checkout: {
+        Args: {
+          _expected_amount: number
+          _method: string
+          _months: number
+          _pharmacy: string
+          _plan_slug: string
+          _receipt_path: string
+          _reference: string
+        }
+        Returns: string
+      }
       submit_subscription_payment: {
         Args: {
           _method: string
@@ -4593,8 +5920,12 @@ export type Database = {
         }
         Returns: string
       }
+      subscription_checkout_quote: {
+        Args: { _months: number; _pharmacy: string; _plan_slug: string }
+        Returns: Json
+      }
       supplier_catalog: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           dosage_form: string
           generic_name: string
@@ -4611,7 +5942,7 @@ export type Database = {
         }[]
       }
       supplier_directory: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           address: string
           city: string
