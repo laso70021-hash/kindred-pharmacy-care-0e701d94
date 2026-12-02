@@ -77,7 +77,6 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
   const shown = products.filter(
     (p) =>
       p.is_active &&
-      stockHere(p) > 0 &&
       `${p.name} ${p.generic_name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q.toLowerCase()),
   );
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -150,6 +149,7 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
         },
         summary: `Sale · ${cart.reduce((n, l) => n + l.qty, 0)} items · TZS ${formatNumber(total)} (${open.find((b) => b.id === branch)?.name ?? ""})`,
       });
+      if (saved.status === "review") throw new Error(saved.error || "Sale rejected. Review this device transaction before trying again.");
       const queued = saved.status !== "synced";
       playSound("charge");
       const saleId = saved.serverId ?? saved.id;
@@ -274,7 +274,7 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
           {open.length === 0 ? (
             <Empty>Add a branch first — sales come out of a branch's stock.</Empty>
           ) : shown.length === 0 ? (
-            <Empty>No in-stock products in this branch.</Empty>
+            <Empty>No matching products in this branch.</Empty>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2">
               {shown.map((p) => {

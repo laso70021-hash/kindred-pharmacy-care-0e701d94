@@ -50,6 +50,11 @@ const op = (extra: Partial<OfflineOperation>): OfflineOperation => ({
   ...extra,
 });
 describe("offline stock projections", () => {
+  it("does not subtract stock for a server-confirmed rejected sale", () => {
+    const result=projectOfflineInventory([product],[batch],[],[op({status:'review',confirmedRejected:true,rejectionCode:'PST01'})],'org','a',0);
+    expect(result.products[0]?.stock).toBe(10);
+    expect(result.batches[0]?.quantity).toBe(10);
+  });
   it("receives and sells against one local projection without changing cached server rows", () => {
     const receive = op({
       kind: "receive",

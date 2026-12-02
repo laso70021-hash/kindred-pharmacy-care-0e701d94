@@ -1,3 +1,4 @@
+import { SMOOTH_CHART_LINE } from "@/lib/chart-style";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -508,7 +509,7 @@ export function PdfReportCanvas({
                             axisLine={false}
                             tickLine={false}
                           />
-                          <Tooltip />
+                          <Tooltip cursor={false} />
                           <Bar
                             isAnimationActive={false}
                             yAxisId="revenue"
@@ -525,6 +526,7 @@ export function PdfReportCanvas({
                             ))}
                           </Bar>
                           <Line
+                            {...SMOOTH_CHART_LINE}
                             isAnimationActive={false}
                             yAxisId="orders"
                             dataKey="transactions"
@@ -908,6 +910,7 @@ export function Donut({
                   ))}
                 </Pie>
                 <Tooltip
+                  cursor={false}
                   content={({ active: visible, payload }) => {
                     const row = payload?.[0]?.payload as
                       { name: string; value: number } | undefined;

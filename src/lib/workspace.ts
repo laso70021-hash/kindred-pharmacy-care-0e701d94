@@ -69,35 +69,36 @@ export function limitLabel(used: number, max: number): string {
 export interface SaleForProfit {
   total: number;
   created_at: string;
-  items: { quantity: number; unit_cost: number }[];
+  tax?: number;
+  items: { quantity: number; unit_cost: number | null }[];
 }
 
 export interface ProfitSummary {
   revenue: number;
-  costOfGoods: number;
-  grossProfit: number;
+  costOfGoods: number | null;
+  grossProfit: number | null;
   expenses: number;
-  netProfit: number;
-  marginPct: number;
+  netProfit: number | null;
+  marginPct: number | null;
 }
 
 /** Revenue − cost of the items sold = gross profit; minus expenses = net profit. */
 export function profitSummary(sales: SaleForProfit[], expenseAmounts: number[]): ProfitSummary {
-  const revenue = sales.reduce((a, s) => a + (s.total || 0), 0);
-  const costOfGoods = sales.reduce(
+  const revenue = sales.reduce((a, s) => a + (s.total || 0) - (s.tax ?? 0), 0);
+  const costOfGoods = sales.some(s=>!s.items.length||s.items.some(i=>i.unit_cost===null))?null:sales.reduce(
     (a, s) => a + s.items.reduce((b, i) => b + (i.quantity || 0) * (i.unit_cost || 0), 0),
     0
   );
   const expenses = expenseAmounts.reduce((a, e) => a + (e || 0), 0);
-  const grossProfit = revenue - costOfGoods;
-  const netProfit = grossProfit - expenses;
+  const grossProfit = costOfGoods===null?null:revenue - costOfGoods;
+  const netProfit = grossProfit===null?null:grossProfit - expenses;
   return {
     revenue,
     costOfGoods,
     grossProfit,
     expenses,
     netProfit,
-    marginPct: revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : 0,
+    marginPct: netProfit===null?null:revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : 0,
   };
 }
 

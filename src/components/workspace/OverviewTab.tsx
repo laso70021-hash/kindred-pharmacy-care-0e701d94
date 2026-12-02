@@ -1,3 +1,4 @@
+import { SMOOTH_CHART_LINE } from "@/lib/chart-style";
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, LabelList } from 'recharts';
@@ -15,7 +16,7 @@ import { InventoryBranchSelect } from './InventoryBranchSelect';
 const card = 'bg-white rounded-2xl border border-slate-200/70 shadow-sm';
 const COLORS = ['#2563EB', '#14B8A6', '#22C55E', '#F59E0B', '#8B5CF6', '#0EA5E9', '#EF4444', '#64748B'];
 const PAY_COLORS = ['#2563EB', '#60A5FA', '#8B5CF6', '#14B8A6', '#F59E0B'];
-const tzs = (v: unknown) => `TZS ${formatNumber(Math.round(Number(v) || 0))}`;
+const tzs = (v: unknown) => v==null?'Cost unavailable': `TZS ${formatNumber(Math.round(Number(v) || 0))}`;
 const sel = 'h-8 px-3 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 min-w-[160px]';
 
 /** Range of equal length immediately before the selected one (for "vs previous period"). */
@@ -27,8 +28,8 @@ function previousRange(r: DateRange | null): DateRange | null {
   const pf = new Date(pt); pf.setDate(pf.getDate() - (days - 1));
   return { preset: 'custom', from: toDayKey(pf), to: toDayKey(pt) };
 }
-function delta(cur: number, prev: number | null) {
-  if (prev === null) return null;
+function delta(cur: number | null, prev: number | null) {
+  if (cur === null || prev === null) return null;
   if (prev === 0) return cur === 0 ? 0 : null;
   return Math.round(((cur - prev) / Math.abs(prev)) * 1000) / 10;
 }
@@ -88,9 +89,9 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
   const figures = (r: DateRange | null) => {
     const s = filterSales(filterByRange(allSales, (x) => x.created_at, r), { branchId: branchId || null, productIds });
     const ex = productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, r);
-    const f = s.reduce((a, x) => { const v = saleFigures(x, productIds); return { rev: a.rev + v.revenue, cost: a.cost + v.cost }; }, { rev: 0, cost: 0 });
+    const f = s.reduce((a, x) => { const v = saleFigures(x, productIds); return { rev: a.rev + v.revenue, cost: a.cost===null||v.cost===null?null:a.cost + v.cost }; }, { rev: 0, cost: 0 as number|null });
     const exp = ex.reduce((a, e) => a + e.amount, 0);
-    return { sales: s, expensesRows: ex, revenue: f.rev, gross: f.rev - f.cost, expenses: exp, net: f.rev - f.cost - exp };
+    return { sales: s, expensesRows: ex, revenue: f.rev, gross: f.cost===null?null:f.rev - f.cost, expenses: exp, net: f.cost===null||productIds||branchId||!['owner','admin'].includes(ws.role)?null:f.rev - f.cost - exp };
   };
   const cur = figures(range);
   const prevR = previousRange(range);
@@ -157,8 +158,8 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis dataKey="label" tick={{ fill: '#64748B', fontSize: 11 }} tickLine={false} axisLine={{ stroke: '#CBD5E1' }} />
                 <YAxis tick={{ fill: '#64748B', fontSize: 11 }} tickFormatter={(v) => formatNumber(v)} width={64} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v) => [tzs(v), 'Sales']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.count ?? 0} sale(s)`} />
-                <Area type="monotone" dataKey="sales" stroke="#2563EB" strokeWidth={2.5} fill="url(#salesFill)" dot={{ r: 3, fill: '#2563EB' }} activeDot={{ r: 5 }} />
+                <Tooltip cursor={false} formatter={(v) => [tzs(v), 'Sales']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.count ?? 0} sale(s)`} />
+                <Area {...SMOOTH_CHART_LINE} dataKey="sales" stroke="#2563EB" strokeWidth={2.5} fill="url(#salesFill)" dot={{ r: 3, fill: '#2563EB' }} activeDot={{ r: 5 }} />
               </AreaChart>
             </ResponsiveContainer>) : <NoData>No sales recorded for these filters. Sales from the cashier appear here.</NoData>}
           </div>
@@ -171,7 +172,7 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
                 <XAxis type="number" tick={{ fill: '#64748B', fontSize: 11 }} tickFormatter={(v) => formatNumber(v)} tickLine={false} />
                 <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#475569', fontSize: 11 }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v) => [tzs(v), 'Sales']} cursor={{ fill: '#EFF6FF' }} />
+                <Tooltip cursor={false} formatter={(v) => [tzs(v), 'Sales']} />
                 <Bar dataKey="sales" radius={[0, 4, 4, 0]} barSize={22} cursor="pointer" onClick={(d: { id?: string }) => d?.id && setBranchId(d.id === branchId ? '' : d.id)}>
                   {branchPerf.map((b, i) => <Cell key={b.id} fill={['#2563EB', '#3B82F6', '#93C5FD', '#BFDBFE'][Math.min(i, 3)]} opacity={!branchId || branchId === b.id ? 1 : 0.35} />)}
                   <LabelList dataKey="sales" position="right" formatter={(v: unknown) => tzs(v)} style={{ fill: '#0F172A', fontSize: 11, fontWeight: 700 }} />
@@ -188,7 +189,7 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart><Pie data={payments} dataKey="value" nameKey="name" innerRadius={40} outerRadius={62} startAngle={90} endAngle={-270} stroke="#fff" strokeWidth={2}>
                     {payments.map((p, i) => <Cell key={p.name} fill={PAY_COLORS[i % PAY_COLORS.length]} />)}
-                  </Pie><Tooltip formatter={(v, n) => [tzs(v), payLabel(String(n))]} /></PieChart>
+                  </Pie><Tooltip cursor={false} formatter={(v, n) => [tzs(v), payLabel(String(n))]} /></PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                   <span className="text-[11px] font-bold text-slate-700">TZS</span>
@@ -214,7 +215,7 @@ export function OverviewTab({ ws, range, onRangeChange, isMounted, onNavigate, a
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis dataKey="name" tick={{ fill: '#475569', fontSize: 11 }} tickLine={false} interval={0} />
                 <YAxis tick={{ fill: '#64748B', fontSize: 11 }} tickFormatter={(v) => formatNumber(v)} width={72} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v) => [tzs(v), 'Stock value (cost)']} cursor={{ fill: '#F1F5F9' }} />
+                <Tooltip cursor={false} formatter={(v) => [tzs(v), 'Stock value (cost)']} />
                 <Bar dataKey="value" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d: { name?: string }) => d?.name && setCategory(d.name === category ? '' : d.name)}>
                   {invByCat.map((c, i) => <Cell key={c.name} fill={COLORS[i % COLORS.length]} />)}
                 </Bar>

@@ -15,6 +15,14 @@ export function pendingShiftSales(
       !["pending", "syncing", "review"].includes(operation.status)
     )
       return false;
+    // A structured SQL rejection rolls back the whole transaction. Keep it in the
+    // outbox for correction/audit, but it is not an unconfirmed server sale.
+    if (
+      operation.status === "review" &&
+      operation.confirmedRejected === true &&
+      !operation.serverId
+    )
+      return false;
     if (operation.shiftId) return operation.shiftId === shift.id;
     if (shift.branch_id !== null && operation.branchId !== shift.branch_id) return false;
     const captured = Date.parse(operation.capturedAt),

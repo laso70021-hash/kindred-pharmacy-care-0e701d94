@@ -1,3 +1,4 @@
+import { FinancialReports } from './FinancialReports';
 import { BusinessDayReport } from './BusinessDayReport';
 import { ReportsCenter } from './ReportsCenter';
 import { useState } from 'react';
@@ -32,7 +33,10 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
   return (
     <div className="space-y-3">
       {showFinance && !showDetailedReports && <>
+        <FinancialReports ws={ws} />
+        <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">Existing report generator &amp; archive</summary>
         {ready ? <ReportsCenter key={pid} ws={ws} branches={branches} initialDate={reportRange?.from ?? localDateAt(new Date(shiftState.now ?? Date.now()).toISOString(), shiftState.snapshot?.rules.timezone ?? 'Africa/Dar_es_Salaam')} initialEndDate={reportRange?.to ?? localDateAt(new Date(shiftState.now ?? Date.now()).toISOString(), shiftState.snapshot?.rules.timezone ?? 'Africa/Dar_es_Salaam')} initialBranch={branch} /> : <p role="status" className="text-sm text-slate-500">Loading Reports Center…</p>}
+        </details>
         <button type="button" className="text-sm font-bold text-blue-600 hover:underline" onClick={() => setShowDetailedReports(true)}>Open detailed sales & inventory reports</button>
       </>}
       {detailed && <>

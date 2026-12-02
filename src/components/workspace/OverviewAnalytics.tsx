@@ -1,3 +1,4 @@
+import { SMOOTH_CHART_LINE } from "@/lib/chart-style";
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ResponsiveContainer, ComposedChart, BarChart, Bar, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
@@ -14,7 +15,7 @@ import { cardCls } from './ws-ui';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
 
 const COLORS = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#0EA5E9', '#64748B', '#EC4899'];
-const tzs = (v: unknown) => `TZS ${formatNumber(Number(v))}`;
+const tzs = (v: unknown) => v==null?'Cost unavailable':`TZS ${formatNumber(Number(v))}`;
 const sel = 'px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700';
 
 function Box({ title, children, onExport }: { title: string; children: React.ReactNode; onExport?: () => void }) {
@@ -30,7 +31,7 @@ function Box({ title, children, onExport }: { title: string; children: React.Rea
 }
 const NoData = () => <div className="h-full flex items-center justify-center text-xs font-semibold text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">No records for these filters.</div>;
 
-function download(name: string, rows: Record<string, string | number>[]) {
+function download(name: string, rows: Record<string, string | number | null>[]) {
   const blob = new Blob([toCsv(rows)], { type: 'text/csv' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
@@ -60,14 +61,14 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
   const sales = filterSales(ranged, { branchId: branchId || null, productIds });
   // Expenses are not tied to products, so they apply only when no product/category slice is chosen.
   const expenses = productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, reportRange);
-  const points = trend(sales, expenses, g, productIds,timezone).map((p) => ({ ...p, label: g === 'month' ? p.key : formatDayKey(p.key).slice(0, 6) }));
+  const points = trend(sales, expenses, g, productIds,timezone).map((p) => ({ ...p,net:branchId||productIds||!['owner','admin'].includes(ws.role)?null:p.net, label: g === 'month' ? p.key : formatDayKey(p.key).slice(0, 6) }));
 
   const bName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? 'No branch';
   const pName = new Map(products.map((p) => [p.id, p.name]));
   const branchPerf = branches.map((b) => {
     const rows = filterSales(ranged, { branchId: b.id, productIds });
-    const f = rows.reduce((a, s) => { const x = saleFigures(s, productIds); return { r: a.r + x.revenue, c: a.c + x.cost }; }, { r: 0, c: 0 });
-    return { id: b.id, name: b.name, sales: f.r, gross: f.r - f.c, count: rows.length };
+    const f = rows.reduce((a, s) => { const x = saleFigures(s, productIds); return { r: a.r + x.revenue, c: a.c===null||x.cost===null?null:a.c + x.cost }; }, { r: 0, c: 0 as number|null });
+    return { id: b.id, name: b.name, sales: f.r, gross: f.c===null?null:f.r - f.c, count: rows.length };
   });
   const payments = sumBy(sales, (s) => s.payment_method, (s) => saleFigures(s, productIds).revenue);
   const expenseCats = sumBy(expenses, (e) => e.category || 'Other', (e) => e.amount);
@@ -103,6 +104,8 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
         <span className="text-[11px] text-slate-400 ml-auto">Tip: click a bar or slice to drill in.</span>
       </div>
 
+      {showFinance && (branchId||productIds) && <p className="text-xs text-slate-500">Operating expenses and net profit are unavailable for branch or product filters.</p>}
+      {showFinance && points.some(p=>p.gross===null) && <p role="status" className="text-sm text-amber-700">Historical cost unavailable for some sales. Profit series and CSV are incomplete.</p>}
       <Box title={showFinance ? 'Sales, gross & net profit' : 'Sales trend'} onExport={() => download('sales-trend', points.map((p) => ({ period: p.key, sales: p.sales, sales_count: p.count, ...(showFinance ? { gross_profit: p.gross, expenses: p.expenses, net_profit: p.net } : {}) })))}>
         {ready && points.length ? (
           <ResponsiveContainer width="100%" height="100%">
@@ -110,11 +113,11 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <XAxis dataKey="label" tick={{ fill: '#64748B', fontSize: 10 }} />
               <YAxis tick={{ fill: '#64748B', fontSize: 10 }} tickFormatter={(v) => formatNumber(v)} width={70} />
-              <Tooltip formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
+              <Tooltip cursor={false} formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
               <Bar dataKey="sales" name="Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
               {showFinance && <Bar dataKey="expenses" name="Expenses" fill="#F43F5E" radius={[4, 4, 0, 0]} />}
-              {showFinance && <Line dataKey="gross" name="Gross profit" stroke="#10B981" strokeWidth={2} dot={false} />}
-              {showFinance && <Line dataKey="net" name="Net profit" stroke="#8B5CF6" strokeWidth={2} dot={false} />}
+              {showFinance && <Line {...SMOOTH_CHART_LINE} dataKey="gross" name="Gross profit" stroke="#10B981" strokeWidth={2} dot={false} />}
+              {showFinance && <Line {...SMOOTH_CHART_LINE} dataKey="net" name="Net profit" stroke="#8B5CF6" strokeWidth={2} dot={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         ) : <NoData />}
@@ -128,7 +131,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
               <BarChart data={branchPerf}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis dataKey="name" tick={{ fill: '#64748B', fontSize: 10 }} /><YAxis tick={{ fill: '#64748B', fontSize: 10 }} tickFormatter={(v) => formatNumber(v)} width={70} />
-                <Tooltip formatter={tzs} />
+                <Tooltip cursor={false} formatter={tzs} />
                 <Bar dataKey="sales" name="Sales" fill="#2563EB" radius={[4, 4, 0, 0]} cursor="pointer" onClick={(d: { id?: string }) => d.id && setBranchId(d.id === branchId ? '' : d.id)}>
                   {branchPerf.map((b) => <Cell key={b.id} fill={b.id === branchId ? '#1E40AF' : '#2563EB'} />)}
                 </Bar>
@@ -143,7 +146,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
               <BarChart data={top} layout="vertical" margin={{ left: 10 }}>
                 <XAxis type="number" tick={{ fill: '#64748B', fontSize: 10 }} tickFormatter={(v) => formatNumber(v)} />
                 <YAxis type="category" dataKey="name" width={110} tick={{ fill: '#64748B', fontSize: 10 }} />
-                <Tooltip formatter={tzs} />
+                <Tooltip cursor={false} formatter={tzs} />
                 <Bar dataKey="revenue" name="Revenue" fill="#0EA5E9" radius={[0, 4, 4, 0]} cursor="pointer" onClick={(d: { id?: string }) => d.id && setProductId(d.id === productId ? '' : d.id)} />
               </BarChart>
             </ResponsiveContainer>
@@ -152,7 +155,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
         <Box title="Payment methods" onExport={() => download('payment-methods', payments.map((p) => ({ method: p.name, amount: p.value })))}>
           {ready && payments.length ? (
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart><Tooltip formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
+              <PieChart><Tooltip cursor={false} formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
                 <Pie data={payments} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85}>{payments.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie>
               </PieChart>
             </ResponsiveContainer>
@@ -162,7 +165,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
           <Box title="Expenses by category" onExport={() => download('expenses-by-category', expenseCats.map((p) => ({ category: p.name, amount: p.value })))}>
             {ready && expenseCats.length ? (
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart><Tooltip formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
+                <PieChart><Tooltip cursor={false} formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
                   <Pie data={expenseCats} dataKey="value" nameKey="name" outerRadius={85}>{expenseCats.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie>
                 </PieChart>
               </ResponsiveContainer>
@@ -172,7 +175,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
         <Box title="Inventory value by category" onExport={() => download('inventory-value', stockByCat.map((p) => ({ category: p.name, cost_value: p.value })))}>
           {ready && stockByCat.length ? (
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart><Tooltip formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
+              <PieChart><Tooltip cursor={false} formatter={tzs} /><Legend wrapperStyle={{ fontSize: 11 }} />
                 <Pie data={stockByCat} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} cursor="pointer" onClick={(d: { name?: string }) => d.name && (setProductId(''), setCategory(d.name === category ? '' : d.name))}>
                   {stockByCat.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie>
@@ -186,7 +189,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
               <BarChart data={expiry}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis dataKey="name" tick={{ fill: '#64748B', fontSize: 10 }} /><YAxis tick={{ fill: '#64748B', fontSize: 10 }} tickFormatter={(v) => formatNumber(v)} width={70} />
-                <Tooltip formatter={tzs} />
+                <Tooltip cursor={false} formatter={tzs} />
                 <Bar dataKey="value" name="Stock value" radius={[4, 4, 0, 0]}>{expiry.map((_, i) => <Cell key={i} fill={['#EF4444', '#F97316', '#F59E0B', '#0EA5E9', '#10B981'][i]} />)}</Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -199,7 +202,7 @@ export function OverviewAnalytics({ ws, range, isMounted, allSales, allExpenses,
                 <BarChart data={staffPerf}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                   <XAxis dataKey="name" tick={{ fill: '#64748B', fontSize: 10 }} /><YAxis tick={{ fill: '#64748B', fontSize: 10 }} width={40} />
-                  <Tooltip formatter={(v) => `${v} h`} />
+                  <Tooltip cursor={false} formatter={(v) => `${v} h`} />
                   <Bar dataKey="hours" name="Hours" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>

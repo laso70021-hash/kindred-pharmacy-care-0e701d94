@@ -17,16 +17,16 @@ export function bucketKey(dayKey: string, g: Granularity): string {
 
 /** Revenue and cost of one sale, limited to the chosen products when a product filter is set. */
 export function saleFigures(s: WsSale, productIds?: Set<string> | null) {
-  if (!productIds) return { revenue: s.total, cost: s.items.reduce((a, i) => a + i.quantity * i.unit_cost, 0) };
-  const items = s.items.filter((i) => i.product_id && productIds.has(i.product_id));
-  return { revenue: items.reduce((a, i) => a + (i.line_total || 0), 0), cost: items.reduce((a, i) => a + i.quantity * i.unit_cost, 0) };
+  const items=productIds?s.items.filter(i=>i.product_id&&productIds.has(i.product_id)):s.items;
+  const cost=items.some(i=>i.unit_cost===null)||(!items.length&&!productIds)?null:items.reduce((sum,i)=>sum+i.quantity*(i.unit_cost??0),0);
+  return {revenue:productIds?items.reduce((sum,i)=>sum+(i.line_total??0),0):s.total-(s.tax??0),cost};
 }
 
 export function filterSales(sales: WsSale[], f: SaleFilter): WsSale[] {
   return sales.filter((s) => (!f.branchId || s.branch_id === f.branchId) && (!f.productIds || s.items.some((i) => i.product_id && f.productIds!.has(i.product_id))));
 }
 
-export interface TrendPoint { key: string; sales: number; gross: number; expenses: number; net: number; count: number }
+export interface TrendPoint { key: string; sales: number; gross: number | null; expenses: number; net: number | null; count: number }
 
 export function trend(sales: WsSale[], expenses: WsExpense[], g: Granularity, productIds?: Set<string> | null, timezone?: string): TrendPoint[] {
   const m = new Map<string, TrendPoint>();
@@ -34,13 +34,13 @@ export function trend(sales: WsSale[], expenses: WsExpense[], g: Granularity, pr
   for (const s of sales) {
     const d = timezone ? businessDayKey(s.created_at, timezone) : recordDayKey(s.created_at); if (!d) continue;
     const p = get(bucketKey(d, g)); const f = saleFigures(s, productIds);
-    p.sales += f.revenue; p.gross += f.revenue - f.cost; p.count += 1;
+    p.sales += f.revenue; p.gross = p.gross===null||f.cost===null?null:p.gross+f.revenue-f.cost; p.count += 1;
   }
   for (const e of expenses) {
     const d = recordDayKey(e.expense_date); if (!d) continue;
     get(bucketKey(d, g)).expenses += e.amount;
   }
-  return [...m.values()].sort((a, b) => a.key.localeCompare(b.key)).map((p) => ({ ...p, net: p.gross - p.expenses }));
+  return [...m.values()].sort((a, b) => a.key.localeCompare(b.key)).map((p) => ({ ...p, net: p.gross===null?null:p.gross - p.expenses }));
 }
 
 export function sumBy<T>(rows: T[], key: (r: T) => string, value: (r: T) => number) {
@@ -75,9 +75,9 @@ export function expiryAnalysis(batches: Pick<WsBatch, 'quantity' | 'days_to_expi
   });
 }
 
-export function toCsv(rows: Record<string, string | number>[]): string {
+export function toCsv(rows: Record<string, string | number | null>[]): string {
   if (!rows.length) return '';
   const cols = Object.keys(rows[0] ?? {});
   const esc = (v: string | number) => { const t = String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c] ?? '')).join(','))].join('\n');
+  return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c] === null ? 'Cost unavailable' : r[c] ?? '')).join(','))].join('\n');
 }

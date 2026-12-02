@@ -9,6 +9,8 @@
 
 ## Project rules
 
+- Platform line charts and area-chart boundaries use `SMOOTH_CHART_LINE` from `src/lib/chart-style.ts`: smooth `monotoneX` curves, rounded stroke caps/joins, and gaps preserved for missing values. Apply this to dashboards and reports; retain actual values, date ordering, colors and interactions.
+
 - Product forms use contained modals so fields scroll without hiding actions.
 - POS platform layout rule: product browsers scroll inside a viewport-bounded workstation; the current sale, total and charge controls stay visible. On narrow screens use separate product/cart panes rather than a long page. Checkout fields and line items scroll within the cart; product browsing must not move the cash drawer out of view. Reuse `PosWorkstation` for POS screens.
 

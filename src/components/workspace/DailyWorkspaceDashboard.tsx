@@ -1,3 +1,4 @@
+import { SMOOTH_CHART_LINE } from "@/lib/chart-style";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -125,7 +126,7 @@ function Donut({ rows, ready }: { rows: { name: string; value: number }[]; ready
                     <Cell key={row.name} fill={colors[i % colors.length]} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value: unknown) => money(Number(value))} />
+                <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -315,6 +316,7 @@ export function DailyWorkspaceDashboard({
   const hourly = period
     ? dailyTrend(sales, period).map((row) => ({
         ...row,
+        instant:Date.parse(row.at),
         hour: new Intl.DateTimeFormat("en-GB", {
           timeZone: period.timezone,
           hour: "2-digit",
@@ -589,16 +591,16 @@ export function DailyWorkspaceDashboard({
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={hourly} margin={{ top: 20, right: 15, bottom: 15, left: 0 }}>
                       <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
-                      <YAxis tickFormatter={compactAxis} tick={{ fontSize: 10 }} width={55} />
-                      <Tooltip formatter={(value: unknown) => money(Number(value))} />
-                      <Line
+                      <XAxis dataKey="instant" type="number" scale="time" domain={["dataMin","dataMax"]} tickFormatter={value=>new Intl.DateTimeFormat("en-GB",{timeZone:period?.timezone??"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}).format(new Date(Number(value)))} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <YAxis tickFormatter={compactAxis} tick={{ fontSize: 10 }} width={55} axisLine={false} tickLine={false} />
+                      <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} labelFormatter={value=>new Intl.DateTimeFormat("en-GB",{timeZone:period?.timezone??"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}).format(new Date(Number(value)))}/>
+                      <Line {...SMOOTH_CHART_LINE}
                         dataKey="amount"
                         name="Sales"
-                        type="linear"
-                        stroke="#102750"
+                        stroke="#0753ed"
                         strokeWidth={2}
-                        dot={{ r: 3 }}
+                        dot={false}
+                        activeDot={{ r: 4 }}
                         isAnimationActive={false}
                       />
                     </LineChart>
@@ -684,7 +686,7 @@ export function DailyWorkspaceDashboard({
                     >
                       <XAxis type="number" tickFormatter={compactAxis} tick={{ fontSize: 9 }} />
                       <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 9 }} />
-                      <Tooltip formatter={(value: unknown) => money(Number(value))} />
+                      <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} />
                       <Bar
                         maxBarSize={22}
                         dataKey="amount"
@@ -728,7 +730,7 @@ export function DailyWorkspaceDashboard({
                       >
                         <XAxis type="number" tickFormatter={compactAxis} tick={{ fontSize: 9 }} />
                         <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 9 }} />
-                        <Tooltip formatter={(value: unknown) => money(Number(value))} />
+                        <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} />
                         <Bar
                           dataKey="profit"
                           name="Gross profit"

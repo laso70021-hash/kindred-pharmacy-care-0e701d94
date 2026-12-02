@@ -17,6 +17,8 @@ export interface OfflineOperation {
   syncedAt?: string;
   confirmedAt?: number;
   rejectionCode?: string;
+  /** Server persisted a rejection receipt after rolling back all operation writes. */
+  confirmedRejected?: boolean;
 }
 const databaseName = `afyadawa-offline-${import.meta.env["VITE_SUPABASE_PROJECT_ID"] || "default"}-v1`;
 let database: Promise<IDBDatabase> | undefined;
@@ -130,7 +132,7 @@ export async function patchOfflineOperation(
   changes: Partial<
     Pick<
       OfflineOperation,
-      "status" | "error" | "serverId" | "syncedAt" | "confirmedAt" | "attempts" | "rejectionCode"
+      "status" | "error" | "serverId" | "syncedAt" | "confirmedAt" | "attempts" | "rejectionCode" | "confirmedRejected"
     >
   >,
 ) {

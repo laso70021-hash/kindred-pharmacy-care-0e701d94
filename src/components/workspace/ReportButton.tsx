@@ -8,20 +8,21 @@ import { filterByRange, type DateRange } from '@/lib/date-range';
 import { profitSummary } from '@/lib/workspace';
 import { ghostBtn, errorText } from './ws-ui';
 
-const csv = (rows: (string | number)[][]) => rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+const csv = (rows: (string | number | null)[][]) => rows.map((r) => r.map((c) => `"${String(c===null?"Unavailable for this scope":c).replace(/"/g, '""')}"`).join(',')).join('\n');
 
 export function ReportButton({ ws, range }: { ws: Workspace; range: DateRange | null }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
     try {
-      const [sales, expenses] = await Promise.all([WorkspaceService.getSales(ws.id, ws.active_branch_id ? [ws.active_branch_id] : ws.assigned_branch_ids), !ws.active_branch_id && hasPermission(ws,'finance.view',null) ? WorkspaceService.getExpenses(ws.id) : Promise.resolve([])]);
+      const expenseScopeKnown=!ws.active_branch_id&&hasPermission(ws,'reports.finance',null);
+      const [sales, expenses] = await Promise.all([WorkspaceService.getSales(ws.id, ws.active_branch_id ? [ws.active_branch_id] : ws.assigned_branch_ids), expenseScopeKnown ? WorkspaceService.getExpenses(ws.id) : Promise.resolve([])]);
       const s = filterByRange(sales, (x) => x.created_at, range);
       const e = filterByRange(expenses, (x) => x.expense_date || x.created_at, range);
       const p = profitSummary(s, e.map((x) => x.amount));
       const body = csv([
         [`${ws.name} report`, range ? `${range.from} to ${range.to}` : 'All time'], [],
-        ['Revenue', p.revenue], ['Cost of goods', p.costOfGoods], ['Gross profit', p.grossProfit], ['Expenses', p.expenses], ['Net profit', p.netProfit], ['Margin %', p.marginPct], [],
+        ['Revenue', p.revenue], ['Cost of goods', p.costOfGoods], ['Gross profit', p.grossProfit], ['Expenses', expenseScopeKnown?p.expenses:null], ['Net profit', expenseScopeKnown?p.netProfit:null], ['Margin %', expenseScopeKnown?p.marginPct:null], [],
         ['SALES'], ['Date', 'Invoice', 'Payment', 'Total'], ...s.map((x) => [x.created_at.slice(0, 10), x.invoice_number, x.payment_method, x.total]), [],
         ['EXPENSES'], ['Date', 'Category', 'Description', 'Amount'], ...e.map((x) => [x.expense_date || x.created_at.slice(0, 10), x.category, x.description, x.amount]),
       ]);

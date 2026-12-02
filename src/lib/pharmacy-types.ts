@@ -426,10 +426,11 @@ export interface WsSale {
   id: string;
   invoice_number: string;
   total: number;
+  tax?: number;
   branch_id: string | null;
   payment_method: string;
   created_at: string;
-  items: { quantity: number; unit_cost: number; product_id?: string; line_total?: number }[];
+  items: { quantity: number; unit_cost: number | null; product_id?: string; line_total?: number }[];
   cashier_id?: string | null;
 }
 

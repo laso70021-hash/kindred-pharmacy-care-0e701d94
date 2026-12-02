@@ -1,3 +1,4 @@
+import { allocateReportCents, reportMoney, reportAmount } from './sales-intelligence';
 import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
 import { SMART_MEMORY_TITLE } from './smart-import-transforms';
@@ -1305,6 +1306,14 @@ export class BusinessHoursService {
     const {error}=await (typedSupabase as SupabaseClient).rpc('save_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);
   }
 }
+
+/** Read-only product sales from the caller-authenticated report source. */
+export class ProductSalesService {
+  static async load(input: { pharmacyId: string; branchId: string | null; date: string; period: import('./product-sales').SalesPeriod; shiftId: string | null; export?: boolean; search?: string; top?: 5 | 10 | 20 | null; compare?: boolean; employeeId?: string | null; selectedBranchId?: string | null; selectedProductIds?: string[]; selectedBucket?: string | null }) {
+    const { loadProductSales } = await import('./product-sales.functions');
+    return loadProductSales({ data: input });
+  }
+}
 /** Daily, caller-scoped reads. RLS and permission RPCs remain authoritative. */
 export class DailyDashboardService {
   static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod): Promise<DailyDashboardData> {
@@ -1693,25 +1702,28 @@ export class WorkspaceService {
     if (branchIds?.length === 0) return [];
     const { data, error } = await allRows((a,b) => { let query = supabase
       .from('sales')
-      .select('id, invoice_number, total, branch_id, payment_method, created_at, sale_items(quantity, product_id, total_price, products(cost_price), inventory_batches(cost_per_unit)), cashier_id')
-      .eq('pharmacy_id', pharmacyId); if (branchIds) query = query.in('branch_id',branchIds);
+      .select('id, invoice_number, total, tax, branch_id, payment_method, created_at, sale_items(quantity, product_id, total_price, report_unit_cost), cashier_id')
+      .eq('pharmacy_id', pharmacyId).in('payment_status',['paid','completed']); if (branchIds) query = query.in('branch_id',branchIds);
       return query.order('created_at', { ascending: false }).order('id').range(a,b); });
     fail(error);
-    return (data || []).map((s: any) => ({
+    return (data || []).map((s: any) => {
+      const allocated=allocateReportCents(reportMoney(Number(s.total)-Number(s.tax??0)),(s.sale_items??[]).map((i:any)=>reportMoney(Number(i.total_price??0))));
+      return ({
       id: s.id,
+      tax: Number(s.tax??0),
       invoice_number: s.invoice_number,
       total: Number(s.total || 0),
       branch_id: s.branch_id,
       payment_method: s.payment_method || 'cash',
       created_at: s.created_at,
-      items: (s.sale_items || []).map((i: any) => ({
+      items: (s.sale_items || []).map((i: any,index:number) => ({
         quantity: i.quantity || 0,
-        unit_cost: Number(i.inventory_batches?.cost_per_unit ?? i.products?.cost_price ?? 0),
+        unit_cost: i.report_unit_cost == null ? null : Number(i.report_unit_cost),
         product_id: i.product_id,
-        line_total: Number(i.total_price || 0),
+        line_total: reportAmount(allocated[index]??0n),
       })),
       cashier_id: s.cashier_id ?? null,
-    }));
+    }); });
   }
 
   static async getExpenses(pharmacyId: string): Promise<WsExpense[]> {

@@ -1,0 +1,12 @@
+---
+description: Use smooth curved line charts throughout Afyadawa
+alwaysApply: true
+---
+
+# Platform line charts
+
+- Every dashboard/report line series and area-chart boundary uses `SMOOTH_CHART_LINE` from `@/lib/chart-style`.
+- Spread the shared props directly on Recharts `Line` and `Area`; keep chart children recognizable by Recharts.
+- Use smooth `monotoneX` curves and round stroke caps/joins. Preserve gaps (`connectNulls: false`).
+- Retain actual data, chronological ordering, permissions, colors, axes, tooltips and selection behavior.
+- This is curve interpolation, not 104 px rounding of chart containers.

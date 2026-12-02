@@ -1,9 +1,7 @@
 import { PrescriptionCaptureLedger } from './PrescriptionCaptureLedger';
 import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
 import { BusinessBilling } from '@/components/account/BusinessBilling';
-import { TrialCountdownBadge } from './TrialCountdownBadge';
 import { BusinessSettings } from './BusinessSettings';
-import { BusinessOperatingStatus } from './BusinessOperatingStatus';
 import { canManageSubscription } from '@/lib/dashboard-roles';
 import { AccessService } from '@/lib/access-service';
 import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
@@ -12,6 +10,9 @@ import { PlanFeatureGate } from './PlanFeatureGate';
 import { RecordsTab } from './RecordsTab';
 import { AIReportsTab } from './AIReportsTab';
 import { SalesReportsTab } from './SalesReportsTab';
+import { SalesTab } from './SalesTab';
+import { WorkspaceHeaderActionsContext } from './workspace-header-context';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { ImportsTab } from './ImportsTab';
 import { SmartDocTab } from './SmartDocTab';
 import { BRAND } from '@/lib/brand';
@@ -65,18 +66,29 @@ const sub = () => () => {};
 
 export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut }: { ws: Workspace; all: Workspace[]; userId: string; onSwitch: (id: string) => void; onSignOut: () => void }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
   const scope=useInventoryScope(realWs,false,false);
-  const {data: previewProfiles=[]}=useQuery({queryKey:['access-profiles',realWs.id],queryFn:()=>AccessService.profiles(realWs.id),enabled:realWs.role==='owner'||realWs.role==='admin'});
+  const {data: previewProfiles=[]}=useQuery({queryKey:['access-profiles',realWs.id],queryFn:()=>AccessService.profiles(realWs.id),enabled:realWs.role==='admin'});
   const previewProfile=previewProfiles.find(p=>p.is_default&&p.legacy_role===viewAs);
   const ws: Workspace = { ...realWs, ...(viewAs?{role:viewAs,access:{permissions:previewProfile?.permissions??[],branch_permissions:{},organization_access:false,profile_name:previewProfile?.name??roleLabel(viewAs),revision:`preview-${viewAs}-${realWs.access?.revision??''}`}}:{}), active_branch_id:scope.branch||null };
-  const canPreview = realWs.role === 'owner' || realWs.role === 'admin';
+  const canPreview = realWs.role === 'admin';
   const userMode = ws.role !== 'owner' && ws.role !== 'admin';
   const isMounted = useSyncExternalStore(sub, () => true, () => false);
   const [tab, setTabRaw] = useState('overview');
-  useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); else if (window.location.hash === '#smart-doc') setTabRaw('smart-doc'); else if (window.location.hash === '#settings/business-hours') setTabRaw('settings'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
+  useEffect(() => {
+    const open = () => {
+      const hash = window.location.hash.slice(1);
+      const module = hash.split('/')[0] ?? '';
+      if (/^[a-z][a-z-]*$/.test(module)) setTabRaw(module);
+      else if (!hash) setTabRaw('overview');
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
   const [alertView, setAlertView] = useState<'restock' | 'expiry'>('restock');
-  const setTab = (t: string) => { if (t.startsWith('stock-alerts')) { setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw('stock-alerts'); } else setTabRaw(t); };
+  const setTab = (t: string) => { const module = t.startsWith('stock-alerts') ? 'stock-alerts' : t; if (module === 'stock-alerts') setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw(module); if (typeof window !== 'undefined') window.location.hash = module; };
   const [prefill, setPrefill] = useState<RestockPrefill | null>(null);
   const [range, setRange] = useState<DateRange | null>(null);
   useEffect(() => setRange(presetRange('last30')), []);
@@ -95,6 +107,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
   const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import','smart-doc':'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
+    if(item.id==='sales')return ws.business_type==='pharmacy' && ['sales.history','prices.selling','reports.analytics'].every(permission=>hasPermission(ws,permission,ws.active_branch_id??null));
     if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
@@ -132,6 +145,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Main', id: 'overview', label: homeFor(ws.role) === 'business' ? 'Overview' : 'My Dashboard', Icon: LayoutDashboard, show: true },
     { s: 'Main', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
     { s: 'Main', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: ws.business_type === 'pharmacy' && can(ws, 'sell', 'active') },
+    { s: 'Main', id: 'sales', label: 'Sales', Icon: BarChart3, show: true },
     { s: 'Main', id: 'rx', label: 'Prescriptions', Icon: Pill, show: ws.business_type === 'pharmacy' && can(ws, 'sell', 'active') },
     { s: 'Main', id: 'documents', label: 'Documents', Icon: FileText, show: true },
     { s: 'Inventory & Procurement', id: 'inventory', label: ws.business_type === 'supplier' ? 'Wholesale catalog' : 'Inventory', Icon: Boxes, show: true },
@@ -181,34 +195,46 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   }
 
   return (
+    <WorkspaceHeaderActionsContext.Provider value={headerActions}>
     <div style={{ '--workspace-sidebar': sidebarCollapsed ? '72px' : '240px' } as React.CSSProperties} className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
       <div className={`hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? 'w-[72px]' : 'w-60'}`}>{navigation(sidebarCollapsed)}</div>
 
       <div className={`flex-1 min-w-0 flex flex-col overflow-x-hidden ${sidebarCollapsed ? 'xl:ml-[72px]' : 'xl:ml-60'}`}>
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center gap-3">
           <MobileNavigation>{navigation()}</MobileNavigation>
-          {userMode ? <div className="min-w-0 flex-1"><ShiftHeaderWidget compact key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'User'} onOpen={() => setTab('shifts')} /></div> : <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
-            {all.length > 1 ? (
-              <select aria-label="Pharmacy" className="font-black text-slate-900 bg-transparent text-sm w-full sm:w-auto max-w-[220px] min-w-0" value={ws.id} onChange={(e) => onSwitch(e.target.value)}>
-                {all.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
-            ) : <span className="font-black text-slate-900 text-sm truncate">{ws.name}</span>}
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 self-start truncate max-w-full">{ws.plan_name} · {STATUS_LABELS[ws.status]}</span>
-            <InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs max-w-44" />
-          </div>}
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">{!userMode && <><TrialCountdownBadge ws={ws} userId={userId}/><BusinessOperatingStatus ws={ws} userId={userId}/><ShiftHeaderWidget key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName={profile?.full_name || 'Your shift'} onOpen={() => setTab('shifts')} /></>}<NotificationBell extra={extra} />{canPreview && !userMode ? (
-            <select aria-label="Switch role view" title="See the workspace as each role sees it" value={viewAs ?? ''} onChange={(e) => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTabRaw('overview'); }} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 max-w-[170px]">
-              <option value="">{roleLabel(realWs.role)} (full view)</option>
-              {STAFF_ROLES.map((r) => <option key={r.value} value={r.value}>View as {r.label}</option>)}
-            </select>
-          ) : null}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <label title={ws.role === 'owner' ? 'Upload business logo' : profile?.full_name || 'User profile'} className={`w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0 ${ws.role === 'owner' ? 'cursor-pointer' : ''}`}>
-                {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : !userMode && logo ? <img src={logo} alt={`${ws.name} logo`} className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
-                {ws.role === 'owner' && <input type="file" accept="image/*" className="hidden" onChange={(e) => void uploadLogo(e.target.files?.[0])} />}
-              </label>
-              {!userMode && <div className="hidden sm:block leading-tight min-w-0"><div className="text-xs font-black text-slate-900 truncate max-w-[140px]">{profile?.full_name || 'User'}</div><div className="text-[11px] font-bold text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</div></div>}
-            </div></div>
+          <nav aria-label="Workspace breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-600">
+            <a href={`/pharmacy?id=${encodeURIComponent(ws.id)}#overview`} className="hover:text-blue-600 hover:underline">Overview</a>
+            {tab !== 'overview' && <><span aria-hidden="true">/</span><a href={`/pharmacy?id=${encodeURIComponent(ws.id)}#${encodeURIComponent(tab)}`} aria-current={tab === 'sales' ? undefined : 'page'} className="truncate hover:text-blue-600 hover:underline">{nav.find(item => item.id === tab)?.label ?? 'Workspace'}</a></>}
+            {tab === 'sales' && <><span aria-hidden="true">/</span><span aria-current="page" className="truncate">Sales by Product</span></>}
+          </nav>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-w-full">
+            <div ref={setHeaderActions} className="flex items-center gap-2" />
+            <ShiftHeaderWidget compact key={`${ws.id}:${userId}`} ws={ws} userId={userId} employeeName="My shift" onOpen={() => setTab('shifts')} />
+            <NotificationBell extra={extra} />
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" aria-label="Open profile menu" className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-slate-50 focus-visible:outline-blue-600">
+                  <span className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0">
+                    {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : !userMode && logo ? <img src={logo} alt="" className="w-full h-full object-cover" /> : (profile?.full_name || 'U').charAt(0).toUpperCase()}
+                  </span>
+                  <span className="hidden sm:block text-left leading-tight"><span className="block text-xs font-bold truncate max-w-32">{profile?.full_name || 'User'}</span><span className="block text-[11px] text-blue-600">{realWs.access?.profile_name || roleLabel(realWs.role)}</span></span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label="Profile settings" className="w-80 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto space-y-4 text-sm">
+                <div><p className="font-bold">{profile?.full_name || 'User'}</p><p className="text-xs text-slate-500">{realWs.access?.profile_name || roleLabel(realWs.role)}</p></div>
+                {canPreview && <label className="block space-y-1"><span className="text-xs font-semibold">Switch role view</span><select aria-label="Switch role view" value={viewAs ?? ''} onChange={e => { setViewAs((e.target.value || null) as WorkspaceRole | null); setTab('overview'); }} className="w-full rounded-lg border border-slate-200 bg-white p-2">
+                  <option value="">{roleLabel(realWs.role)} (full view)</option>
+                  {STAFF_ROLES.map(r => <option key={r.value} value={r.value}>View as {r.label}</option>)}
+                </select></label>}
+                <div className="space-y-2 border-t pt-3">
+                  {all.length > 1 ? <label className="block space-y-1"><span className="text-xs font-semibold">Business</span><select aria-label="Pharmacy" value={ws.id} onChange={e => onSwitch(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white p-2">{all.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label> : <p className="font-semibold">{ws.name}</p>}
+                  {scope.branches.length > 1 && <label className="block space-y-1"><span className="text-xs font-semibold">Branch</span><InventoryBranchSelect branches={scope.branches} value={scope.branch} onChange={scope.setBranch} allowAll={scope.allowAll} className="w-full rounded-lg border border-slate-200 bg-white p-2" /></label>}
+                  {realWs.role === 'owner' && <label className="block text-xs font-semibold">Business logo<input aria-label="Upload business logo" type="file" accept="image/*" className="mt-1 block w-full text-xs" onChange={e => void uploadLogo(e.target.files?.[0])} /></label>}
+                </div>
+                <div className="border-t pt-3 space-y-2"><Link to="/account" className="block text-blue-600 hover:underline">Account &amp; password</Link><button type="button" onClick={onSignOut} className="text-slate-700 hover:text-blue-600">Sign out</button></div>
+              </PopoverContent>
+            </Popover>
+          </div>
         </header>
         {!(tab === 'overview' && realWs.status === 'trial') && <SubscriptionBanner business={realWs} role={ws.role} permissions={ws.access?.permissions} />}
 
@@ -216,8 +242,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
           {viewAs && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-bold text-amber-900">
-              <span>Previewing what a {roleLabel(viewAs)} sees. Actions still use your own permissions.</span>
-              <button onClick={() => { setViewAs(null); setTabRaw('overview'); }} className="px-3 py-1 rounded-lg bg-amber-600 text-white">Back to full view</button>
+              <span>Previewing what a {roleLabel(viewAs)} sees. Actions still use your own permissions. Change role view in your profile menu.</span>
             </div>)}
           <ShiftReminders ws={{...realWs,active_branch_id:scope.branch||null}} userId={userId} disabled={readOnly} />
           {readOnly && (
@@ -246,6 +271,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
           {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
           {tab === 'pos' && <PosTab ws={ws} />}
+          {tab === 'sales' && <SalesTab key={`${userId}:${ws.id}:${ws.access?.revision??''}`} ws={ws} />}
           {tab === 'billing' && ws.role==='owner' && <BusinessBilling pharmacyId={ws.id} userId={userId} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
           {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="covlo"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
@@ -265,5 +291,6 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
       </div>
       {tab !== 'covlo' && hasCovloAccess(ws) && <CovloBubble key={`${userId}:${ws.id}:${scope.branch}:${ws.access?.revision || ''}`} ws={ws} onOpenWorkspace={()=>setTab('covlo')} />}
     </div>
+    </WorkspaceHeaderActionsContext.Provider>
   );
 }

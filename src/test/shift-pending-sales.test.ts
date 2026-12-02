@@ -22,6 +22,24 @@ const sale = (patch: Partial<OfflineOperation> = {}): OfflineOperation => ({
   ...patch,
 });
 describe("current shift pending sale guard", () => {
+  it("does not block on a server-confirmed rollback, but keeps ambiguous review states blocked", () => {
+    expect(
+      pendingShiftSales(
+        [
+          sale({
+            id: "rejected",
+            status: "review",
+            rejectionCode: "PST01",
+            confirmedRejected: true,
+          }),
+          sale({ id: "unknown", status: "review", rejectionCode: "P0001" }),
+          sale({ id: "network", status: "pending" }),
+        ],
+        "cashier",
+        shift,
+      ).map((row) => row.id),
+    ).toEqual(["unknown", "network"]);
+  });
   it("uses exact captured shift identity even if the device clock was wrong", () => {
     expect(
       pendingShiftSales(

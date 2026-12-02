@@ -3,6 +3,7 @@ import type { OfflineOperation } from "./offline-store";
 import { inventoryProducts } from "./inventory-scope";
 export const needsLocalProjection = (operation: OfflineOperation, snapshotAt: number) =>
   operation.status !== "cancelled" &&
+  operation.confirmedRejected !== true &&
   (operation.status !== "synced" || (operation.confirmedAt ?? 0) > snapshotAt);
 export function projectOfflineInventory(
   products: WsProduct[],

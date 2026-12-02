@@ -29,6 +29,7 @@ export async function replayOfflineOperations(userId: string, transport: SyncTra
         syncedAt: result.synced_at,
         confirmedAt: Date.now(),
         error: "",
+        confirmedRejected: false,
       });
     } catch (error) {
       const message =
@@ -40,6 +41,8 @@ export async function replayOfflineOperations(userId: string, transport: SyncTra
       await patchOfflineOperation(operation.id, userId, {
         status: network ? "pending" : "review",
         rejectionCode: network ? "" : code,
+        confirmedRejected:
+          !network && (error as { confirmedRejected?: boolean })?.confirmedRejected === true,
         error: network
           ? "Connection lost. Confirmation is pending; the same transaction will be retried safely."
           : message,
@@ -57,7 +60,7 @@ export function syncOfflineOperations(userId: string) {
       return data.session?.user.id ?? null;
     },
     send: async (operation) => {
-      const { data, error } = await (supabase.rpc as any)("sync_offline_operation", {
+      const { data, error } = await (supabase.rpc as any)("sync_offline_operation_v2", {
         _id: operation.id,
         _pharmacy: operation.pharmacyId,
         _branch: operation.branchId,
@@ -66,6 +69,11 @@ export function syncOfflineOperations(userId: string) {
         _captured_at: operation.capturedAt,
       }).abortSignal(AbortSignal.timeout(25000));
       if (error) throw error;
+      if (data?.status === "rejected")
+        throw Object.assign(new Error(String(data.message ?? "Sale rejected")), {
+          code: String(data.code ?? "P0001"),
+          confirmedRejected: true,
+        });
       return data as { id: string; synced_at: string };
     },
   }).finally(() => running.delete(userId));

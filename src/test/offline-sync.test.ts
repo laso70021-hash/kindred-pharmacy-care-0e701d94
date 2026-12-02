@@ -29,6 +29,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("durable offline outbox", () => {
+  it("opts into the versioned rejection API rather than changing the deployed client's contract", async () => {
+    const item=operation();await store.addOfflineOperation(item);
+    const {supabase}=await import('@/integrations/supabase/client');
+    vi.mocked(supabase.auth.getSession).mockResolvedValue({data:{session:{user:{id:item.userId}}},error:null} as never);
+    vi.mocked(supabase.rpc).mockReset();
+    vi.mocked(supabase.rpc).mockReturnValue({abortSignal:async()=>({data:{status:'rejected',code:'PST01',message:'Only 0 left'},error:null})} as never);
+    await sync.syncOfflineOperations(item.userId);
+    expect(supabase.rpc).toHaveBeenCalledWith('sync_offline_operation_v2',expect.objectContaining({_id:item.id}));
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({status:'review',confirmedRejected:true});
+  });
+  it("retains the authoritative rejection receipt without marking it as a sale", async () => {
+    const item=operation();await store.addOfflineOperation(item);
+    await sync.replayOfflineOperations(item.userId,{currentUser:async()=>item.userId,send:async()=>{throw Object.assign(new Error('Only 0 left'),{code:'PST01',confirmedRejected:true});}});
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({status:'review',confirmedRejected:true,rejectionCode:'PST01'});
+    expect((await store.offlineOperations(item.userId))[0]?.serverId).toBeUndefined();
+  });
   it("isolates accounts and preserves queued transactions across cache/sign-out clearing", async () => {
     const item = operation();
     await store.addOfflineOperation(item);

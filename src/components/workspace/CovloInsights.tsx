@@ -17,7 +17,7 @@ export function CovloInsights({ data }: { data: CovloInsight }) {
           <BarChart data={data.daily}>
             <XAxis dataKey="date" tick={{ fontSize: 10 }} minTickGap={30} />
             <YAxis width={65} tick={{ fontSize: 10 }} />
-            <Tooltip formatter={(v) => `TZS ${formatNumber(Number(v))}`} />
+            <Tooltip cursor={false} formatter={(v) => `TZS ${formatNumber(Number(v))}`} />
             <Bar name="Revenue" dataKey="revenue" fill="#2563eb" />
           </BarChart>
         </ResponsiveContainer>

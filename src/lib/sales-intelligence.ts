@@ -201,6 +201,7 @@ function money(value: number): bigint {
   return BigInt(Math.round((value + Number.EPSILON * Math.sign(value)) * 100));
 }
 const amount = (value: bigint) => Number(value) / 100;
+export { money as reportMoney, amount as reportAmount, allocate as allocateReportCents };
 const ratio = (n: number, d: number) => (d > 0 ? n / d : null);
 function allocate(total: bigint, weights: bigint[]) {
   const sum = weights.reduce((a, b) => a + b, 0n);

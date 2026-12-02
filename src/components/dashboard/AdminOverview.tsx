@@ -1,3 +1,4 @@
+import { SMOOTH_CHART_LINE } from "@/lib/chart-style";
 import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -466,8 +467,8 @@ export function AdminOverview(props: AdminOverviewProps) {
                         contentStyle={{ fontSize: 11, borderRadius: 8 }}
                       />
                       <Area
+                        {...SMOOTH_CHART_LINE}
                         dataKey={trend}
-                        type="linear"
                         stroke="#1464ff"
                         strokeWidth={2}
                         fill={`url(#${chartId})`}

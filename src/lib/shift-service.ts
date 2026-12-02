@@ -61,6 +61,7 @@ export const ShiftService = {
     const result = ok(await db.rpc('blind_shift_context', { _pharmacy: pid, _branch: null })) as {pending_handover: Shift | null};
     return result.pending_handover;
   },
+  async endSalesReport(shift:string,retry=false) { return ok(await db.rpc('end_shift_sales_report',{_shift:shift,_retry:retry})) as import('./shift-sales-report').SavedShiftSalesReport; },
   async blindClose(shift: string, amounts: {cash:number;mobile:number;card:number;bank:number}, notes:string, request:string, to:string|null, handover:number|null) {
     return ok(await db.rpc('submit_blind_shift_close', {_shift:shift,_cash:amounts.cash,_mobile:amounts.mobile,_card:amounts.card,_bank:amounts.bank,_notes:notes,_request:request,_to:to,_handover_cash:handover}));
   },

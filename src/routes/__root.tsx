@@ -59,6 +59,12 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
+              // A rejected module import stays cached until the document reloads.
+              const message = error instanceof Error ? error.message : String(error);
+              if (/Failed to fetch dynamically imported module|Importing a module script failed|Failed to load module script|Loading chunk [\w-]+ failed/i.test(message)) {
+                window.location.reload();
+                return;
+              }
               router.invalidate();
               reset();
             }}

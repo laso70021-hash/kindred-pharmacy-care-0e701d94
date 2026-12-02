@@ -1,3 +1,4 @@
+import { EndShiftSalesReport } from './EndShiftSalesReport';
 import { ShiftPushSettings } from './ShiftPushSettings';
 import { ShiftReconciliationPanel } from './ShiftReconciliationPanel';
 import { useEffect, useState } from 'react';
@@ -238,6 +239,7 @@ function ShiftReport({ ws, shift, name, now, rules, canReview, onClose }: { ws: 
         <p className="text-xs text-slate-500">Approving confirms the original recorded hours after verification. It does not shorten or rewrite historical timestamps.</p>
         <div className="flex flex-wrap gap-2">{(['approved','flagged','explanation_requested'] as const).map(decision=><button key={decision} className={ghostBtn} disabled={reviewing || !reviewNote.trim()} onClick={async()=>{setReviewing(true);try{await ShiftService.review(shift.id,decision,reviewNote);toast.success('Review and audit record saved');await qc.invalidateQueries({queryKey:['shift',ws.id]});}catch(err){toast.error(errorText(err));}finally{setReviewing(false);}}}>{decision==='approved'?'Approve verified hours':decision==='flagged'?'Flag for review':'Request explanation'}</button>)}</div>
       </div>}
+      {shift.ended_at && <EndShiftSalesReport shiftId={shift.id} pharmacyId={ws.id} />}
       <ShiftReconciliationPanel shiftId={shift.id} pharmacyId={ws.id} />
       <dl className="divide-y divide-slate-100 text-sm">{rows.map(([k, v]) => <div key={k} className="py-2 flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className="font-bold text-slate-900 text-right">{v}</dd></div>)}</dl>
     </div>
