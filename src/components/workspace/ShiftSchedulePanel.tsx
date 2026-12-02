@@ -52,6 +52,7 @@ interface EditorState {
   key: string;
   cancelReason: string;
   copiedFrom?: string;
+  saveError?: string;
 }
 
 function employeeHasBranch(person: WsStaff, branchId: string): boolean {
@@ -85,13 +86,12 @@ export function ShiftSchedulePanel({
   const [branch, setBranch] = useState(ws.active_branch_id ?? "");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [busy, setBusy] = useState(false);
-  const availableBranches = useMemo(
-    () => {
-      const allowedIds = workspaceBranchIds(ws);
-      return branches.filter((b) => b.is_active && (allowedIds === null || allowedIds.includes(b.id)));
-    },
-    [branches, ws],
-  );
+  const availableBranches = useMemo(() => {
+    const allowedIds = workspaceBranchIds(ws);
+    return branches.filter(
+      (b) => b.is_active && (allowedIds === null || allowedIds.includes(b.id)),
+    );
+  }, [branches, ws]);
   const clock = useQuery({
     queryKey: ["shift-schedule-clock", ws.id, userId],
     queryFn: () => ShiftScheduleService.serverTime(),
@@ -239,7 +239,9 @@ export function ShiftSchedulePanel({
       setEditor(null);
       await refresh();
     } catch (error) {
-      toast.error(errorText(error));
+      const message = errorText(error);
+      setEditor({ ...editor, saveError: message });
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -592,7 +594,7 @@ function ScheduleEditor({
 }) {
   const { input, entry } = editor;
   const update = (patch: Partial<ShiftScheduleInput>) =>
-    setEditor({ ...editor, input: { ...input, ...patch } });
+    setEditor({ ...editor, saveError: "", input: { ...input, ...patch } });
   const eligibleStaff = staff.filter((person) => employeeHasBranch(person, input.branch_id));
   const canWrite = hasPermission(ws, "shifts.manage", input.branch_id, true);
   const once = input.recurrence === "once";
@@ -648,6 +650,18 @@ function ScheduleEditor({
             This saves a future roster only. It never starts or stops an attendance shift and does
             not change business opening hours.
           </p>
+          <p className="text-xs text-muted-foreground">
+            Recurring schedules preserve existing Leave/OFF dates. For one-off work, edit or cancel
+            the conflicting date first.
+          </p>
+          {editor.saveError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            >
+              {editor.saveError}
+            </p>
+          )}
           {entry && (
             <button
               type="button"

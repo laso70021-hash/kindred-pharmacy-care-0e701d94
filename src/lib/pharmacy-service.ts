@@ -1,3 +1,4 @@
+import { isAllowedShiftPushEndpoint, SHIFT_PUSH_UNSUPPORTED } from "../../supabase/functions/_shared/shift-push-endpoint";
 import { allocateReportCents, reportMoney, reportAmount } from './sales-intelligence';
 import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
@@ -2189,6 +2190,7 @@ export class ShiftPushService {
   }
   static async save(subscription: PushSubscriptionJSON) {
     if (!subscription.endpoint || !subscription.keys?.['p256dh'] || !subscription.keys?.['auth']) throw new Error('Browser returned an incomplete push subscription.');
+    if (!isAllowedShiftPushEndpoint(subscription.endpoint)) throw new Error(SHIFT_PUSH_UNSUPPORTED);
     const { error } = await supabase.rpc('save_shift_push_subscription', { _endpoint: subscription.endpoint, _p256dh: subscription.keys['p256dh'], _auth: subscription.keys['auth'] }); fail(error);
   }
   static async remove(endpoint: string) { const { error } = await supabase.rpc('remove_shift_push_subscription', { _endpoint: endpoint }); fail(error); }

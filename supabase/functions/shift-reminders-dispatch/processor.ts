@@ -1,3 +1,4 @@
+import { isAllowedShiftPushEndpoint } from "../_shared/shift-push-endpoint.ts";
 export interface ReminderJob {
   id: string;
   token: string;
@@ -21,29 +22,13 @@ type Dependencies = {
   ) => Promise<unknown>;
   fetch: typeof fetch;
 };
-const allowedPush = (subscription: unknown) => {
-  try {
-    if (
-      !subscription ||
-      typeof subscription !== "object" ||
-      !("endpoint" in subscription) ||
-      typeof subscription.endpoint !== "string"
-    )
-      return false;
-    const url = new URL(subscription.endpoint);
-    return (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      (!url.port || url.port === "443") &&
-      /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/.test(
-        url.hostname,
-      )
-    );
-  } catch {
-    return false;
-  }
-};
+const allowedPush = (subscription: unknown) =>
+  Boolean(
+    subscription &&
+    typeof subscription === "object" &&
+    "endpoint" in subscription &&
+    isAllowedShiftPushEndpoint(subscription.endpoint),
+  );
 async function sameSecret(a: string, b: string) {
   const digest = (s: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   const [x, y] = await Promise.all([digest(a), digest(b)]);
