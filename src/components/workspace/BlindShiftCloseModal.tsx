@@ -11,6 +11,8 @@ import { pendingShiftSales } from "@/lib/shift-pending-sales";
 import { offlineOperations, type OfflineOperation } from "@/lib/offline-store";
 import { useOnline } from "@/hooks/useOnline";
 import { OfflineCorrectionDialog } from "@/components/pwa/OfflineCorrectionDialog";
+import { useServerFn } from "@tanstack/react-start";
+import { deliverShiftReport } from "@/lib/shift.functions";
 
 export function BlindShiftCloseModal({
   ws,
@@ -28,6 +30,7 @@ export function BlindShiftCloseModal({
   onClosed?: () => void;
 }) {
   const qc = useQueryClient();
+  const email = useServerFn(deliverShiftReport);
   const offline = useOffline();
   const online = useOnline();
   const [checkedOperations, setCheckedOperations] = useState<OfflineOperation[] | null>(null);
@@ -81,6 +84,13 @@ export function BlindShiftCloseModal({
         mode === "transfer" ? to : null,
         mode === "transfer" ? handed : null,
       );
+      // Closure is already committed. An email failure must never invite a second close.
+      try {
+        const result = await email({ data: { shiftId: shift.id } });
+        if (result.failed) toast.warning("Shift ended. The report email remains queued for retry.");
+      } catch {
+        toast.warning("Shift ended. The report email remains queued for retry.");
+      }
       await qc.invalidateQueries({ queryKey: ["shift", ws.id] });
       toast.success("Declaration locked and shift ended. Management will reconcile it.");
       onClose();

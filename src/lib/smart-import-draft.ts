@@ -4,7 +4,14 @@ import { transformationSchema } from "./smart-import-transforms";
 
 const draftSchema = z
   .object({
-    rows: z.array(smartRowSchema.transform((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value ?? ""])))).min(1).max(5000),
+    rows: z
+      .array(
+        smartRowSchema.transform((row) =>
+          Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value ?? ""])),
+        ),
+      )
+      .min(1)
+      .max(5000),
     sources: z.array(z.string().max(300)).max(5000),
     changes: z
       .array(
@@ -22,6 +29,7 @@ const draftSchema = z
     task: z.string().max(1200),
     operations: z.array(transformationSchema).max(1200),
     updatedAt: z.string().datetime(),
+    ownedCells: z.record(z.string().regex(/^\d+:[a-z_]+$/), z.string().max(4000)).optional(),
   })
   .strict();
 export type SmartImportDraft = z.infer<typeof draftSchema>;

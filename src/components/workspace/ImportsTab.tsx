@@ -25,6 +25,7 @@ import { PlanFeatureGate } from "./PlanFeatureGate";
 import { assignProductImportBranch, selectedImportBranch } from "@/lib/import-branch";
 import { HEADER_ALIASES, normalizeImportValue } from "@/lib/import-normalize";
 import { useServerFn } from "@tanstack/react-start";
+import { enrichTmdaImport } from "@/lib/tmda-reference.functions";
 import { aiMapImportColumns } from "@/lib/import-suggestions.functions";
 import { matchPhotosToRows } from "@/lib/import-photos";
 import { aiMatchProductPhoto } from "@/lib/import-photos.functions";
@@ -129,6 +130,7 @@ function StandardImports({ ws }: { ws: Workspace }) {
   const qc = useQueryClient();
   const model = ENTRY_MODELS[module];
   const aiMap = useServerFn(aiMapImportColumns);
+  const tmdaEnrich = useServerFn(enrichTmdaImport);
   const aiPhoto = useServerFn(aiMatchProductPhoto);
   const runAiMap = async () => {
     setBusy(true);
@@ -307,16 +309,41 @@ function StandardImports({ ws }: { ws: Workspace }) {
         references.data ?? {},
         createInventorySkuAllocator([...(catalogue.data ?? []), ...active]),
       );
+      for (let from = 0; from < prepared.rows.length; from += 100) {
+        if (fixScope.current !== scope) return;
+        const reference = await tmdaEnrich({
+          data: { pharmacyId: ws.id, branchId, rows: prepared.rows.slice(from, from + 100) },
+        });
+        prepared.rows.splice(from, reference.rows.length, ...reference.rows);
+        prepared.evidence.push(
+          ...reference.evidence.map((change) => ({ ...change, row: change.row + from })),
+        );
+        prepared.warnings.push(...reference.warnings);
+      }
       const cache = new Map<string, string | null>();
       for (const [index, row] of prepared.rows.entries()) {
         if (fixScope.current !== scope) return;
+        const tmdaCorrectedIdentity = prepared.evidence.some(
+          (change) =>
+            change.row === index + 2 &&
+            change.source.startsWith("TMDA ") &&
+            ["generic_name", "brand_name", "dosage_form", "strength"].includes(change.field),
+        );
         if (
+          !tmdaCorrectedIdentity &&
           (references.data?.["category_name"] ?? []).some(
             (ref) => ref.value === row["category_name"],
           )
         )
           continue;
-        const details = ["name", "generic_name", "brand_name", "dosage_form", "strength"]
+        const details = [
+          "name",
+          "generic_name",
+          "brand_name",
+          "dosage_form",
+          "strength",
+          "description",
+        ]
           .map((key) => row[key] ?? "")
           .join(" / ");
         if (!row["name"]?.trim()) continue;

@@ -30,6 +30,16 @@ Camera access starts only after a user action. Users can capture several pages b
 
 Auto Fix summarizes document-supported form, strength, unit and pack text in descriptions rather than repeating the name alone. Inventory values take precedence. Missing generic identities can be resolved against NLM RxNorm exact active concepts, with exact full-name openFDA label matches as an availability fallback. Lookups send only the product name, have a bounded timeout, and record the reference URL and retrieval date. Ambiguous concepts, unknown brands, formulations and combination brands remain for review. These references do not establish local prescription classification, manufacturer, batch, expiry or pricing.
 
+### TMDA reference catalogue
+
+Smart Import and Bulk Imports consult a shared, read-only TMDA catalogue after authorized inventory matching and before international reference completion. Smart Doc exposes its searchable medicine library. This reference store is separate from tenant inventory: synchronization never creates products, batches or stock movements and requires no database schema changes.
+
+`npm run tmda:sync` (Node 24) reads every exposed page of TMDA's public registered-medicines endpoint and the linked SmPC/TPAR index, then atomically updates `src/data/tmda-medicines.json`. The application bundles this public snapshot server-side and attempts a live refresh after 24 hours. A failed refresh keeps the last successful reference with a visible stale-source notice; it does not manufacture missing facts. Source-reported totals, actual retrieved counts and pagination discrepancies are preserved separately. Linked publications are references, not claims that every PDF has been transcribed or that the index covers all approved medicines.
+
+Completion reads the whole product row and uses exact names, source-supported brand suffixes and compatible strengths/forms to search TMDA. Verified evidence fills blank cells automatically. Ambiguous catalogue variants and AI category proposals appear as lighter suggestions inside the cells and remain outside the import payload. Every unresolved blank has a column-specific explanation, including unavailable pack sizes and batch expiry dates. Stock, price and batch details are never guessed from medicine references.
+
+Document and user values, including zero, are preserved. Changing product identity invalidates only dependent fills owned by the completion process; explicit edits remain protected. Ownership survives browser-session draft recovery. Automatic revalidation completes the latest row after edits using authenticated inventory access and TMDA, without an extra model call. Original values, evidence sources and changes remain available in correction history. A conflicting inventory identity cannot seed automatic descriptive facts. Registration validity dates are never batch expiry dates, and missing matches do not establish that a medicine is unregistered. Final user review and import approval remain required.
+
 `outer` is a valid inventory unit; normalization changes wording only, never quantity or package conversion.
 
 Users explicitly select either opening stock receipt (the default) or catalogue-only creation. Catalogue-only validation and commit omit stock receipt fields from the posting payload, preserve them in the preview, and retain the source quantity/batch/expiry in product notes. Prices still need verified values. This does not claim physical stock is zero and does not create a batch.
@@ -53,3 +63,10 @@ Manual Fill Up / Fill Down covers any official column. It fills only blank/white
 Regression tests use in-memory fixtures and mocked authenticated/model/database boundaries. Do not create test records in the live database or post sample inventory.
 
 Expiry cells use a calendar input. Fully specified year-first dates such as `YYYY/M/D` normalize to `YYYY-MM-DD` with the original recorded in correction history. Ambiguous day/month order, partial dates and invalid calendar days are not guessed. Format normalization does not bypass expired-stock checks or change the calendar day.
+
+
+## Configured missing-cell defaults
+
+Smart Import applies the requested business defaults only to empty or whitespace cells, preserving all supplied values including zero. Empty brand and generic cells copy the complete product name as aliases (not verified clinical identities). Batch labels use the authorized branch code plus the last two digits of the current year, such as `MAIN-26`. Missing expiry defaults to the Nairobi import calendar date plus three years, clamping leap days to the last valid day of February. The grid displays MM/DD/YYYY; API/database dates remain ISO calendar dates. Explicit MM/DD/YYYY input is normalized in Smart Import only. Generated batch labels and expiry defaults are labelled for package verification before stock receipt.
+
+A missing supplier cell uses the authenticated business name. If an existing supplier has that name, the normal supplier reference is retained. Otherwise the preview keeps the name as a business stock-source alias, and the existing transactional product import retains it in product notes with no external supplier link. No supplier record is silently created. Other unknown supplier names continue to fail reference validation. All inserts still require the existing review and final confirmation.

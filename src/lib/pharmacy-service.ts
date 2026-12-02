@@ -1312,31 +1312,36 @@ export class DailyDashboardService {
     if (auth.error || auth.data.user?.id !== userId) throw new Error('Your session changed; reload the dashboard');
     const policy = dailyCapabilities(ws, branch);
     const supplier = ws.business_type === 'supplier';
-    let salesAllowed = false, team = false;
+    let salesAllowed = false, team = false, profitAllowed = false;
     if (policy.sales) {
       const check = async (permission: string) => {
         const { data, error } = await supabase.rpc('has_business_permission', { _pharmacy: ws.id, _branch: supplier ? null : branch, _permission: permission, _write: false });
         fail(error); return data === true;
       };
-      const [read, price, finance] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance')]);
-      salesAllowed = read && price; team = policy.team && finance;
+      const [read, price, finance, buying] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance'), check('prices.buying')]);
+      salesAllowed = read && price; team = policy.team && finance; profitAllowed = salesAllowed && team && buying;
     }
+    const recordedCost = (row: object, field: string): number | null => { const value = (row as Record<string, unknown>)[field]; return value == null || value === '' ? null : Number(value); };
+    const recordedName = (row: object): { name?: string } => { const name = (row as Record<string, unknown>)['report_product_name']; return typeof name === 'string' && name ? { name } : {}; };
     const sales: DailySale[] = [], payments: DailyPayment[] = [];
     if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
       if (supplier) {
         // branch_id belongs to the buyer, never to a supplier warehouse.
         const result = await allRows((from, to) => {
-          let query = supabase.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(supplier_product_id,product_name,total_price,quantity)')
+          let query = supabase.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,quantity)')
             .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
           if (!team) query = query.eq('reviewed_by', userId);
           return query.order('id').range(from, to);
         });
         fail(result.error);
-        for (const row of result.data) sales.push({ id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
+        const costRows = profitAllowed ? await supabase.rpc('wholesale_product_profit_costs', { _pharmacy: ws.id, _starts_at: period.start, _ends_at: period.end }) : { data: [], error: null };
+        fail(costRows.error);
+        const costs = new Map<string, number | null>(((costRows.data ?? []) as { item_id: string; total_cost: number | string | null }[]).map(row => [row.item_id, row.total_cost === null ? null : Number(row.total_cost)]));
+        for (const row of result.data) sales.push({ id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity), ...(profitAllowed ? { totalCost: costs.get(item.id) ?? null } : {}) })) });
       } else {
         const [saleRows, paymentRows] = await Promise.all([
           allRows((from, to) => {
-            let query = supabase.from('sales').select('id,invoice_number,total,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity)').eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
+            let query = supabase.from('sales').select(`id,invoice_number,total,tax,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity${profitAllowed ? ',report_unit_cost,report_product_name' : ''})`).eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
             if (branches) query = query.in('branch_id', branches);
             if (!team) query = query.eq('cashier_id', userId);
             return query.order('id').range(from, to);
@@ -1349,7 +1354,7 @@ export class DailyDashboardService {
           }),
         ]);
         fail(saleRows.error); fail(paymentRows.error);
-        for (const row of saleRows.data) sales.push({ id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
+        for (const row of saleRows.data) sales.push({ id: row.id, number: row.invoice_number, total: Number(row.total), tax: Number(row.tax ?? 0), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity), ...(profitAllowed ? { ...recordedName(item), unitCost: recordedCost(item, 'report_unit_cost') } : {}) })) });
         for (const row of paymentRows.data) {
           const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
           if (!sale) throw new Error('Payment sale reference unavailable');
@@ -1373,7 +1378,7 @@ export class DailyDashboardService {
       const result = await allRows((from,to) => supabase.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
       deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
     }
-    return { sales, payments, salesAllowed, team, prescriptions, deliveries };
+    return { sales, payments, salesAllowed, team, profitAllowed, prescriptions, deliveries };
   }
 }
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}
@@ -2160,4 +2165,19 @@ export class CovloService {
     const { error } = await typedSupabase.from('covlo_threads').delete().eq('id', threadId).eq('user_id', userId).eq('pharmacy_id', pharmacyId);
     if (error) throw error;
   }
+}
+
+
+/** Browser push registration is bound to auth.uid() by the database RPCs. */
+export class ShiftPushService {
+  static async publicKey(): Promise<string> {
+    const { data, error } = await supabase.rpc('shift_push_public_key', {}); fail(error);
+    if (typeof data !== 'string' || !data) throw new Error('Shift push delivery is not configured.');
+    return data;
+  }
+  static async save(subscription: PushSubscriptionJSON) {
+    if (!subscription.endpoint || !subscription.keys?.['p256dh'] || !subscription.keys?.['auth']) throw new Error('Browser returned an incomplete push subscription.');
+    const { error } = await supabase.rpc('save_shift_push_subscription', { _endpoint: subscription.endpoint, _p256dh: subscription.keys['p256dh'], _auth: subscription.keys['auth'] }); fail(error);
+  }
+  static async remove(endpoint: string) { const { error } = await supabase.rpc('remove_shift_push_subscription', { _endpoint: endpoint }); fail(error); }
 }

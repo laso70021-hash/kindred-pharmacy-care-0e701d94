@@ -15,6 +15,7 @@ it("offers a native calendar and keeps invalid source text visible instead of si
   );
   expect(screen.getByLabelText("Expiry")).toHaveAttribute("type", "date");
   expect(screen.getByLabelText("Expiry")).toHaveValue("2031-01-12");
+  expect(screen.getByLabelText("Expiry formatted")).toHaveTextContent("01/12/2031");
   expect(screen.getByText(/Entered: 2031\/1\/12/)).toBeInTheDocument();
   view.rerender(
     <SmartImportDateInput

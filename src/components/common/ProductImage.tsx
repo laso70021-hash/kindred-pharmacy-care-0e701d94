@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { detectPublicProductImages } from "@/lib/public-product-images.functions";
@@ -7,7 +7,6 @@ import {
   type ImageIdentity,
   type PublicProductImage,
 } from "@/lib/public-product-images";
-
 
 function ImageCredit({ image, className }: { image: PublicProductImage; className: string }) {
   return (
@@ -46,11 +45,13 @@ export function ProductImage({
   src,
   className = "w-full h-full",
   showCredit = true,
+  fallback,
 }: {
   product: ImageIdentity;
   src?: string | null | undefined;
   className?: string;
   showCredit?: boolean;
+  fallback?: ReactNode;
 }) {
   const detect = useServerFn(detectPublicProductImages);
   const host = useRef<HTMLSpanElement>(null);
@@ -100,16 +101,19 @@ export function ProductImage({
       className={`${className} relative block`}
       title={isDefault ? "No product photo" : undefined}
     >
-      {image && <img
-        src={image}
-        alt={product.name}
-        className="w-full h-full object-contain"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => {
-          if (!isDefault) setFailed(image);
-        }}
-      />}
+      {isDefault && fallback}
+      {image && (
+        <img
+          src={image}
+          alt={product.name}
+          className="w-full h-full object-contain"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (!isDefault) setFailed(image);
+          }}
+        />
+      )}
       {!isDefault && !src && lookup.data && showCredit && (
         <ImageCredit
           image={lookup.data}

@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   finance: false,
+  buying: true,
   allow: true,
   actor: "actor",
-  queries: [] as { table: string; filters: unknown[][] }[],
+  queries: [] as { table: string; filters: unknown[][]; columns?: string }[],
   rpc: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -11,10 +12,13 @@ vi.mock("@/integrations/supabase/client", () => ({
     auth: { getUser: async () => ({ data: { user: { id: db.actor } }, error: null }) },
     rpc: db.rpc,
     from: (table: string) => {
-      const record = { table, filters: [] as unknown[][] };
+      const record: (typeof db.queries)[number] = { table, filters: [] as unknown[][] };
       db.queries.push(record);
       const query = {
-        select: () => query,
+        select: (columns?: string) => {
+          if (columns) record.columns = columns;
+          return query;
+        },
         eq: (...args: unknown[]) => {
           record.filters.push(["eq", ...args]);
           return query;
@@ -56,10 +60,18 @@ const period = {
 beforeEach(() => {
   db.queries = [];
   db.finance = false;
+  db.buying = true;
   db.allow = true;
   db.actor = "actor";
-  db.rpc.mockImplementation(async (_name, args) => ({
-    data: args._permission === "reports.finance" ? db.finance : db.allow,
+  db.rpc.mockImplementation(async (name, args) => ({
+    data:
+      name === "wholesale_product_profit_costs"
+        ? []
+        : args._permission === "reports.finance"
+          ? db.finance
+          : args._permission === "prices.buying"
+            ? db.buying
+            : db.allow,
     error: null,
   }));
 });
@@ -106,4 +118,32 @@ it("blocks a changed session and skips sales reads when server permission is den
       ["sales", "sale_payments", "wholesale_orders"].includes(query.table),
     ),
   ).toHaveLength(0);
+});
+
+it("omits cost snapshot columns when the server denies buying-price permission", async () => {
+  db.finance = true;
+  db.buying = false;
+  const result = await DailyDashboardService.load(owner, "actor", "b", ["b"], period);
+  expect(result.profitAllowed).toBe(false);
+  expect(db.queries.find((row) => row.table === "sales")?.columns).not.toContain(
+    "report_unit_cost",
+  );
+});
+it("uses the private supplier cost RPC only for authorized finance users", async () => {
+  db.finance = true;
+  await DailyDashboardService.load(
+    { ...owner, business_type: "supplier" },
+    "actor",
+    "warehouse",
+    ["warehouse"],
+    period,
+  );
+  expect(db.rpc).toHaveBeenCalledWith("wholesale_product_profit_costs", {
+    _pharmacy: owner.id,
+    _starts_at: period.start,
+    _ends_at: period.end,
+  });
+  expect(db.queries.find((row) => row.table === "wholesale_orders")?.columns).not.toContain(
+    "report_total_cost",
+  );
 });

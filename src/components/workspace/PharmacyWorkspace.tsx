@@ -13,6 +13,7 @@ import { RecordsTab } from './RecordsTab';
 import { AIReportsTab } from './AIReportsTab';
 import { SalesReportsTab } from './SalesReportsTab';
 import { ImportsTab } from './ImportsTab';
+import { SmartDocTab } from './SmartDocTab';
 import { BRAND } from '@/lib/brand';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -52,7 +53,7 @@ import { Truck } from 'lucide-react';
 import { TrendingUp } from 'lucide-react';
 import { Bot } from 'lucide-react';
 import { SupplierDashboard, InventoryAvailability, SupplierPayments, SupplierReports, SupplierNotifications, SupplierMessages } from './SupplierPortal';
-import { Bell, MessageCircle, Wallet, Layers, Upload, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, MessageCircle, Wallet, Layers, Settings as SettingsIcon } from 'lucide-react';
 import { homeFor } from '@/lib/role-home';
 import type { RestockPrefill } from '@/lib/supplier-match';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
@@ -72,7 +73,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const userMode = ws.role !== 'owner' && ws.role !== 'admin';
   const isMounted = useSyncExternalStore(sub, () => true, () => false);
   const [tab, setTabRaw] = useState('overview');
-  useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); else if (window.location.hash === '#settings/business-hours') setTabRaw('settings'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
+  useEffect(() => { const open = () => { if (window.location.hash.startsWith('#shifts/')) setTabRaw('shifts'); else if (window.location.hash === '#smart-doc') setTabRaw('smart-doc'); else if (window.location.hash === '#settings/business-hours') setTabRaw('settings'); }; open(); window.addEventListener('hashchange',open); return () => window.removeEventListener('hashchange',open); }, []);
   const [alertView, setAlertView] = useState<'restock' | 'expiry'>('restock');
   const setTab = (t: string) => { if (t.startsWith('stock-alerts')) { setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw('stock-alerts'); } else setTabRaw(t); };
   const [prefill, setPrefill] = useState<RestockPrefill | null>(null);
@@ -91,7 +92,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const extra: ExtraNotice[] = rem ? [{ id: 'expiry', kind: 'warning', link: '/account',
     title: rem.level === 'expired' ? 'Your account has expired' : `Your ${ws.status === 'trial' ? 'free trial' : 'yearly plan'} ends in ${rem.days} day${rem.days === 1 ? '' : 's'}`,
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
-  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
+  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import','smart-doc':'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
     if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='billing')return ws.role==='owner';
@@ -109,7 +110,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Supplier Portal', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
     { s: 'Supplier Portal', id: 'orders', label: 'Purchase Orders', Icon: ShoppingCart, show: true },
     { s: 'Supplier Portal', id: 'inventory', label: 'Product Catalogue', Icon: Boxes, show: true },
-    { s: 'Supplier Portal', id: 'imports', label: 'Bulk Import', Icon: Upload, show: can(ws, 'manageStock', 'active') },
+    { s: 'Supplier Portal', id: 'smart-doc', label: 'Smart Doc', Icon: FileText, show: can(ws, 'manageStock', 'active') },
     { s: 'Supplier Portal', id: 'availability', label: 'Inventory Availability', Icon: Layers, show: true },
     { s: 'Supplier Portal', id: 'invoices', label: 'Invoices', Icon: FileText, show: true },
     { s: 'Supplier Portal', id: 'payments', label: 'Payments', Icon: Wallet, show: can(ws, 'viewFinance', ws.status) },
@@ -136,7 +137,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Inventory & Procurement', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
     { s: 'Inventory & Procurement', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Inventory & Procurement', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws, 'manageStock', 'active') },
-    { s: 'Inventory & Procurement', id: 'imports', label: 'Bulk Imports', Icon: ClipboardList, show: can(ws, 'manageStock', 'active') || can(ws, 'manageStaff', 'active') },
+    { s: 'Inventory & Procurement', id: 'smart-doc', label: 'Smart Doc', Icon: FileText, show: can(ws, 'manageStock', 'active') },
     { s: 'Inventory & Procurement', id: 'restock', label: 'Restock (Suppliers)', Icon: ShoppingCart, show: ws.business_type === 'pharmacy' && canOrderStock(ws) },
     { s: 'Inventory & Procurement', id: 'orders', label: ws.business_type === 'supplier' ? 'Wholesale orders' : 'Supplier orders', Icon: ClipboardList, show: canOrderStock(ws) },
     { s: 'Inventory & Procurement', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws, 'manageStock', 'active') },
@@ -234,6 +235,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}
           {tab === 'imports' && <ImportsTab ws={ws} />}
+          {tab === 'smart-doc' && <PlanFeatureGate ws={ws} feature="import_ai"><SmartDocTab key={ws.id} ws={ws} /></PlanFeatureGate>}
           {(['suppliers','categories'] as const).map(module => tab === module && <RecordsTab key={module} ws={ws} module={module} />)}
           {tab === 'settings' && <BusinessSettings ws={ws} all={all} onSwitch={onSwitch} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)}/>}
           {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}

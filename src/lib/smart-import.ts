@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ENTRY_MODELS, validateEntries, type EntryRow, type EntryReferences } from "./entry-model";
 import type { ProductProposal } from "./covlo-documents";
-import { normalizeInventoryDate } from "./inventory-date";
+import { normalizeSmartImportDate } from "./smart-import-defaults";
 export const SMART_COLUMNS = ENTRY_MODELS.products.fields.map((field) => field.key);
 const cells = Object.fromEntries(
   SMART_COLUMNS.map((key) => [key, z.string().max(4000).optional()]),
@@ -57,18 +57,20 @@ export function validateSmartRows(
   references: EntryReferences,
   branchCode: string,
   mode: SmartImportMode = "receive",
+  businessName = "",
 ) {
   const normalizations: SmartChange[] = [];
   const scoped: EntryRow[] = rows.map((row, index) => {
     const original = row["expiry_date"] ?? "";
-    const normalized = normalizeInventoryDate(original);
+    const normalized = normalizeSmartImportDate(original);
     if (normalized !== original)
       normalizations.push({
         row: index + 2,
         field: "expiry_date",
         original,
         value: normalized,
-        source: "Normalized a fully written year-month-day date; calendar day unchanged",
+        source:
+          "Normalized a fully written date (MM/DD/YYYY or year-first); calendar day unchanged",
       });
     return {
       ...row,
@@ -78,7 +80,7 @@ export function validateSmartRows(
   });
   // Catalogue-only is an explicit operation, not an inferred zero stock quantity.
   // Keep source receipt data in the preview; only the transaction omits receiving stock.
-  const postingRows: EntryRow[] =
+  let postingRows: EntryRow[] =
     mode === "catalogue"
       ? scoped.map((row) => ({
           ...row,
@@ -93,6 +95,28 @@ export function validateSmartRows(
             .join("\n"),
         }))
       : scoped;
+  // A business-name stock-source alias is not an external supplier identity.
+  // Preserve it in the existing product notes when no real supplier record exists.
+  const selfSource =
+    businessName.trim() &&
+    !references["supplier_name"]?.some(
+      (item) => item.value.toLowerCase() === businessName.trim().toLowerCase(),
+    );
+  if (selfSource)
+    postingRows = postingRows.map((row) => {
+      if (row["supplier_name"]?.trim().toLowerCase() !== businessName.trim().toLowerCase())
+        return row;
+      return {
+        ...row,
+        supplier_name: "",
+        description: [
+          row["description"],
+          `Business stock source (configured default): ${businessName.trim()}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    });
   const issues = validateEntries("products", postingRows, existing, references);
   for (const [index, row] of postingRows.entries()) {
     for (const field of ["cost_price", "selling_price", "quantity", "is_prescription_required"])

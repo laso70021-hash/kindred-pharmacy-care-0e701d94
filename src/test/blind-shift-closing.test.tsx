@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
   retry: vi.fn(),
   correct: vi.fn(),
+  email: vi.fn(),
 }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/shift.functions", () => ({ deliverShiftReport: mocks.email }));
 vi.mock("@/lib/shift-service", () => ({
   ShiftService: { blindClose: mocks.close, summary: mocks.summary, activity: mocks.activity },
 }));
@@ -31,7 +34,7 @@ import { BlindShiftCloseModal } from "@/components/workspace/BlindShiftCloseModa
 import { declarationAmount } from "@/lib/blind-reconciliation";
 import type { Workspace } from "@/lib/pharmacy-types";
 import type { Shift } from "@/lib/shifts";
-const mount = () =>
+const mount = (onClosed = vi.fn()) =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -50,6 +53,7 @@ const mount = () =>
         }
         mode="end"
         onClose={() => {}}
+        onClosed={onClosed}
       />
     </QueryClientProvider>,
   );
@@ -58,6 +62,7 @@ beforeEach(() => {
   mocks.durable = null;
   mocks.sync.mockResolvedValue(undefined);
   mocks.close.mockResolvedValue({ status: "closed" });
+  mocks.email.mockResolvedValue({ sent: 1, failed: 0 });
 });
 afterEach(() => {
   cleanup();
@@ -95,12 +100,45 @@ it("never fetches a financial summary and submits all four independent declarati
       null,
     ),
   );
+  await waitFor(() => expect(mocks.email).toHaveBeenCalledWith({ data: { shiftId: "s" } }));
 });
 it("blocks closing while an offline sale still needs synchronization", () => {
   mocks.operations = [sale()];
   mount();
   expect(screen.getByRole("alert")).toHaveTextContent("Sync or resolve");
   expect(screen.getByRole("button", { name: "Submit & End Shift" })).toBeDisabled();
+});
+it("keeps a committed closure successful when email fails, including the sign-out callback", async () => {
+  const closed = vi.fn();
+  mocks.email.mockRejectedValueOnce(new Error("Provider unavailable"));
+  mount(closed);
+  for (const label of [
+    "Physical cash counted (TZS)",
+    "Mobile money received (TZS)",
+    "Card payments (TZS)",
+    "Bank transfers (TZS)",
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit & End Shift" }));
+  await waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(mocks.close).toHaveBeenCalledOnce();
+  expect(mocks.email).toHaveBeenCalledOnce();
+});
+it("does not send an email or finish sign-out when closure is rejected", async () => {
+  const closed = vi.fn();
+  mocks.close.mockRejectedValueOnce(new Error("Closure rejected"));
+  mount(closed);
+  for (const label of [
+    "Physical cash counted (TZS)",
+    "Mobile money received (TZS)",
+    "Card payments (TZS)",
+    "Bank transfers (TZS)",
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit & End Shift" }));
+  await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+  expect(mocks.email).not.toHaveBeenCalled();
+  expect(closed).not.toHaveBeenCalled();
 });
 
 function sale(

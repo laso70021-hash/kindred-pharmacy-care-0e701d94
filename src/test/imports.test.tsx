@@ -1,4 +1,5 @@
 vi.mock('@/lib/public-product-images.functions',()=>({detectPublicProductImages:vi.fn()}));
+vi.mock('@/lib/tmda-reference.functions',()=>({enrichTmdaImport:vi.fn(async({data}:{data:{rows:Record<string,string>[]}})=>({rows:data.rows,evidence:[],warnings:[]}))}));
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';

@@ -90,13 +90,21 @@ export interface DailySale {
   id: string;
   number: string;
   total: number;
+  tax?: number;
   at: string;
   userId: string | null;
   customerId: string | null;
   method: string;
   status: string;
   shiftId: string | null;
-  items: { productId: string; name?: string; amount: number; quantity: number }[];
+  items: {
+    productId: string;
+    name?: string;
+    amount: number;
+    quantity: number;
+    unitCost?: number | null;
+    totalCost?: number | null;
+  }[];
 }
 export interface DailyPayment {
   id: string;
@@ -112,8 +120,94 @@ export interface DailyDashboardData {
   payments: DailyPayment[];
   team: boolean;
   salesAllowed: boolean;
+  profitAllowed?: boolean;
   prescriptions: { pending: number; dispensed: number };
   deliveries: { id: string; label: string; status: string; createdAt: string; updatedAt: string }[];
+}
+/** Gross profit uses recorded sale costs and proportionally allocated invoice discounts. */
+export function dailyProductProfit(sales: DailySale[], names = new Map<string, string>()) {
+  const products = new Map<
+    string,
+    { id: string; name: string; revenue: bigint; cost: bigint; complete: boolean }
+  >();
+  const cents = (value: number) => BigInt(Math.round(value * 100));
+  let missingLines = 0;
+  for (const sale of sales) {
+    if (["refunded", "cancelled", "rejected", "draft", "pending", "void"].includes(sale.status))
+      continue;
+    const weights = sale.items.map((item) =>
+      Number.isFinite(item.amount) && item.amount >= 0 ? cents(item.amount) : 0n,
+    );
+    const gross = weights.reduce((sum, value) => sum + value, 0n);
+    const tax = sale.tax ?? 0;
+    const net =
+      Number.isFinite(sale.total) && Number.isFinite(tax) && tax >= 0 && sale.total >= tax
+        ? cents(sale.total - tax)
+        : null;
+    const invoiceValid = sale.items.every(
+      (item) =>
+        Number.isFinite(item.amount) &&
+        item.amount >= 0 &&
+        Number.isFinite(item.quantity) &&
+        item.quantity >= 0,
+    );
+    const allocated = weights.map((weight) =>
+      net !== null && gross > 0n ? (net * weight) / gross : 0n,
+    );
+    if (net !== null && gross > 0n) {
+      let remainder = net - allocated.reduce((sum, value) => sum + value, 0n);
+      const order = weights
+        .map((weight, index) => ({ index, remainder: (net * weight) % gross }))
+        .sort((a, b) =>
+          a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
+        );
+      for (const item of order)
+        if (remainder-- > 0n) allocated[item.index] = allocated[item.index]! + 1n;
+    }
+    for (const [index, item] of sale.items.entries()) {
+      const row = products.get(item.productId) ?? {
+        id: item.productId,
+        name: item.name || names.get(item.productId) || "Unnamed recorded product",
+        revenue: 0n,
+        cost: 0n,
+        complete: true,
+      };
+      const known =
+        invoiceValid &&
+        net !== null &&
+        (gross > 0n || net === 0n) &&
+        Number.isFinite(item.amount) &&
+        item.amount >= 0 &&
+        Number.isFinite(item.quantity) &&
+        item.quantity >= 0 &&
+        (item.totalCost != null
+          ? Number.isFinite(item.totalCost) && item.totalCost >= 0
+          : item.unitCost != null && Number.isFinite(item.unitCost) && item.unitCost >= 0);
+      if (!known) {
+        row.complete = false;
+        missingLines++;
+      } else {
+        row.revenue += allocated[index] ?? 0n;
+        row.cost += cents(item.totalCost ?? item.unitCost! * item.quantity);
+      }
+      products.set(item.productId, row);
+    }
+  }
+  return {
+    missingLines,
+    incompleteProducts: [...products.values()].filter((row) => !row.complete).length,
+    products: [...products.values()]
+      .filter((row) => row.complete)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        revenue: Number(row.revenue) / 100,
+        cost: Number(row.cost) / 100,
+        profit: Number(row.revenue - row.cost) / 100,
+      }))
+      .sort((a, b) => b.profit - a.profit || a.name.localeCompare(b.name))
+      .slice(0, 10),
+  };
 }
 export function dailySalesByUser(sales: DailySale[], permittedUserIds: readonly string[] = []) {
   const users = new Map<string, { id: string; total: number; transactions: number }>();
@@ -126,7 +220,8 @@ export function dailySalesByUser(sales: DailySale[], permittedUserIds: readonly 
     users.set(id, row);
   }
   for (const id of new Set(permittedUserIds)) {
-    if (id && id !== "unassigned" && !users.has(id)) users.set(id, { id, total: 0, transactions: 0 });
+    if (id && id !== "unassigned" && !users.has(id))
+      users.set(id, { id, total: 0, transactions: 0 });
   }
   return [...users.values()]
     .sort((a, b) => b.total - a.total)

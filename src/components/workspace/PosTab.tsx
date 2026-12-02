@@ -19,6 +19,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { Empty, Field, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from "./ws-ui";
 import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
+import { posAvailableStock } from "@/lib/pos-stock";
+import { usePosSounds } from "@/hooks/usePosSounds";
 
 const METHODS = [
   { v: "cash", l: "Cash" },
@@ -38,7 +40,13 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const offline = useOffline(),
     online = useOnline();
   const qc = useQueryClient();
-  const { products, branches, branch, setBranch, key } = useInventoryScope(ws, true);
+  const playSound = usePosSounds();
+  const { products, batches, branches, branch, setBranch, key } = useInventoryScope(
+    ws,
+    true,
+    true,
+    15_000,
+  );
   const { data: sales = [] } = useQuery({
     queryKey: key("sales", branch),
     queryFn: () => WorkspaceService.getSales(pid, branch ? [branch] : []),
@@ -60,7 +68,11 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const shiftState = useShiftState(pid, auth.user?.id ?? "", ws.active_branch_id ?? null);
   const readOnly = isReadOnly(ws.status, ws.role);
 
-  const stockHere = (p: (typeof products)[number]) => p.stock_by_branch[branch] || 0;
+  const available = useMemo(
+    () => posAvailableStock(products, batches, branch),
+    [products, batches, branch],
+  );
+  const stockHere = (p: (typeof products)[number]) => available.get(p.id) ?? 0;
   const shown = products.filter(
     (p) =>
       p.is_active &&
@@ -77,19 +89,30 @@ export function PosTab({ ws }: { ws: Workspace }) {
   const add = (id: string, d: number) => {
     const p = byId.get(id);
     if (!p) return;
+    const current = cart.find((line) => line.id === id)?.qty ?? 0;
+    if (d > 0 && current >= stockHere(p)) {
+      toast.error(`No more ${p.name} in this branch`);
+      return;
+    }
     setCart((c) => {
       const cur = c.find((l) => l.id === id)?.qty || 0;
       const next = Math.min(stockHere(p), cur + d);
-      if (d > 0 && next === cur) toast.error(`No more ${p.name} in this branch`);
       if (next <= 0) return c.filter((l) => l.id !== id);
       return cur
         ? c.map((l) => (l.id === id ? { ...l, qty: next } : l))
         : [...c, { id, qty: next }];
     });
+    if (d > 0) playSound("add");
   };
   useEffect(() => setCart([]), [branch]);
 
   const checkout = async () => {
+    if (cart.some((line) => line.qty > (available.get(line.id) ?? 0))) {
+      toast.error(
+        "Stock changed. Remove unavailable products or reduce their quantities before charging.",
+      );
+      return;
+    }
     if (method === "cash" && tendered && change === null) {
       toast.error("Cash given is less than the total");
       return;
@@ -108,7 +131,10 @@ export function PosTab({ ws }: { ws: Workspace }) {
         pharmacyId: pid,
         branchId: branch,
         kind: "sale",
-        ...(shiftState.mine && (shiftState.mine.branch_id===branch||shiftState.mine.branch_id===null) ? {shiftId:shiftState.mine.id} : {}),
+        ...(shiftState.mine &&
+        (shiftState.mine.branch_id === branch || shiftState.mine.branch_id === null)
+          ? { shiftId: shiftState.mine.id }
+          : {}),
         payload: {
           items: cart.map((l) => ({
             product_id: l.id,
@@ -124,6 +150,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
         summary: `Sale · ${cart.reduce((n, l) => n + l.qty, 0)} items · TZS ${formatNumber(total)} (${open.find((b) => b.id === branch)?.name ?? ""})`,
       });
       const queued = saved.status !== "synced";
+      playSound("charge");
       const saleId = saved.serverId ?? saved.id;
       if (deliver && queued)
         toast.info(
@@ -258,9 +285,22 @@ export function PosTab({ ws }: { ws: Workspace }) {
                       className={`${cardCls} w-full overflow-hidden text-left flex flex-col disabled:opacity-50 hover:border-blue-400 transition-colors`}
                     >
                       <div className="h-20 sm:h-24 bg-slate-100 flex items-center justify-center w-full">
-                        {<ProductImage product={p} src={p.image_src} showCredit={false} />}
+                        <ProductImage
+                          product={p}
+                          src={p.image_src}
+                          showCredit={false}
+                          fallback={
+                            <img
+                              src="/images/pos-medicine-fallback.png"
+                              alt=""
+                              aria-hidden="true"
+                              loading="lazy"
+                              className="w-full h-full object-contain opacity-50"
+                            />
+                          }
+                        />
                       </div>
-                      <div className="p-2 space-y-0.5">
+                      <div className="w-full p-2 space-y-0.5 text-center">
                         <div className="font-bold text-xs leading-tight break-words">
                           {p.name} {p.strength}
                         </div>

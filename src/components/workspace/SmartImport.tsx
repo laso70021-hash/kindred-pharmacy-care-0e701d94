@@ -39,9 +39,27 @@ import { SmartImportReadiness } from "./SmartImportReadiness";
 import { SmartImportDateInput } from "./SmartImportDateInput";
 import { smartDraftKey, readSmartDraft, writeSmartDraft } from "@/lib/smart-import-draft";
 import { Modal, ghostBtn, primaryBtn } from "./ws-ui";
+import {
+  unavailableCell,
+  editCompletionRow,
+  claimCompletions,
+  cellKey,
+  hasCellValue,
+  type RowHints,
+  type OwnedCells,
+} from "@/lib/smart-cell-completion";
 import "./smart-import.css";
 
-export default function SmartImport({ ws }: { ws: Workspace }) {
+export default function SmartImport({
+  ws,
+  autoPrepare = false,
+}: {
+  ws: Workspace;
+  autoPrepare?: boolean;
+}) {
+  const preparing = useRef<string | null>(null);
+  const ownedCells = useRef<OwnedCells>({});
+  const [cellHints, setCellHints] = useState<RowHints[]>([]);
   const query = useQueryClient();
   const { user } = useAuth();
   const { data: branches = [] } = useQuery({
@@ -105,6 +123,8 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
   }, []);
   useEffect(() => {
     setRows([]);
+    ownedCells.current = {};
+    setCellHints([]);
     setChanges([]);
     setIssues([]);
     setSources([]);
@@ -128,6 +148,7 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     }
     if (saved) {
       setRows(saved.rows);
+      ownedCells.current = saved.ownedCells ?? {};
       setSources(saved.sources);
       setChanges(saved.changes);
       setExcluded(new Set(saved.excluded));
@@ -157,6 +178,7 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
         task,
         operations,
         updatedAt: new Date().toISOString(),
+        ownedCells: ownedCells.current,
       });
     } catch {
       setMessage(
@@ -178,7 +200,26 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
       const result = await validate({ data: { ...context, mode: nextMode, rows: next } });
       if (current(key) && stamp === version.current && request === validation.current) {
         setRows(result.rows);
+        if (result.cellHints)
+          setCellHints((previous) =>
+            result.cellHints.map((hints, index) =>
+              Object.fromEntries(
+                Object.entries(hints).map(([column, hint]) => [
+                  column,
+                  hint.kind === "unavailable" && previous[index]?.[column]?.kind === "suggested"
+                    ? previous[index]![column]!
+                    : hint,
+                ]),
+              ),
+            ),
+          );
+        if (result.completionEvidence?.length) {
+          ownedCells.current = claimCompletions(ownedCells.current, result.completionEvidence);
+          setChanges((previous) => [...previous, ...result.completionEvidence]);
+        }
         setIssues(result.issues);
+        if (result.referenceWarnings?.length)
+          setWarnings((previous) => [...new Set([...previous, ...result.referenceWarnings])]);
         if (result.normalizations?.length)
           setChanges((previous) => [...previous, ...result.normalizations]);
       }
@@ -261,7 +302,9 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     setOperations(transforms);
     for (let start = 0; start < next.length; start += 40) {
       if (!current(key)) return null;
-      setBusy(`AI Fix: ${start + 1}–${Math.min(start + 40, next.length)} of ${next.length}`);
+      setBusy(
+        `AI Fix: TMDA verification and correction · ${start + 1}–${Math.min(start + 40, next.length)} of ${next.length}`,
+      );
       const result = await autofill({
         data: {
           ...context,
@@ -272,10 +315,29 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
       });
       if (!current(key)) return null;
       next.splice(start, result.rows.length, ...result.rows);
+      if (result.cellHints)
+        setCellHints((previous) => {
+          const hints = [...previous];
+          hints.splice(start, result.cellHints.length, ...result.cellHints);
+          return hints;
+        });
+      ownedCells.current = claimCompletions(
+        ownedCells.current,
+        result.evidence.map((change) => ({ ...change, row: change.row + start })),
+      );
       evidence.push(...result.evidence.map((change) => ({ ...change, row: change.row + start })));
       notes.push(...result.warnings);
     }
     if (!current(key)) return null;
+    ownedCells.current = claimCompletions(
+      ownedCells.current,
+      initialChanges.filter(
+        (change) =>
+          /^(System-generated internal SKU|Configured product default|Dosage form explicitly|Strength explicitly|Parenthetical text)/.test(
+            change.source,
+          ) && next[change.row - 2]?.[change.field] === change.value,
+      ),
+    );
     setRows(next);
     setChanges(evidence);
     setReviewed(false);
@@ -284,8 +346,9 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     await check(next);
     return next;
   };
-  const load = async () => {
-    if (!branch || !files.length || busy) return;
+  const load = async (inputFiles = files) => {
+    if (!branch || !inputFiles.length || busy || preparing.current === scope.current) return;
+    preparing.current = scope.current;
     const key = scope.current,
       next: EntryRow[] = [],
       names: string[] = [],
@@ -302,10 +365,12 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     setReviewed(false);
     setConfirm(false);
     setRows([]);
+    ownedCells.current = {};
+    setCellHints([]);
     setChanges([]);
     setExcluded(new Set());
     try {
-      for (const [fileIndex, file] of files.entries()) {
+      for (const [fileIndex, file] of inputFiles.entries()) {
         if (!current(key)) return;
         try {
           const table = await readSmartTable(file);
@@ -395,6 +460,7 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
       if (current(key))
         setMessage(error instanceof Error ? error.message : "Could not prepare the import.");
     } finally {
+      if (preparing.current === key) preparing.current = null;
       if (current(key)) setBusy("");
     }
   };
@@ -403,7 +469,22 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     validation.current++;
     setValidating(true);
     setReviewed(false);
-    setRows((all) => all.map((row, i) => (i === index ? { ...row, [column]: value } : row)));
+    const original = rows[index];
+    if (!original) return;
+    const edited = editCompletionRow(original, index, column, value, ownedCells.current);
+    ownedCells.current = edited.owned;
+    setRows((all) => all.map((row, i) => (i === index ? edited.row : row)));
+    setCellHints((all) => all.map((hints, i) => (i === index ? {} : hints)));
+    setChanges((all) => [
+      ...all,
+      {
+        row: index + 2,
+        field: column,
+        original: original[column] ?? "",
+        value,
+        source: "User entry",
+      },
+    ]);
   };
   const selected = rows.filter((_, index) => !excluded.has(index));
   const rememberCurrent = async () => {
@@ -465,6 +546,8 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
         `${result.successful_count} records imported. ${excluded.size} rows were excluded.${memoryNote}`,
       );
       setRows([]);
+      ownedCells.current = {};
+      setCellHints([]);
       setFiles([]);
       setChanges([]);
       setConfirm(false);
@@ -484,7 +567,11 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
     <section className="bi">
       <div>
         <h2>Smart Import</h2>
-        <p>Upload or scan → extract → AI Fix → review → validate → approve import.</p>
+        <p>
+          {autoPrepare
+            ? "Upload or scan → automatic extraction → TMDA correction → review → approve inventory import."
+            : "Upload or scan → extract → AI Fix → review → validate → approve import."}
+        </p>
       </div>
       <div className="bi-task">
         <label htmlFor="smart-task">Task for this upload</label>
@@ -609,15 +696,22 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
               disabled={!branch || !!busy}
               onChange={(event) => {
                 const selectedFiles = Array.from(event.target.files ?? []);
-                setFiles((all) => [...all, ...selectedFiles]);
+                setFiles((all) => (autoPrepare ? selectedFiles : [...all, ...selectedFiles]));
                 if (selectedFiles.length) {
                   setMessage("");
                   setWarnings([]);
                 }
                 event.target.value = "";
+                if (autoPrepare && selectedFiles.length) void load(selectedFiles);
               }}
             />
             <strong>PDF, images, Word, Excel, CSV and text</strong>
+            {autoPrepare && (
+              <small>
+                AI reads the document and corrects verified medicine details from TMDA
+                automatically. Originals stay in correction history.
+              </small>
+            )}
           </label>
           <button disabled={!branch || !!busy} onClick={() => setCamera(true)}>
             Scan pages with camera
@@ -649,11 +743,13 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
           onComplete={(scans) => {
             setFiles((all) => [...all, ...scans]);
             setCamera(false);
+            if (autoPrepare && scans.length) void load(scans);
           }}
           onClose={() => setCamera(false)}
           onCapture={(file) => {
             setFiles((all) => [...all, file]);
             setCamera(false);
+            if (autoPrepare) void load([file]);
           }}
         />
       )}
@@ -698,8 +794,12 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
             </span>
           </div>
           <p>
-            Cost, selling price, expiry, quantity and batch numbers are preserved by AI Fix.
-            Generated barcodes are internal store identifiers.
+            Supplied values, including zero, are preserved. Missing Brand and Generic Name copy
+            Name; batch defaults to branch code plus year; expiry defaults to three years from
+            import (MM/DD/YYYY); Supplier defaults to the business name. Generated batch codes and
+            expiry dates are defaults—verify the package before receiving stock. A business stock
+            source without a supplier record is retained in product notes. Generated barcodes are
+            internal store identifiers.
           </p>
           <SmartImportFillTools
             rows={rows}
@@ -707,6 +807,9 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
             excluded={excluded}
             busy={!!busy}
             onApply={(next, evidence, operation) => {
+              for (const change of evidence)
+                delete ownedCells.current[cellKey(change.row - 2, change.field)];
+              setCellHints([]);
               version.current++;
               setRows(next);
               setChanges((previous) => [...previous, ...evidence]);
@@ -801,11 +904,20 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
                         change = [...changes]
                           .reverse()
                           .find((change) => change.row === index + 2 && change.field === column);
+                      const hint = cellHints[index]?.[column] ?? unavailableCell(column);
+                      const blank = !hasCellValue(row[column]);
+                      const cellText = busy
+                        ? "Checking verified references�"
+                        : hint.kind === "suggested"
+                          ? `Suggested: ${hint.candidates.join(" or ")}`
+                          : hint.reason;
                       return (
                         <td
                           key={column}
                           className={error ? "bi-err" : change ? "bi-ai" : ""}
-                          title={error || change?.source || sources[index]}
+                          title={[error, hint.source, hint.reason, change?.source || sources[index]]
+                            .filter(Boolean)
+                            .join(" � ")}
                         >
                           {column === "expiry_date" ? (
                             <SmartImportDateInput
@@ -825,7 +937,7 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
                                 edit(index, column, event.target.value);
                               }}
                             >
-                              <option value="">Unknown</option>
+                              <option value="">{cellText}</option>
                               <option value="true">Yes</option>
                               <option value="false">No</option>
                             </select>
@@ -836,9 +948,13 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
                               disabled={!!busy}
                               readOnly={column === "branch_code"}
                               value={row[column] ?? ""}
-                              placeholder={column === "expiry_date" ? "YYYY-MM-DD" : undefined}
+                              placeholder={cellText}
+                              className={hint.kind === "suggested" ? "bi-cell-suggestion" : ""}
                               onChange={(event) => edit(index, column, event.target.value)}
                             />
+                          )}
+                          {blank && column === "expiry_date" && (
+                            <small className="bi-cell-reason">{cellText}</small>
                           )}
                         </td>
                       );
@@ -964,6 +1080,8 @@ export default function SmartImport({ ws }: { ws: Workspace }) {
                   /* The in-memory draft can still be cleared. */
                 }
                 setRows([]);
+                ownedCells.current = {};
+                setCellHints([]);
                 setChanges([]);
                 setIssues([]);
                 setReviewed(false);

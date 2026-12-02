@@ -44,7 +44,13 @@ export default defineConfig({
             url,
             revision: process.env["VERCEL_GIT_COMMIT_SHA"] || String(Date.now()),
           })),
-          globPatterns: ["**/*.{js,css,woff2,png,jpg,svg,ico,webmanifest}", "offline.html"],
+          globPatterns: [
+            "**/*.{js,css,woff2,png,jpg,svg,ico,webmanifest}",
+            "offline.html",
+            "audio/pos-*.mp3",
+          ],
+          // The supplied full-size POS fallback uses the image runtime cache after first view.
+          globIgnores: ["**/images/pos-medicine-fallback.png"],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -85,7 +91,7 @@ export default defineConfig({
   // Lovable's own builds ignore this and keep their Cloudflare target.
   ...(process.env["NETLIFY"] ? { nitro: { preset: "netlify" } } : {}),
   ...(process.env["VERCEL"] ? { nitro: { preset: "vercel" } } : {}),
-  ...(process.env["LOCAL_PREVIEW"] === '1' ? { nitro: { preset: 'node-server' } } : {}),
+  ...(process.env["LOCAL_PREVIEW"] === "1" ? { nitro: { preset: "node-server" } } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

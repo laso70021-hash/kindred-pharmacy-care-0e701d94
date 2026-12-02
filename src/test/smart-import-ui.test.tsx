@@ -47,7 +47,7 @@ afterEach(() => {
 });
 describe("Smart Import review flow", () => {
   it.each(["pdf", "png"])(
-    "extracts %s through the strict document API into the review sheet without importing",
+    "automatically extracts %s through the strict document API into the review sheet without importing",
     async (extension) => {
       const row = productProposalSchema.parse({
         existing_product_id: null,
@@ -102,14 +102,25 @@ describe("Smart Import review flow", () => {
         warnings: [],
         issues: [],
       }));
-      mocks.validate.mockImplementation(async ({ data }) =>
-        validateSmartRows(data.rows, [], {}, "MAIN", data.mode),
-      );
+      mocks.validate.mockImplementation(async ({ data }) => ({
+        ...validateSmartRows(data.rows, [], {}, "MAIN", data.mode),
+        cellHints: [
+          {
+            generic_name: {
+              kind: "suggested",
+              reason: "Multiple catalogue variants",
+              candidates: ["Candidate ingredient"],
+              source: "TMDA reference",
+            },
+          },
+        ],
+      }));
       mocks.commit.mockResolvedValue({ status: "completed", successful_count: 1 });
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
         <QueryClientProvider client={client}>
           <SmartImport
+            autoPrepare
             ws={
               {
                 id: "00000000-0000-4000-8000-000000000001",
@@ -129,11 +140,15 @@ describe("Smart Import review flow", () => {
           ],
         },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Read and prepare data" }));
       await screen.findByLabelText("Smart row 1 description");
       expect(mocks.start.mock.calls[0]?.[0].data).not.toHaveProperty("mode");
       await waitFor(() => expect(screen.queryByText(/AI Fix: /)).not.toBeInTheDocument());
       expect(screen.getAllByRole("columnheader")).toHaveLength(22);
+      expect(screen.getByLabelText("Smart row 1 generic_name")).toHaveValue("");
+      expect(screen.getByLabelText("Smart row 1 generic_name")).toHaveAttribute(
+        "placeholder",
+        "Suggested: Candidate ingredient",
+      );
       expect(screen.getByLabelText("Smart row 1 cost_price")).toHaveValue("0");
       expect(screen.getByLabelText("Smart row 1 selling_price")).toHaveValue("5");
       expect(screen.getByLabelText("Smart row 1 expiry_date")).toHaveValue("");

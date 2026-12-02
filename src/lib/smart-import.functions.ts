@@ -52,13 +52,46 @@ export const validateSmartImport = createServerFn({ method: "POST" })
       data.pharmacyId,
       data.branchId,
     );
-    return validateSmartRows(
+    const { autofillInventoryRows, createInventorySkuAllocator } =
+      await import("./inventory-import");
+    const proposed = autofillInventoryRows(
       data.rows as EntryRow[],
+      repo.products,
+      repo.references,
+      createInventorySkuAllocator([...repo.products, ...(data.rows as EntryRow[])]),
+    );
+    const { completeTmdaMedicineDetails, getTmdaReference } =
+      await import("./tmda-reference.server");
+    await completeTmdaMedicineDetails(proposed);
+    const { catalogue } = await getTmdaReference();
+    const { planCellCompletion } = await import("./smart-cell-completion");
+    const completion = planCellCompletion(
+      data.rows as EntryRow[],
+      proposed,
+      repo.products,
+      repo.references,
+      catalogue,
+      repo.branchCode,
+      { businessName: repo.access.business?.name ?? "" },
+    );
+    const checked = validateSmartRows(
+      completion.rows,
       repo.products,
       repo.references,
       repo.branchCode,
       data.mode,
+      repo.access.business?.name ?? "",
     );
+    const { validateTmdaMedicineDetails } = await import("./tmda-reference.server");
+    return {
+      ...checked,
+      cellHints: completion.hints,
+      completionEvidence: completion.evidence,
+      referenceWarnings: [
+        ...proposed.warnings,
+        ...(await validateTmdaMedicineDetails(checked.rows)),
+      ],
+    };
   });
 
 export const autofillSmartImport = createServerFn({ method: "POST" })
@@ -95,6 +128,8 @@ export const autofillSmartImport = createServerFn({ method: "POST" })
       data.reservedBarcodes,
     );
     const { suggestImportCategory } = await import("./import-suggestions.functions");
+    const { completeTmdaMedicineDetails } = await import("./tmda-reference.server");
+    await completeTmdaMedicineDetails(result);
     const { completeVerifiedMedicineDetails } = await import("./smart-import-reference.server");
     await completeVerifiedMedicineDetails(result);
     const cache = new Map<string, string | null>();
@@ -104,7 +139,14 @@ export const autofillSmartImport = createServerFn({ method: "POST" })
         repo.references["category_name"]?.some((ref) => ref.value === row["category_name"])
       )
         continue;
-      const details = ["name", "generic_name", "brand_name", "dosage_form", "strength"]
+      const details = [
+        "name",
+        "generic_name",
+        "brand_name",
+        "dosage_form",
+        "strength",
+        "description",
+      ]
         .map((key) => row[key] ?? "")
         .join(" / ");
       if (!cache.has(details)) {
@@ -135,17 +177,31 @@ export const autofillSmartImport = createServerFn({ method: "POST" })
         row["category_name"] = name;
       }
     }
+    const { getTmdaReference } = await import("./tmda-reference.server");
+    const { catalogue } = await getTmdaReference();
+    const { planCellCompletion } = await import("./smart-cell-completion");
+    const completion = planCellCompletion(
+      data.rows as EntryRow[],
+      result,
+      repo.products,
+      repo.references,
+      catalogue,
+      repo.branchCode,
+      { businessName: repo.access.business?.name ?? "" },
+    );
     const checked = validateSmartRows(
-      result.rows,
+      completion.rows,
       repo.products,
       repo.references,
       repo.branchCode,
       data.mode,
+      repo.access.business?.name ?? "",
     );
     return {
       ...result,
       ...checked,
-      evidence: [...result.evidence, ...checked.normalizations],
+      cellHints: completion.hints,
+      evidence: [...completion.evidence, ...checked.normalizations],
     };
   });
 
@@ -170,6 +226,7 @@ export const commitSmartImport = createServerFn({ method: "POST" })
       repo.references,
       repo.branchCode,
       data.mode,
+      repo.access.business?.name ?? "",
     );
     if (checked.issues.length)
       throw new Error(

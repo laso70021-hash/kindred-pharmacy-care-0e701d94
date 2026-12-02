@@ -76,6 +76,7 @@ beforeEach(() => {
     payments: [],
     salesAllowed: true,
     team: true,
+    profitAllowed: true,
     prescriptions: { pending: 0, dispensed: 0 },
     deliveries: [],
   };
@@ -176,4 +177,20 @@ it("formats supplier order averages as currency rather than overflowing the metr
   mount({ business_type: "supplier" });
   await screen.findByRole("heading", { name: "Average order" });
   expect(screen.getByText("TZS 33.33")).toBeTruthy();
+});
+
+it("renders recorded-cost profit results instead of a permanent unavailable placeholder", async () => {
+  mocks.data!.sales[0]!.items = [
+    { productId: "p", name: "Recorded product", amount: 100, quantity: 2, unitCost: 10 },
+  ];
+  mount();
+  await screen.findByRole("heading", { name: "Top Products by Profit" });
+  expect(screen.queryByText(/Reliable cost-at-sale snapshots are not recorded/)).toBeNull();
+  expect(screen.getByText(/Gross profit after invoice discounts/)).toBeInTheDocument();
+});
+it("hides profit when the server denies buying-price access even for a browser owner role", async () => {
+  mocks.data!.profitAllowed = false;
+  mount();
+  await screen.findByTestId("daily-workspace-dashboard");
+  expect(screen.queryByRole("heading", { name: "Top Products by Profit" })).toBeNull();
 });

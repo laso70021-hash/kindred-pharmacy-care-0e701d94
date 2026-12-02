@@ -1,6 +1,6 @@
 Implement employee shift scheduling in the existing Afyadawa project. Current employee_shifts records actual attendance, not a future roster. Preserve manual start/end, counted-cash reconciliation, sales links and attendance history.
 
-Backend required (Lovable-managed schema):
+Backend required (maintained directly through repository migrations and connected Supabase tools):
 - Tenant and branch scoped dated roster entries, assigned employee, local business timezone, start/end instants and working/OFF/leave/cancelled status. Store an optional morning/afternoon/evening/night label independently of time.
 - Support recurring weekly working days, different daily times, rotating patterns anchored to a date, explicit weekly OFF days and date-specific leave/OFF exceptions. Expand recurrences to dated occurrences with a bounded range and idempotency keys.
 - Validate employee membership and branch access, end after start, overnight shifts, DST handling, overlapping working assignments and leave conflicts server-side. Do not alter business opening hours from employee preferences.
@@ -16,4 +16,4 @@ UI acceptance:
 
 Verification: cross-tenant and cross-branch denial; staff cannot write; concurrent edit conflict; recurrence idempotency; overnight and DST; rotations and exceptions; leave overlap; notification deduplication/cancellation; no attendance side effects; weekly/monthly mobile layout; real authenticated owner and employee read/write flows.
 
-After Lovable applies its schema and backend, expose the actual API contracts so the repository UI can be integrated and tested. Do not mark scheduling complete with client-only local storage or static sample rows.
+After the schema and backend are applied and verified directly, expose the actual API contracts so the repository UI can be integrated and tested. Do not mark scheduling complete with client-only local storage or static sample rows.
