@@ -18,7 +18,6 @@ const branch: WsBranch = {
   phone: '',
   is_main: true,
   is_active: true,
-  manager_id: null,
 };
 
 const catalogue: EntryRow[] = [
