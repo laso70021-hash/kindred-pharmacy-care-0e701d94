@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ShiftPushSettings } from "@/components/workspace/ShiftPushSettings";
 const mock = vi.hoisted(() => ({
@@ -52,11 +52,10 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
-it("requests permission only on explicit enable and saves the native browser subscription", async () => {
+it("automatically requests browser permission and saves the native subscription", async () => {
   render(<ShiftPushSettings userId="employee" />);
-  expect(mock.permission).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Enable shift push reminders" }));
-  await screen.findByRole("button", { name: "Disable shift push on this device" });
+  await screen.findByText("Push notifications enabled");
+  expect(screen.queryByRole("button")).toBeNull();
   expect(mock.permission).toHaveBeenCalledOnce();
   expect(mock.save).toHaveBeenCalledWith(subscription.toJSON());
   expect(localStorage.getItem("owner")).toBe("employee");
@@ -65,8 +64,8 @@ it("requests permission only on explicit enable and saves the native browser sub
 it("shows permission denial without creating a subscription", async () => {
   mock.permission.mockResolvedValue("denied");
   render(<ShiftPushSettings userId="employee" />);
-  fireEvent.click(screen.getByRole("button", { name: "Enable shift push reminders" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Allow notifications");
+  await waitFor(() => expect(mock.permission).toHaveBeenCalledOnce());
+  expect(await screen.findByText(/Email reminders need no activation/)).toBeVisible();
   expect(mock.register).not.toHaveBeenCalled();
   expect(mock.save).not.toHaveBeenCalled();
 });
@@ -75,14 +74,15 @@ it("invalidates a previous account’s device before enabling a new account", as
   mock.current.mockResolvedValue(subscription);
   render(<ShiftPushSettings userId="employee" />);
   await waitFor(() => expect(mock.unsubscribe).toHaveBeenCalledOnce());
-  expect(localStorage.getItem("owner")).toBeNull();
+  await screen.findByText("Push notifications enabled");
+  expect(localStorage.getItem("owner")).toBe("employee");
   expect(mock.remove).not.toHaveBeenCalled();
 });
 
 it("automatically verifies and enables push when permission was already granted", async () => {
   vi.stubGlobal("Notification", { permission: "granted", requestPermission: mock.permission });
   render(<ShiftPushSettings userId="employee" />);
-  expect(await screen.findByRole("status")).toHaveTextContent("Push notifications enabled");
+  expect(await screen.findByText("Push notifications enabled")).toBeVisible();
   expect(mock.permission).not.toHaveBeenCalled();
   expect(mock.save).toHaveBeenCalledWith(subscription.toJSON());
 });
