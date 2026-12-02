@@ -8,6 +8,9 @@ const suggest=vi.hoisted(()=>vi.fn(async()=>({category:{id:'category-1',name:'An
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
 vi.mock('@/lib/import-suggestions.functions',()=>({suggestImportCategory:suggest,resolveImportReferences:vi.fn(),aiMapImportColumns:vi.fn()}));
 vi.mock('@/lib/import-photos.functions',()=>({aiMatchProductPhoto:vi.fn()}));
+const extractImg=vi.hoisted(()=>vi.fn(async()=>({supplier_name:'AfyaDist',headers:['Product Name','SKU','Unit','Selling Price','Quantity','Batch No','Expiry Date'],rows:[['Cetirizine 10mg','CET-10','tablet','300','10','B-1','2030-05-31']],error:null})));
+const enrichRows=vi.hoisted(()=>vi.fn(async()=>({patches:[],error:null})));
+vi.mock('@/lib/datamap.functions',()=>({datamapExtractImage:extractImg,datamapEnrichRows:enrichRows}));
 
 const service=vi.hoisted(()=>({
  references:vi.fn(async()=>({category_name:[{value:'Analgesics',label:'Analgesics'}],supplier_name:[]})),
@@ -80,5 +83,17 @@ describe('import category resolution',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Import 1 records'}));
   fireEvent.click(screen.getByRole('button',{name:'Confirm import'}));
   await waitFor(()=>expect(service.import).toHaveBeenCalledWith('test-pharmacy','products',[expect.objectContaining({branch_code:'002',quantity:'5',batch_number:'BATCH1'})],'products.csv'));
+ });
+ it('automatically processes product CSV upload without clicking Preview and validate',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
+  const file=new File([''],'auto.csv',{type:'text/csv'});
+  Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,quantity\nAmoxicillin 500mg,AMX500,capsule,600,0'});
+  fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
+  await screen.findByText(/DataMap processed 1 rows automatically/i);
+  expect(screen.getByLabelText('Row 2 quantity')).toHaveValue('0');
+  expect(screen.getByLabelText('Row 2 branch_code')).toHaveValue('001');
  });
 });
