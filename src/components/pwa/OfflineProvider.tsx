@@ -43,7 +43,8 @@ export function AppSplash() {
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-5 bg-white"
       role="status"
     >
-      <img src={BRAND.logoUrl} alt="Afyadawa" className="w-64 max-w-[75vw] h-auto" />
+      <img src={BRAND.logoUrl} alt="Afyadawa" className="w-64 max-w-[75vw] h-auto motion-safe:animate-pulse" />
+      <span aria-hidden="true" className="h-8 w-8 rounded-full border-[3px] border-slate-200 border-t-blue-600 motion-safe:animate-spin" />
       <p className="text-sm text-slate-500">Opening your workspace…</p>
     </div>
   );

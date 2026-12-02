@@ -1,3 +1,6 @@
+import { OrderWorkspace } from "./OrderWorkspace";
+import { OrderSharing } from "./OrderSharing";
+import { downloadExcel,orderSheet } from "@/lib/inventory-download";
 import { hasPermission } from '@/lib/access';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,6 +37,8 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
   const side = ws.business_type === 'supplier' ? 'supplier' : 'buyer';
   const qc = useQueryClient();
   const { data: orders = [], isLoading } = useQuery({ queryKey: ['wholesale', 'orders', ws.id, side, ws.access?.revision, ws.active_branch_id], queryFn: () => WholesaleService.orders(ws.id, side, ws.active_branch_id) });
+  const [creating,setCreating]=useState(()=>typeof window!=='undefined'&&window.location.hash==='#orders/new');
+  const [mergeOrder,setMergeOrder]=useState<WholesaleOrder|null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const readOnly = isReadOnly(ws.status, ws.role) || !!ws.access&&!hasPermission(ws,'procurement.manage',side==='supplier'?null:ws.active_branch_id??null,true);
@@ -60,10 +65,12 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
     } catch (err) { toast.error(errorText(err)); } finally { setBusy(null); }
   };
 
+  if(creating&&side==='buyer')return <OrderWorkspace ws={ws} initialOrder={mergeOrder} onClose={()=>{setCreating(false);setMergeOrder(null);}} onSubmitted={()=>{setCreating(false);setMergeOrder(null);refresh();}}/>;
   return (
     <div className="space-y-4">
       <SectionHeader title={side === 'supplier' ? 'Wholesale orders' : 'My supplier orders'}
         subtitle={side === 'supplier' ? 'Check the payment, confirm, then move each order through preparing, dispatch and delivery.' : 'Track each order to your door. Stock is added when you confirm you received it.'} />
+      {side==='buyer'&&!readOnly&&<button className={primaryBtn} onClick={()=>{setMergeOrder(null);setCreating(true);}}>Create order · suggested restock</button>}
       {isLoading ? <Empty>Loading orders…</Empty> : orders.length === 0 ? <Empty>No orders yet.</Empty> : orders.map((o) => (
         <div key={o.id} className={`${cardCls} p-4 space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -102,9 +109,12 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
               {o.delivery_note && <div className="text-slate-500">Note: {o.delivery_note}</div>}
             </div>)}
           <div className="flex flex-wrap gap-2">
+            {side==='buyer'&&o.status==='quote_requested'&&!readOnly&&<button className={ghostBtn} onClick={()=>{setMergeOrder(o);setCreating(true);}}>Add products to this order</button>}
+            {hasPermission(ws,'reports.export',side==='supplier'?null:o.branch_id)&&<button className={ghostBtn} onClick={async()=>{try{const fresh=await WholesaleService.exportOrder(o.id);await downloadExcel(orderSheet(fresh.items,fresh),`${fresh.reference}.xlsx`);}catch(error){toast.error(errorText(error));}}}>Download order · Excel</button>}
             <button className={ghostBtn} onClick={() => setChat(o)}><MessageCircle className="w-3.5 h-3.5" /> Chat about this order</button>
             {availableOrderDocs(o.status).map((t) => <button key={t} className={ghostBtn} onClick={() => setDoc({ o, t })}><FileText className="w-3.5 h-3.5" /> {ORDER_DOC_LABEL[t]}</button>)}
           </div>
+          <OrderSharing order={o} onRefresh={refresh}/>
           {o.supplier_note && <p className="text-xs text-slate-600">Supplier note: {o.supplier_note}</p>}
           {side === 'supplier' && o.status === 'payment_submitted' && (
             <div className="flex flex-col sm:flex-row gap-2">

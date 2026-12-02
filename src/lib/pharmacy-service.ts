@@ -1804,7 +1804,7 @@ export interface CatalogItem {
 export interface WholesaleOrder {
   id: string; order_number: string; buyer_pharmacy_id: string; buyer_name: string; supplier_id: string; supplier_name: string;
   branch_id: string | null; branch_name: string; status: 'quote_requested' | 'quoted' | 'cancelled' | 'payment_submitted' | 'confirmed' | 'preparing' | 'dispatched' | 'in_transit' | 'delivered' | 'completed' | 'rejected';
-  total_amount: number; payment_method: string; payment_reference: string | null; receipt_path: string | null;
+  revision?: number; total_amount: number; payment_method: string; payment_reference: string | null; receipt_path: string | null;
   supplier_note: string | null; created_at: string; reviewed_at: string | null;
   contact_name: string | null; contact_phone: string | null; delivery_address: string | null; delivery_note: string | null;
   items: { product_name: string; quantity: number; unit_price: number; total_price: number }[];
@@ -1814,6 +1814,17 @@ export interface SupplierContact { id: string; name: string; city: string; phone
 export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string }
 
 export class WholesaleService {
+  static async exportOrder(order:string):Promise<{buyer:string;supplier:string;branch:string;reference:string;status:string;note:string;items:import('./restock-order').OrderCartLine[]}> {
+    const {data,error}=await (supabase.rpc as any)('wholesale_order_export',{_order:order});fail(error);return data;
+  }
+
+  static async submitCart(input:{buyer:string;supplier:string;branch:string;items:{product_id:string;quantity:number;unit_price:number}[];note:string;target:string|null;revision:number|null;key:string}) {
+    const {data,error}=await (supabase.rpc as any)('submit_restock_order',{_buyer:input.buyer,_supplier:input.supplier,_branch:input.branch,_items:input.items,_note:input.note,_target:input.target,_revision:input.revision,_key:input.key});fail(error);return data as string;
+  }
+  static async readers(order:string,mark=false):Promise<{name:string;seenAt:string;revision:number;current:boolean}[]> {
+    const {data,error}=await (supabase.rpc as any)('wholesale_order_readers',{_order:order,_mark:mark});fail(error);return data??[];
+  }
+
   static async catalog(): Promise<CatalogItem[]> {
     const { data, error } = await supabase.rpc('supplier_catalog');
     fail(error);
@@ -1871,7 +1882,7 @@ export class WholesaleService {
       for (const b of br || []) branches.set(b.id, b.name);
     }
     return rows.map((r) => ({
-      id: r.id, order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
+      revision: Number(r.revision ?? 1), id: r.id, order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
       buyer_name: names.get(r.buyer_pharmacy_id) || 'Pharmacy', supplier_id: r.supplier_id,
       supplier_name: names.get(r.supplier_id) || 'Supplier', branch_id: r.branch_id,
       branch_name: r.branch_id ? branches.get(r.branch_id) || 'Branch' : '—', status: r.status,
@@ -2194,4 +2205,11 @@ export class ShiftPushService {
     const { error } = await supabase.rpc('save_shift_push_subscription', { _endpoint: subscription.endpoint, _p256dh: subscription.keys['p256dh'], _auth: subscription.keys['auth'] }); fail(error);
   }
   static async remove(endpoint: string) { const { error } = await supabase.rpc('remove_shift_push_subscription', { _endpoint: endpoint }); fail(error); }
+}
+
+/** Fresh authorized valuation, independent of UI pagination or cached product costs. */
+export class StockValueService {
+  static async load(pharmacy:string,branch:string|null,search:string):Promise<import('./restock-order').StockValueSnapshot> {
+    const {data,error}=await (supabase.rpc as any)('inventory_stock_value',{_pharmacy:pharmacy,_branch:branch,_search:search});fail(error);return data;
+  }
 }

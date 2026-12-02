@@ -33,7 +33,7 @@ const subscription = {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission: mock.permission });
+  vi.stubGlobal("Notification", { permission: "default", requestPermission: mock.permission });
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: { getRegistration: async () => ({ pushManager: { getSubscription: mock.current } }) },
@@ -77,4 +77,26 @@ it("invalidates a previous account’s device before enabling a new account", as
   await waitFor(() => expect(mock.unsubscribe).toHaveBeenCalledOnce());
   expect(localStorage.getItem("owner")).toBeNull();
   expect(mock.remove).not.toHaveBeenCalled();
+});
+
+it("automatically verifies and enables push when permission was already granted", async () => {
+  vi.stubGlobal("Notification", { permission: "granted", requestPermission: mock.permission });
+  render(<ShiftPushSettings userId="employee" />);
+  expect(await screen.findByRole("status")).toHaveTextContent("Push notifications enabled");
+  expect(mock.permission).not.toHaveBeenCalled();
+  expect(mock.save).toHaveBeenCalledWith(subscription.toJSON());
+});
+it("respects a device opt-out and never pretends a rejected subscription is enabled", async () => {
+  vi.stubGlobal("Notification", { permission: "granted", requestPermission: mock.permission });
+  localStorage.setItem("afyadawa:shift-push-disabled:employee", "true");
+  const view = render(<ShiftPushSettings userId="employee" />);
+  await waitFor(() => expect(mock.sync).toHaveBeenCalled());
+  expect(mock.publicKey).not.toHaveBeenCalled();
+  view.unmount();
+  localStorage.clear();
+  mock.save.mockRejectedValueOnce(new Error("Unsupported push service"));
+  render(<ShiftPushSettings userId="employee" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unsupported push service");
+  expect(screen.queryByText("Push notifications enabled")).toBeNull();
+  expect(mock.unsubscribe).toHaveBeenCalled();
 });

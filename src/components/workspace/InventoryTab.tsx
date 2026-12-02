@@ -1,3 +1,5 @@
+import { StockValueService } from "@/lib/pharmacy-service";
+import { downloadExcel,stockValueSheet } from "@/lib/inventory-download";
 import {useOffline} from '@/components/pwa/OfflineProvider';
 import {useOnline} from '@/hooks/useOnline';
 import { useProductSelection } from '@/hooks/useProductSelection';
@@ -41,6 +43,8 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloading,setDownloading]=useState(false);
+  const exportStock=async()=>{setDownloading(true);try{const snapshot=await StockValueService.load(pid,branch||null,q);await downloadExcel(stockValueSheet(snapshot),`stock-value-${new Date().toISOString().slice(0,10)}.xlsx`);}catch(error){toast.error(errorText(error));}finally{setDownloading(false);}};
   const [pendingDelete,setPendingDelete]=useState<{pid:string;branch:string;products:WsProduct[]}|null>(null);
   const [selectionRevision,setSelectionRevision]=useState(0);
   const [deleteReport,setDeleteReport]=useState<{pid:string;kept:number;products:{product:WsProduct;reasons:string[]}[]}|null>(null);
@@ -109,6 +113,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
           <button className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm inline-flex items-center gap-2" disabled={!canCreate} onClick={() => setEditing({})}><Plus className="w-4 h-4" /> Add Product</button>
         </div>}
       </div>
+      {buying&&hasPermission(ws,'reports.export',branch||null)&&<div><button className={ghostBtn} disabled={downloading||!online||isLoading} onClick={()=>void exportStock()}>{downloading?'Preparing download…':'Download stock value · Excel'}</button><p className="text-xs text-slate-500 mt-1">All matching batch records at recorded cost, including expired stock shown separately.</p></div>}
       {editable && branches.length === 0 && <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5 font-semibold">Add a branch first so you can receive stock into it.</div>}
       <div className="flex gap-6 border-b border-slate-200 text-sm font-semibold">
         {(['grid', 'table', 'batches'] as const).map((v) => <button key={v} onClick={() => setView(v)} className={`pb-2.5 -mb-px border-b-2 ${view === v ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{v === 'grid' ? 'Inventory' : v === 'table' ? 'Pharmacy Products' : 'Batches'}</button>)}

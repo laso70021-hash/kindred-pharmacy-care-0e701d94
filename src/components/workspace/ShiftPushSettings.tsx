@@ -15,29 +15,65 @@ export function ShiftPushSettings({ userId }: { userId: string }) {
     [enabled, setEnabled] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const preferenceKey = `afyadawa:shift-push-disabled:${userId}`;
   useEffect(() => {
     let stopped = false;
     setEnabled(false);
     setError("");
     setSupported(supportsShiftPush());
+    if (
+      supportsShiftPush() &&
+      Notification.permission === "granted" &&
+      localStorage.getItem(preferenceKey) !== "true"
+    )
+      setBusy(true);
     if (supportsShiftPush())
       void (async () => {
         try {
-          const registration = await navigator.serviceWorker.getRegistration(SHIFT_PUSH_SCOPE);
-          const subscription = await registration?.pushManager.getSubscription();
+          const oldRegistration = await navigator.serviceWorker.getRegistration(SHIFT_PUSH_SCOPE);
+          let subscription = await oldRegistration?.pushManager.getSubscription();
+          if (stopped) return;
           if (subscription && localStorage.getItem(SHIFT_PUSH_OWNER) !== userId) {
             await subscription.unsubscribe();
+            subscription = null;
             localStorage.removeItem(SHIFT_PUSH_OWNER);
-          } else if (!stopped) setEnabled(!!subscription && Notification.permission === "granted");
+          }
+          if (
+            Notification.permission === "granted" &&
+            localStorage.getItem(preferenceKey) !== "true"
+          ) {
+            const key = await ShiftPushService.publicKey();
+            if (stopped) return;
+            const registration = await registerShiftPushWorker();
+            if (stopped) return;
+            subscription =
+              (await registration.pushManager.getSubscription()) ??
+              (await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: vapidBytes(key),
+              }));
+            if (stopped) return;
+            try {
+              await ShiftPushService.save(subscription.toJSON());
+            } catch (error) {
+              await subscription.unsubscribe();
+              throw error;
+            }
+            if (stopped) return;
+            localStorage.setItem(SHIFT_PUSH_OWNER, userId);
+            setEnabled(true);
+          }
           await syncShiftPushAccount(userId);
-        } catch {
-          /* Permission is requested only by the explicit enable button. */
+        } catch (error) {
+          if (!stopped) setError(errorText(error));
+        } finally {
+          if (!stopped) setBusy(false);
         }
       })();
     return () => {
       stopped = true;
     };
-  }, [userId]);
+  }, [userId, preferenceKey]);
   const toggle = async () => {
     if (busy) return;
     setBusy(true);
@@ -51,6 +87,7 @@ export function ShiftPushSettings({ userId }: { userId: string }) {
         } finally {
           await subscription?.unsubscribe();
           localStorage.removeItem(SHIFT_PUSH_OWNER);
+          localStorage.setItem(preferenceKey, "true");
           setEnabled(false);
         }
       } else {
@@ -72,6 +109,7 @@ export function ShiftPushSettings({ userId }: { userId: string }) {
           await subscription.unsubscribe();
           throw cause;
         }
+        localStorage.removeItem(preferenceKey);
         localStorage.setItem(SHIFT_PUSH_OWNER, userId);
         await syncShiftPushAccount(userId);
         setEnabled(true);
@@ -92,6 +130,11 @@ export function ShiftPushSettings({ userId }: { userId: string }) {
         Email reminders go to your confirmed account email. Enable push on this device for reminders
         60 and 30 minutes before a scheduled shift starts.
       </p>
+      {enabled && (
+        <p role="status" className="text-xs font-semibold text-emerald-700">
+          Push notifications enabled
+        </p>
+      )}
       <button
         type="button"
         className={ghostBtn}

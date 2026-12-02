@@ -76,6 +76,7 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
     <div className="space-y-5">
       <SectionHeader title="Restock from suppliers" subtitle="Order wholesale, attach your payment proof — stock lands in your branch once the supplier confirms." />
 
+      <a href={`/pharmacy?id=${encodeURIComponent(ws.id)}#orders/new`} className={primaryBtn}>Create order workspace · suggested restock</a>
       {prefill && !current && (
         <div className={`${cardCls} p-4 space-y-3 border-blue-300`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
