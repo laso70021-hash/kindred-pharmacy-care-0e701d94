@@ -78,7 +78,7 @@ export const datamapExtractImage = createServerFn({ method: 'POST' })
     }
   });
 
-/** Bounded AI descriptive enrichment. Only returns approved descriptive fields; protected fields are stripped server-side. */
+/** Bounded AI descriptive candidates. The client stages these as suggestions only; protected fields are stripped server-side. */
 export const datamapEnrichRows = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => enrichRowsInput.parse(input))
