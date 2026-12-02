@@ -16,7 +16,7 @@ const QUICK = [
 ];
 
 /** Floating Covlo bubble: answers platform and business questions from live data on every workspace page. */
-export function CovloBubble({ ws }: { ws: Workspace }) {
+export function CovloBubble({ ws, onOpenWorkspace }: { ws: Workspace; onOpenWorkspace?:()=>void }) {
   const online = useOnline();
   const floating = useFloatingPosition();
   const [open, setOpen] = useState(false);
@@ -54,6 +54,7 @@ export function CovloBubble({ ws }: { ws: Workspace }) {
             <div className="flex-1"><div className="font-bold text-sm">Covlo AI</div><div className="text-[11px] text-blue-100">Recommendations & help for {ws.name}</div></div>
             <button aria-label="Close Covlo" onClick={() => setOpen(false)}><X className="w-4 h-4" /></button>
           </div>
+          {onOpenWorkspace&&<button type="button" className="border-b bg-indigo-50 px-4 py-2 text-left text-xs font-semibold text-indigo-700" onClick={()=>{setOpen(false);onOpenWorkspace();}}>Open voice & document workspace · saved conversations are in History</button>}
           <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
             {msgs.length === 0 && (
               <div className="space-y-2">

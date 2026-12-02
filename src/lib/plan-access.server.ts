@@ -5,7 +5,7 @@ import { canUsePlanFeature, PLAN_FEATURES, type PlanFeature } from './plan-featu
 
 /** Called only inside authenticated handlers, with the caller's RLS client. */
 export async function requirePlanFeature(sb: SupabaseClient<Database>, pharmacyId: string, feature: PlanFeature) {
-  if(feature!=='delivery'){
+  if(feature!=='delivery' && feature!=='covlo'){
     const {data:allowed,error}=await (sb.rpc as any)('has_any_business_permission',{_pharmacy:pharmacyId,_permission:'ai.use',_write:true});
     if(error||!allowed)throw new Error('AI assistance is not included in your assigned permissions.');
   }

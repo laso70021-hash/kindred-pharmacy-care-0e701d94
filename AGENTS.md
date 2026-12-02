@@ -1,33 +1,11 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+# Development ownership
 
-## What Lovable manages
-
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
-
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `add_connector` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
-<!-- LOVABLE:END -->
+- Implement application, database, migration, hosting and configuration changes directly in this workspace using the connected tools. No Lovable editor, credits or delegation is required.
+- Keep database migrations versioned in `supabase/migrations/`; inspect the actual target schema first, preserve migration history, enforce tenant/branch access and test changes without leaving test records in production.
+- Keep generated files generated; change their source or use the appropriate generator.
+- Keep existing working provider integrations unless the user requests a provider change. AI calls and credentials stay server-side.
+- Manage secrets through ignored local environment files and the deployment/database secret stores; never commit secret values.
+- Preserve published Git history. Use ordinary forward commits; do not force-push or rewrite pushed commits.
 
 ## Project rules
 
@@ -43,7 +21,7 @@ use the editor.
 - Payment receipts go to the private `payment-receipts` bucket under `<user id>/…`; admins view them via short-lived signed URLs.
 - Extra admins come from `public.admin_email_allowlist` (no client access); `super_admin` is granted only once the email is confirmed — so nobody can claim admin by signing up with an address they don't own.
 - Tenant tables are scoped by `user_belongs_to_pharmacy(pharmacy_id)`; rows with null `pharmacy_id` are platform-level and admin-only.
-- The AI assistant is the `askPharmacyAssistant` server function (admin-only, Lovable AI Gateway); keep model calls server-side.
+- AI assistants use the existing authenticated server functions and configured server-side providers; enforce role, tenant, branch and subscription permissions.
 - Auth state comes from `AuthProvider` in `src/hooks/useAuth.tsx`, mounted once in `__root.tsx`; it owns the single `onAuthStateChange` listener.
 - Dashboard date filtering uses `src/lib/date-range.ts` (inclusive local calendar days; accepts ISO and "DD Mon YYYY" display dates); filter loaded records in the component, keep totals that describe the whole platform unfiltered — one rule for every dashboard.
 - Pharmacy workspace lives at `/_authenticated/pharmacy` (`src/components/workspace/*`, data via `WorkspaceService` in `src/lib/pharmacy-service.ts`, UI rules in `src/lib/workspace.ts`); every query is filtered by one pharmacy id so admins can open any business with `?id=`.

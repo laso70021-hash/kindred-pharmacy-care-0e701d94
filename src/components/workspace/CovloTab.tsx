@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Download } from "lucide-react";
+import { Plus, Trash2, Download, FileUp, Sparkles, History } from "lucide-react";
 import { toast } from "sonner";
 import { CovloService } from "@/lib/pharmacy-service";
 import { askCovlo } from "@/lib/covlo.functions";
@@ -8,6 +8,9 @@ import { readCovloStream, type CovloAttachment } from "@/lib/covlo-client";
 import { covloPrompts } from "@/lib/covlo";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { CovloAvatar } from "./CovloAvatar";
+import { CovloVoice } from "./CovloVoice";
+import { CovloDocumentReview } from "./CovloDocumentReview";
+import { hasPermission } from "@/lib/access";
 import { CovloComposer } from "./CovloComposer";
 import { cardCls } from "./ws-ui";
 import { useOnline } from "@/hooks/useOnline";
@@ -21,6 +24,8 @@ export function CovloTab({ ws, userId }: { ws: Workspace; userId: string }) {
 }
 
 function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
+  const [documentOpen, setDocumentOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const qc = useQueryClient();
   const online = useOnline();
   const role =
@@ -31,6 +36,12 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
       : ws.role === "admin"
         ? "platform_admin"
         : ws.role;
+  const [voiceReset, setVoiceReset] = useState(0);
+  const activeRef = useRef<string | null>(null);
+  const setConversation = (id: string | null) => {
+    activeRef.current = id;
+    setActive(id);
+  };
   const [active, setActive] = useState<string | null>(null);
   const [pending, setPending] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
@@ -59,7 +70,12 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [messages, pending]);
-  const send = async (text: string, language: "en" | "sw" = "en", attachment?: CovloAttachment) => {
+  const send = async (
+    text: string,
+    language: "en" | "sw" = "en",
+    attachment?: CovloAttachment,
+    voice = false,
+  ) => {
     if (busy || !online) return false;
     setBusy(true);
     setStatus("Reading authorized data…");
@@ -74,9 +90,10 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
         data: {
           pharmacyId: ws.id,
           branchId: ws.active_branch_id || null,
-          threadId: active,
+          threadId: activeRef.current,
           message: text,
           language,
+          conversationMode: voice ? "voice" : "text",
           attachment,
         },
       });
@@ -99,7 +116,7 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
         }
       });
       if (alive.current) {
-        setActive(result.threadId);
+        setConversation(result.threadId);
         await qc.invalidateQueries({
           queryKey: ["covlo-msgs", userId, ws.id, ws.active_branch_id, result.threadId],
         });
@@ -120,12 +137,16 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
   };
   const shown = [...messages, ...pending];
   return (
-    <div className="grid md:grid-cols-[230px_1fr] gap-4 h-[calc(100dvh-170px)] min-h-[480px]">
-      <aside className={`${cardCls} p-3 flex flex-col gap-2 overflow-hidden`}>
+    <div className="relative grid md:grid-cols-[230px_1fr] gap-4 h-[calc(100dvh-150px)] min-h-[480px]">
+      {documentOpen && <CovloDocumentReview ws={ws} onClose={() => setDocumentOpen(false)} />}
+      <aside
+        className={`${cardCls} ${historyOpen ? "flex" : "hidden md:flex"} absolute inset-y-0 left-0 z-20 w-72 max-w-[85%] md:static md:w-auto md:max-w-none p-3 flex-col gap-2 overflow-hidden bg-white`}
+      >
         <button
           disabled={busy}
           onClick={() => {
-            setActive(null);
+            setVoiceReset((x) => x + 1);
+            setConversation(null);
             setPending([]);
             setStatus("");
           }}
@@ -133,6 +154,12 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
         >
           <Plus className="w-4 h-4" />
           New conversation
+        </button>
+        <button
+          className="md:hidden text-xs text-indigo-700 p-2"
+          onClick={() => setHistoryOpen(false)}
+        >
+          Close history
         </button>
         <p className="text-xs text-slate-500">
           Private history for {ws.active_branch_id ? "this branch" : "all branches"}. Start a new
@@ -152,7 +179,8 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
               <button
                 disabled={busy}
                 onClick={() => {
-                  setActive(t.id);
+                  setVoiceReset((x) => x + 1);
+                  setConversation(t.id);
                   setPending([]);
                   setStatus("");
                 }}
@@ -172,7 +200,10 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
                     toast.error("Could not delete conversation.");
                     return;
                   }
-                  if (active === t.id) setActive(null);
+                  if (active === t.id) {
+                    setVoiceReset((x) => x + 1);
+                    setConversation(null);
+                  }
                   void qc.invalidateQueries({ queryKey: key });
                 }}
               >
@@ -183,14 +214,38 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
         </div>
       </aside>
       <section className={`${cardCls} flex flex-col overflow-hidden min-h-0`}>
-        <header className="flex gap-3 items-center px-4 py-3 border-b">
+        <header className="flex gap-3 items-center px-4 py-3 border-b bg-gradient-to-r from-indigo-50 to-white">
+          <button
+            className="md:hidden rounded-lg p-2 text-slate-500"
+            aria-label="Toggle conversation history"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen((x) => !x)}
+          >
+            <History className="size-5" />
+          </button>
           <CovloAvatar />
           <div className="flex-1 min-w-0">
-            <div className="font-black">Covlo AI</div>
+            <div className="font-black">
+              Covlo <span className="text-indigo-600">AI</span>
+            </div>
             <p className="text-xs text-slate-500 truncate">
               {ws.name} · {model || "Live data within your permissions"}
             </p>
           </div>
+          {(hasPermission(ws, "products.import", ws.active_branch_id, true) ||
+            hasPermission(ws, "prescriptions.create", ws.active_branch_id, true)) && (
+            <button
+              disabled={busy || !online}
+              onClick={() => {
+                setVoiceReset((x) => x + 1);
+                setDocumentOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-40"
+            >
+              <FileUp className="size-4" />
+              <span className="hidden sm:inline">Review document</span>
+            </button>
+          )}
           <button
             aria-label="Download conversation report"
             disabled={!shown.length || busy}
@@ -215,9 +270,16 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
           {insights && <CovloInsights data={insights} />}
           {messageError && <p role="alert">Could not load this conversation.</p>}
           {!shown.length && (
-            <div className="text-center py-8 space-y-3">
+            <div className="text-center py-8 sm:py-16 space-y-5 max-w-xl mx-auto">
+              <div className="mx-auto flex size-16 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-500 text-white shadow-lg shadow-indigo-200">
+                <Sparkles className="size-8" />
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                How can I help your business today?
+              </h2>
               <p className="text-sm text-slate-600">
-                Ask about sales, stock, expiry, forecasts or how to use Afyadawa.
+                Talk naturally in English or Kiswahili, explore your permitted business records, or
+                review a document before saving it.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {covloPrompts(role).map((p) => (
@@ -249,7 +311,22 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
           )}
           <div ref={end} />
         </div>
-        <CovloComposer busy={busy} onSend={send} />
+        <CovloComposer
+          busy={busy}
+          onSend={send}
+          voice={(language) => (
+            <CovloVoice
+              pharmacyId={ws.id}
+              branchId={ws.active_branch_id || null}
+              threadId={active}
+              language={language}
+              disabled={busy || !online}
+              resetKey={voiceReset}
+              onThread={setConversation}
+              onTurn={(text, lang) => send(text, lang, undefined, true)}
+            />
+          )}
+        />
       </section>
     </div>
   );

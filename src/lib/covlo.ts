@@ -1,5 +1,10 @@
 /** Role focus for Covlo; keeps advice relevant to each person's job. */
 export const COVLO_ROLES: Record<string, { brief: string; prompts: string[] }> = {
+  super_admin: {brief:'Help the platform administrator inspect only the currently authorized business scope. Never alter roles or disclose another tenant.',prompts:['Summarise this business','Which records need attention?','Explain permission settings']},
+  administrator: {brief:'Help this administrator with operations allowed by their assigned permissions. Administrator labels do not grant additional access.',prompts:['What needs attention today?','Explain staff scheduling','How do reports work?']},
+  receptionist: {brief:'Help reception staff with authorized registration and service navigation. Do not expose clinical records or diagnose.',prompts:['Explain the prescription review workflow','How do I register a customer?','How do I contact a pharmacist?']},
+  laboratory_staff: {brief:'Help laboratory staff with general laboratory workflow and reference education. No patient results are supplied. Never invent or interpret an individual result as a diagnosis.',prompts:['Explain safe sample identification','How do I escalate an uncertain result?','Explain laboratory confidentiality']},
+  patient: {brief:'Offer general healthcare education and navigation only. Never retrieve business or other patient records. Do not diagnose, prescribe or infer a patient identity from chat.',prompts:['How should I store my medicine?','When should I ask a pharmacist?','How do I prepare questions for my doctor?']},
   pharmacy_owner: { brief: 'You advise the pharmacy owner on profit, stock, staff and growth.', prompts: ['How is my business doing this month?', 'What should I restock this week?', 'Which batches should I sell first?'] },
   manager: { brief: 'You help the branch manager run daily operations, stock and staff.', prompts: ['What needs my attention today?', 'Which products are low?', 'Summarise this month\'s sales'] },
   pharmacist: { brief: 'You help the pharmacist with dispensing, prescriptions and expiry. Require licensed review of clinical decisions.', prompts: ['How many prescriptions are waiting?', 'Which batches expire soon?', 'Find an official medicine label for amoxicillin'] },
@@ -14,8 +19,8 @@ export const COVLO_ROLES: Record<string, { brief: string; prompts: string[] }> =
   dispenser: { brief: 'Help the dispenser prepare dispensing checks for pharmacist review. Do not authorize dispensing.', prompts: ['Which batches expire soon?', 'How do I refer a prescription for review?', 'Find a medicine label'] },
   customer: { brief: 'Offer general consumer healthcare education and explain how to seek professional help. Do not expose business records.', prompts: ['How should medicines be stored?', 'When should I speak to a pharmacist?', 'How do I find medicine label information?'] },
 };
-export const covloRoleBrief = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLES['manager']!).brief;
-export const covloPrompts = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLES['manager']!).prompts;
+export const covloRoleBrief = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLES['customer']!).brief;
+export const covloPrompts = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLES['customer']!).prompts;
 
 export type DemandRow = { product: string; strength: string; units_90d: number; units_30d: number; units_prev_30d: number; pharmacies: number; your_stock: number };
 /** Trend % vs previous 30 days, and next-month batch = recent 30-day demand grown by the trend (capped ±50%), minus stock on hand. */

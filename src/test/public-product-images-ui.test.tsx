@@ -25,6 +25,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("automatic product images", () => {
+  it("uses an opt-in POS fallback at half opacity without replacing a supplied product photo", () => {
+    detect.mockImplementationOnce(() => new Promise(() => {}));
+    const fallback = (
+      <img src="/images/pos-medicine-fallback.png" alt="POS fallback" className="opacity-50" />
+    );
+    const view = mount(<ProductImage product={product} fallback={fallback} />);
+    expect(screen.getByAltText("POS fallback")).toHaveClass("opacity-50");
+    view.unmount();
+    mount(<ProductImage product={product} src="/actual-product.png" fallback={fallback} />);
+    expect(screen.queryByAltText("POS fallback")).not.toBeInTheDocument();
+    expect(screen.getByAltText(product.name)).toHaveAttribute("src", "/actual-product.png");
+  });
   it("shows no default photo while automatic lookup is pending", () => {
     detect.mockImplementationOnce(() => new Promise(() => {}));
     mount(<ProductImage product={product} />);

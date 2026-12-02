@@ -25,7 +25,12 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export function useInventoryScope(ws: Workspace, singleBranch = false, loadInventory = true) {
+export function useInventoryScope(
+  ws: Workspace,
+  singleBranch = false,
+  loadInventory = true,
+  refreshInterval: number | false = false,
+) {
   const { user } = useAuth();
   const { operations } = useOffline();
   const qc = useQueryClient();
@@ -80,11 +85,13 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
     queryKey: key("products", branch),
     queryFn: () => WorkspaceService.getProducts(ws.id, queryIds),
     enabled,
+    refetchInterval: refreshInterval,
   });
   const batchesQuery = useQuery({
     queryKey: key("batches", branch),
     queryFn: () => WorkspaceService.getBatches(ws.id, queryIds),
     enabled,
+    refetchInterval: refreshInterval,
   });
   const error =
     [branchQuery.error, productsQuery.error, batchesQuery.error].find(

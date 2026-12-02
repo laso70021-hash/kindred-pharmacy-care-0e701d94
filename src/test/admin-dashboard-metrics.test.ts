@@ -3,9 +3,19 @@ import {
   businessPlanDistribution,
   confirmedRevenueTrend,
   recordedAIRequests,
+  recordedOCRDocuments,
   subscriptionRevenue,
 } from "@/lib/admin-dashboard-metrics";
 import { customRange } from "@/lib/date-range";
+it("counts each processed review once in the selected date range", () => {
+  const records = [
+    { id: "one", createdAt: "2026-12-01T10:00:00Z" },
+    { id: "one", createdAt: "2026-12-01T10:00:00Z" },
+    { id: "old", createdAt: "2026-11-01T10:00:00Z" },
+  ];
+  expect(recordedOCRDocuments(records, customRange("2026-12-01", "2026-12-01"))).toBe(1);
+  expect(recordedOCRDocuments([], null)).toBe(0);
+});
 
 it("recognizes confirmed subscriptions on confirmation dates independently of tenant sales", () => {
   const receipts = [

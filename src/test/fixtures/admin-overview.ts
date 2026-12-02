@@ -38,6 +38,8 @@ export function overviewFixture(): AdminOverviewProps {
       safety: 0,
       restock: 3,
       recommendationError: false,
+      ocr: 13,
+      ocrError: false,
     },
     payments: [{ id: "receipt", amount: 990000, confirmedAt: "2026-11-14T12:00:00Z" }],
     dateRange: { preset: "custom", from: "2026-11-01", to: "2026-11-29" },

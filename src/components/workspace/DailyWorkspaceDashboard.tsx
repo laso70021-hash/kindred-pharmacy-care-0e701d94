@@ -34,6 +34,7 @@ import {
   dailyCapabilities,
   dashboardPeriod,
   dailySalesByUser,
+  dailyProductProfit,
   dailyTrend,
   isWithinDay,
   shiftDay,
@@ -81,7 +82,7 @@ function Panel({
 }: {
   title: string;
   children: ReactNode;
-  onExport?: () => void;
+  onExport?: (() => void) | undefined;
   note?: string;
 }) {
   return (
@@ -273,10 +274,17 @@ export function DailyWorkspaceDashboard({
   for (const row of rosterRows) {
     if (!names.has(row.user_id) && row.employee_name) names.set(row.user_id, row.employee_name);
   }
-  const rosterUserIds = [...new Set([...activeShifts.map((row) => row.user_id), ...rosterRows.map((row) => row.user_id)])];
+  const rosterUserIds = [
+    ...new Set([
+      ...activeShifts.map((row) => row.user_id),
+      ...rosterRows.map((row) => row.user_id),
+    ]),
+  ];
   const byUser = dailySalesByUser(sales, data?.team ? rosterUserIds : []);
   const canSeeProfit = Boolean(
-    data?.team && hasPermission(ws, "prices.buying", scope.branch || null),
+    data?.team &&
+    data.profitAllowed === true &&
+    hasPermission(ws, "prices.buying", scope.branch || null),
   );
   const userName = (id: string, i: number) =>
     id === userId
@@ -303,6 +311,7 @@ export function DailyWorkspaceDashboard({
       }
     return [...grouped.values()].sort((a, b) => b.amount - a.amount).slice(0, 10);
   })();
+  const productProfit = dailyProductProfit(canSeeProfit ? sales : [], pnames);
   const hourly = period
     ? dailyTrend(sales, period).map((row) => ({
         ...row,
@@ -639,8 +648,12 @@ export function DailyWorkspaceDashboard({
                               </span>
                             )}
                             {roster && (
-                              <span className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
-                                {roster.kind === "upcoming" ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}` : roster.text}
+                              <span
+                                className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}
+                              >
+                                {roster.kind === "upcoming"
+                                  ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}`
+                                  : roster.text}
                               </span>
                             )}
                           </td>
@@ -687,11 +700,62 @@ export function DailyWorkspaceDashboard({
               </div>
             </Panel>
             {canSeeProfit && (
-              <Panel title="Top Products by Profit">
-                <Empty>
-                  Reliable cost-at-sale snapshots are not recorded. Historical profit is
-                  unavailable; current product costs are not used to invent past profit.
-                </Empty>
+              <Panel
+                title="Top Products by Profit"
+                note="Gross profit after invoice discounts, excluding tax, using recorded sale costs; before operating expenses."
+                onExport={
+                  productProfit.products.length
+                    ? () =>
+                        exportRows(
+                          `product-profit-${period?.day ?? "day"}.csv`,
+                          productProfit.products.map((row) => ({
+                            Product: row.name,
+                            Revenue: row.revenue,
+                            "Recorded cost": row.cost,
+                            "Gross profit": row.profit,
+                          })),
+                        )
+                    : undefined
+                }
+              >
+                <div className="h-80 p-4">
+                  {mounted && productProfit.products.length ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={productProfit.products}
+                        layout="vertical"
+                        margin={{ left: 5, right: 20 }}
+                      >
+                        <XAxis type="number" tickFormatter={compactAxis} tick={{ fontSize: 9 }} />
+                        <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 9 }} />
+                        <Tooltip formatter={(value: unknown) => money(Number(value))} />
+                        <Bar
+                          dataKey="profit"
+                          name="Gross profit"
+                          maxBarSize={22}
+                          radius={[0, 3, 3, 0]}
+                          isAnimationActive={false}
+                        >
+                          {productProfit.products.map((row) => (
+                            <Cell key={row.id} fill={row.profit < 0 ? "#e11d48" : "#10b981"} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <Empty>
+                      {productProfit.missingLines
+                        ? "Recorded costs are missing for these sales. Profit cannot be calculated from current inventory prices."
+                        : "No product sales recorded for this day."}
+                    </Empty>
+                  )}
+                </div>
+                {productProfit.incompleteProducts > 0 && (
+                  <p className="px-4 pb-4 text-xs text-amber-700">
+                    {productProfit.incompleteProducts} product(s) excluded because historical cost
+                    snapshots are incomplete.
+                  </p>
+                )}
               </Panel>
             )}
           </div>
