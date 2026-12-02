@@ -12,7 +12,6 @@ import type { WsBranch } from '@/lib/pharmacy-types';
 
 const branch: WsBranch = {
   id: 'b-main',
-  pharmacy_id: 'p-1',
   name: 'Main Branch',
   code: 'MAIN',
   address: '',
@@ -178,5 +177,9 @@ describe('DataMap pipeline', () => {
     expect(buildUploadFingerprint('p-1', 'b-main', 'invoice-photo.jpg', 'x')).toBe(
       buildUploadFingerprint('p-1', 'b-main', 'invoice-photo.jpg', 'x'),
     );
+    const stagingArg = persistStaging.mock.calls[0]?.[0];
+    expect(stagingArg?.rows[0]?.id).toBe('row-1');
+    expect(stagingArg?.rows[0]?.values['generic_name']).toBe('Cetirizine');
+    expect(stagingArg?.rows[0]?.values['description']).toBe('');
   });
 });
