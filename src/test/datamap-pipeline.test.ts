@@ -12,14 +12,13 @@ import type { WsBranch } from '@/lib/pharmacy-types';
 
 const branch: WsBranch = {
   id: 'b-main',
-  pharmacy_id: 'p-1',
   name: 'Main Branch',
   code: 'MAIN',
   address: '',
   phone: '',
   is_main: true,
   is_active: true,
-  manager_id: null,
+  created_at: '2026-01-01T00:00:00Z',
 };
 
 const catalogue: EntryRow[] = [
@@ -178,5 +177,9 @@ describe('DataMap pipeline', () => {
     expect(buildUploadFingerprint('p-1', 'b-main', 'invoice-photo.jpg', 'x')).toBe(
       buildUploadFingerprint('p-1', 'b-main', 'invoice-photo.jpg', 'x'),
     );
+    const stagingArg = persistStaging.mock.calls[0]?.[0];
+    expect(stagingArg?.rows[0]?.id).toBe('row-1');
+    expect(stagingArg?.rows[0]?.values['generic_name']).toBe('Cetirizine');
+    expect(stagingArg?.rows[0]?.values['description']).toBe('');
   });
 });
