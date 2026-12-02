@@ -1,4 +1,5 @@
 import { PosWorkstation } from "./PosWorkstation";
+import { PosExitButton } from "./PosExitButton";
 import { useOffline } from "@/components/pwa/OfflineProvider";
 import { useOnline } from "@/hooks/useOnline";
 import { ProductImage, ProductImageCredit } from "@/components/common/ProductImage";
@@ -31,7 +32,7 @@ const METHODS = [
 ];
 type Line = { id: string; qty: number };
 
-export function PosTab({ ws }: { ws: Workspace }) {
+export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
   const pid = ws.id;
   const finance =
     (ws.role === "owner" || ws.role === "admin" || ws.role === "manager") &&
@@ -250,6 +251,7 @@ export function PosTab({ ws }: { ws: Workspace }) {
             <Wallet className="w-3.5 h-3.5" /> Cash drawer
           </button>
         )}
+        {onExit && <PosExitButton hasCart={cart.length > 0} busy={busy} onExit={onExit} />}
       </div>
       {finance && drawer && shiftState.now !== null && (
         <div className="pos-cash-drawer">

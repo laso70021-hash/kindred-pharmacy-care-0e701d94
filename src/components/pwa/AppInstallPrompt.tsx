@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { usePosMode } from "@/lib/pos-mode";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 type InstallEvent = Event & {
@@ -9,6 +10,7 @@ const DISMISSED = "afyadawa:install-dismissed-until";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export function AppInstallPrompt({ enabled }: { enabled: boolean }) {
+  const posMode = usePosMode();
   const [offer, setOffer] = useState<InstallEvent | null>(null);
   const [ios, setIos] = useState(false);
   const [hidden, setHidden] = useState(true);
@@ -74,7 +76,7 @@ export function AppInstallPrompt({ enabled }: { enabled: boolean }) {
 
   return (
     <Dialog
-      open={enabled && !installed && !hidden && Boolean(offer || ios || error)}
+      open={enabled && !posMode && !installed && !hidden && Boolean(offer || ios || error)}
       onOpenChange={(open) => {
         if (!open) dismiss();
       }}

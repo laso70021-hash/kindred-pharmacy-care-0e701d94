@@ -37,6 +37,7 @@ import { ExpensesTab } from './ExpensesTab';
 import { MarketplaceTab } from './MarketplaceTab';
 import { OrdersTab } from './OrdersTab';
 import { PosTab } from './PosTab';
+import { PosMode } from './PosMode';
 import { DispenserTab } from './DispenserTab';
 import { ShiftsTab } from './ShiftsTab';
 import { ShiftReminders, ShiftHeaderWidget } from './ShiftControl';
@@ -174,6 +175,10 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
         </div>
       </aside>
   );
+
+  if (isMounted && scope.ready && tab === 'pos' && nav.some(item => item.id === 'pos')) {
+    return <PosMode><PosTab ws={ws} onExit={() => setTab('overview')} /></PosMode>;
+  }
 
   return (
     <div style={{ '--workspace-sidebar': sidebarCollapsed ? '72px' : '240px' } as React.CSSProperties} className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
