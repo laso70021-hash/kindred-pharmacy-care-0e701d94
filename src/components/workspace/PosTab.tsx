@@ -297,7 +297,7 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
                               alt=""
                               aria-hidden="true"
                               loading="lazy"
-                              className="w-full h-full object-contain opacity-50"
+                              className="w-full h-full object-contain opacity-35"
                             />
                           }
                         />

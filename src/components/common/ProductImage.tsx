@@ -106,7 +106,7 @@ export function ProductImage({
         <img
           src={image}
           alt={product.name}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-contain opacity-35"
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => {
