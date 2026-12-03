@@ -139,6 +139,9 @@ function sourceOutage(error: unknown) {
   const e = error as { code?: string; status?: number; name?: string };
   return (
     authServiceUnavailable(error) ||
+    // postgrest-js reports timeouts and network failures as status 0 with an empty
+    // code, so they never match the HTTP 5xx or error-name checks above.
+    e?.status === 0 ||
     /^(?:PGRST00[0-3]|08[0-9A-Z]{3}|53300|57P0[123])$/.test(e?.code ?? "")
   );
 }
@@ -148,6 +151,12 @@ export async function sourceAvailable() {
     return true;
   } catch (error) {
     if (sourceOutage(error)) return false;
+    const e = error as { code?: string; status?: number; message?: string };
+    console.error("[continuity] continuity_health failed", {
+      code: e?.code,
+      status: e?.status,
+      message: e?.message,
+    });
     throw new ContinuityError(
       "Continuity configuration could not be verified. Checkout remains pending.",
     );
