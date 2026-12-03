@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ShiftPushService } from "@/lib/pharmacy-service";
 import {
   SHIFT_PUSH_OWNER,
+  SHIFT_PUSH_OPT_OUT,
   SHIFT_PUSH_SCOPE,
   supportsShiftPush,
   registerShiftPushWorker,
@@ -51,9 +52,11 @@ export function ShiftPushSettings({ userId }: { userId: string }) {
         } finally {
           await subscription?.unsubscribe();
           localStorage.removeItem(SHIFT_PUSH_OWNER);
+          localStorage.setItem(SHIFT_PUSH_OPT_OUT, userId);
           setEnabled(false);
         }
       } else {
+        localStorage.removeItem(SHIFT_PUSH_OPT_OUT);
         if ((await Notification.requestPermission()) !== "granted")
           throw new Error(
             "Allow notifications in your browser settings to receive shift push reminders.",

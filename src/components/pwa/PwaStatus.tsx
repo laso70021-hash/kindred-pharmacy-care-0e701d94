@@ -1,4 +1,5 @@
-import { syncShiftPushAccount } from "@/lib/shift-push-browser";
+import { ensureAutoShiftPush, syncShiftPushAccount } from "@/lib/shift-push-browser";
+import { ShiftPushService } from "@/lib/pharmacy-service";
 import { AppInstallPrompt } from "./AppInstallPrompt";
 import { OfflineCorrectionDialog } from "./OfflineCorrectionDialog";
 import type { OfflineOperation } from "@/lib/offline-store";
@@ -13,7 +14,9 @@ import { loadOfflineRegistrar } from "@/lib/offline-registration";
 export function PwaStatus() {
   const { user } = useAuth();
   useEffect(() => {
-    void syncShiftPushAccount(user?.id ?? null);
+    const userId = user?.id ?? null;
+    void syncShiftPushAccount(userId);
+    if (userId) void ensureAutoShiftPush(userId, ShiftPushService);
   }, [user?.id]);
   const { pathname } = useLocation();
   const publicPage = ["/", "/auth", "/reset-password"].includes(pathname);
