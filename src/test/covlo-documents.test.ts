@@ -65,6 +65,23 @@ describe("Covlo document provenance and confirmation readiness", () => {
       validateDocumentAnalysis(value, new Set(["row-1", "row-2"]), "inventory").rows,
     ).toHaveLength(1);
   });
+  it("accepts sales and valuation report analysis but never inventory proposals inside a report", () => {
+    for (const type of ["sales_report", "stock_valuation", "financial_report"]) {
+      const value = {
+        ...analysis(),
+        document_type: type,
+        rows: [],
+        ignored: [{ source_ref: "row-1", reason: "Report data only" }],
+      };
+      expect(validateDocumentAnalysis(value, new Set(["row-1"]), "inventory").rows).toEqual([]);
+      expect(validateDocumentAnalysis(value, new Set(["row-1"]), "general").document_type).toBe(
+        type,
+      );
+      expect(() =>
+        validateDocumentAnalysis({ ...value, rows: [proposal()] }, new Set(["row-1"]), "general"),
+      ).toThrow("mixed");
+    }
+  });
   it("does not substitute purchase cost for selling price or invent expiry and batch details", () => {
     const row = proposal();
     expect(validateProductProposal(row, false)).toEqual(["Selling price"]);

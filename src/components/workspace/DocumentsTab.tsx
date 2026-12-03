@@ -19,7 +19,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2
 
 export function DocumentsTab({ ws }: { ws: Workspace }) {
   const pid = ws.id; const qc = useQueryClient();
-  const editable = ws.access?hasPermission(ws,'documents.manage',null,true):can(ws, 'sell', ws.status) || can(ws, 'manageStock', ws.status);
+  const editable = hasPermission(ws,'documents.edit',ws.active_branch_id??null,true);
   const { data: docs = [] } = useQuery({ queryKey: ['docs', pid], queryFn: () => DocumentService.list(pid) });
   const [type, setType] = useState<DocType | ''>('');
   const [creating, setCreating] = useState<DocType | null>(null);
@@ -127,7 +127,8 @@ function DocView({ ws, doc, onClose }: { ws: Workspace; doc: BizDoc; onClose: ()
   const { data: biz } = useQuery({ queryKey: ['biz', ws.id], queryFn: async () => (await supabase.from('pharmacies').select('name, phone, email, address, city, tax_number').eq('id', ws.id).maybeSingle()).data });
   const { data: hist = [] } = useQuery({ queryKey: ['doc-hist', doc.id], queryFn: () => DocumentService.history(doc.id) });
   const [fmt, setFmt] = useState<'a4' | 'thermal'>('a4');
-  const print = () => {
+  const print = async () => {
+    try { await DocumentService.authorize(doc.id,'export'); }catch(e){toast.error(errorText(e));return;}
     const s = document.createElement('style');
     s.textContent = `@page{size:${fmt === 'thermal' ? '80mm auto' : 'A4'};margin:${fmt === 'thermal' ? '3mm' : '12mm'}}body *{visibility:hidden}#doc-print,#doc-print *{visibility:visible}#doc-print{position:absolute;left:0;top:0;width:${fmt === 'thermal' ? '74mm' : '100%'}}`;
     document.head.appendChild(s); setTimeout(() => { window.print(); s.remove(); }, 50);

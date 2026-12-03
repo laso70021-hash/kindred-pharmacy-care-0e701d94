@@ -1,15 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { mapSmartTable,readSmartTable } from "@/lib/smart-import-table";
-import * as XLSX from 'xlsx';
+import { mapSmartTable, readSmartTable } from "@/lib/smart-import-table";
+import * as XLSX from "xlsx";
 import { reviewSmartProposals } from "@/lib/smart-import";
 import { productProposalSchema } from "@/lib/covlo-documents";
 describe("Smart Import native tables and uncertain source details", () => {
-  it('reads multiple actual Excel worksheets while preserving source prices and explicit false',async()=>{
-    const book=XLSX.utils.book_new();
-    for(const name of ['First','Second'])XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['name','sku','cost_price','quantity','is_prescription_required'],[name,name.toUpperCase(),0,2,false]]),name);
-    const bytes=XLSX.write(book,{type:'array',bookType:'xlsx'}) as ArrayBuffer;
-    const file=new File([bytes],'inventory.xlsx');Object.defineProperty(file,'arrayBuffer',{value:async()=>bytes});
-    expect(await readSmartTable(file)).toEqual([{name:'First',sku:'FIRST',cost_price:'0',quantity:'2',is_prescription_required:'false'},{name:'Second',sku:'SECOND',cost_price:'0',quantity:'2',is_prescription_required:'false'}]);
+  it("routes sales and valuation worksheets to classification, never direct stock mapping", () => {
+    expect(
+      mapSmartTable([
+        ["name", "sku", "quantity", "cost_price", "Units sold"],
+        ["A", "A", 12, 20, 12],
+      ]),
+    ).toBeNull();
+    expect(
+      mapSmartTable([["Stock valuation"], ["name", "sku", "quantity"], ["A", "A", 5]]),
+    ).toBeNull();
+  });
+  it("reads multiple actual Excel worksheets while preserving source prices and explicit false", async () => {
+    const book = XLSX.utils.book_new();
+    for (const name of ["First", "Second"])
+      XLSX.utils.book_append_sheet(
+        book,
+        XLSX.utils.aoa_to_sheet([
+          ["name", "sku", "cost_price", "quantity", "is_prescription_required"],
+          [name, name.toUpperCase(), 0, 2, false],
+        ]),
+        name,
+      );
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const file = new File([bytes], "inventory.xlsx");
+    Object.defineProperty(file, "arrayBuffer", { value: async () => bytes });
+    expect(await readSmartTable(file)).toEqual([
+      {
+        name: "First",
+        sku: "FIRST",
+        cost_price: "0",
+        quantity: "2",
+        is_prescription_required: "false",
+      },
+      {
+        name: "Second",
+        sku: "SECOND",
+        cost_price: "0",
+        quantity: "2",
+        is_prescription_required: "false",
+      },
+    ]);
   });
   it("keeps canonical brand/generic columns distinct and parses booleans and zero without AI", () => {
     expect(

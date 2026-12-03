@@ -138,7 +138,7 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
   const shown = [...messages, ...pending];
   return (
     <div className="relative grid md:grid-cols-[230px_1fr] gap-4 h-[calc(100dvh-150px)] min-h-[480px]">
-      {documentOpen && <CovloDocumentReview ws={ws} onClose={() => setDocumentOpen(false)} />}
+      {documentOpen && <CovloDocumentReview ws={ws} initialKind="general" onClose={() => setDocumentOpen(false)} />}
       <aside
         className={`${cardCls} ${historyOpen ? "flex" : "hidden md:flex"} absolute inset-y-0 left-0 z-20 w-72 max-w-[85%] md:static md:w-auto md:max-w-none p-3 flex-col gap-2 overflow-hidden bg-white`}
       >
@@ -232,8 +232,7 @@ function CovloConversation({ ws, userId }: { ws: Workspace; userId: string }) {
               {ws.name} · {model || "Live data within your permissions"}
             </p>
           </div>
-          {(hasPermission(ws, "products.import", ws.active_branch_id, true) ||
-            hasPermission(ws, "prescriptions.create", ws.active_branch_id, true)) && (
+          {hasPermission(ws, "documents.upload", ws.active_branch_id, true) && (
             <button
               disabled={busy || !online}
               onClick={() => {

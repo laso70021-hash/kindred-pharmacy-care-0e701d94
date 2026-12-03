@@ -17,11 +17,7 @@ export function hasPermission(
   branch: string | null = ws.active_branch_id ?? null,
   write = false,
 ): boolean {
-  if (
-    ws.business_type === "supplier" &&
-    (permission.startsWith("sales.") || permission.startsWith("prescriptions."))
-  )
-    return false;
+  if (ws.business_type === "supplier" && permission.startsWith("prescriptions.")) return false;
   if (write && ws.role !== "admin" && !["trial", "active"].includes(ws.status)) return false;
   if (ws.role === "owner" || ws.role === "admin") return true;
   if (!ws.access) return false;
@@ -40,11 +36,7 @@ export function hasPermission(
 }
 
 export function hasAnyPermission(ws: Workspace, permission: string): boolean {
-  if (
-    ws.business_type === "supplier" &&
-    (permission.startsWith("sales.") || permission.startsWith("prescriptions."))
-  )
-    return false;
+  if (ws.business_type === "supplier" && permission.startsWith("prescriptions.")) return false;
   if (hasPermission(ws, permission, null)) return true;
   if (ws.assigned_branch_ids?.length)
     return ws.assigned_branch_ids.some((id) => hasPermission(ws, permission, id));
@@ -65,9 +57,11 @@ export interface AccessProfile {
 
 /** Core Covlo access follows membership/branch scope, never an owner-managed AI permission. */
 export function hasCovloAccess(ws: Workspace): boolean {
-  if (ws.role === 'owner' || ws.role === 'admin') return true;
+  if (ws.role === "owner" || ws.role === "admin") return true;
   if (!ws.access) return false;
   const branch = ws.active_branch_id ?? null;
   const ids = ws.assigned_branch_ids;
-  return branch ? ids === null || !!ids?.includes(branch) : ws.access.organization_access && !ids?.length;
+  return branch
+    ? ids === null || !!ids?.includes(branch)
+    : ws.access.organization_access && !ids?.length;
 }

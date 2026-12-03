@@ -45,6 +45,8 @@ export const validateSmartImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => smartRequest.parse(value))
   .handler(async ({ data, context }) => {
+    const { requireDocumentAction } = await import("./document-permissions.server");
+    await requireDocumentAction(context.supabase, data.pharmacyId, data.branchId, "edit");
     const { smartImportRepository } = await import("./pharmacy-service.server");
     const repo = await smartImportRepository(
       context.supabase,
@@ -107,6 +109,9 @@ export const autofillSmartImport = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { smartImportRepository } = await import("./pharmacy-service.server");
+    const { requireDocumentAction } = await import("./document-permissions.server");
+    await requireDocumentAction(context.supabase, data.pharmacyId, data.branchId, "analyze");
+    await requireDocumentAction(context.supabase, data.pharmacyId, data.branchId, "edit");
     const repo = await smartImportRepository(
       context.supabase,
       context.userId,
@@ -213,6 +218,9 @@ export const commitSmartImport = createServerFn({ method: "POST" })
       .parse(value),
   )
   .handler(async ({ data, context }) => {
+    const { requireDocumentAction } = await import("./document-permissions.server");
+    await requireDocumentAction(context.supabase, data.pharmacyId, data.branchId, "import");
+    await requireDocumentAction(context.supabase, data.pharmacyId, data.branchId, "edit");
     const { smartImportRepository } = await import("./pharmacy-service.server");
     const repo = await smartImportRepository(
       context.supabase,

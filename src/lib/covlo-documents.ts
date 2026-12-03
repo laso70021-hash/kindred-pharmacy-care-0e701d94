@@ -9,7 +9,7 @@ export const DOCUMENT_LIMITS = {
   chunkSources: 25,
   chunks: 200,
 } as const;
-export const documentKind = z.enum(["inventory", "prescription"]);
+export const documentKind = z.enum(["inventory", "prescription", "general"]);
 /** Shared request contract so upload callers can be tested against the real strict API. */
 export const documentStartInput = z
   .object({
@@ -76,7 +76,14 @@ export const prescriptionProposalSchema = z
   .strict();
 export const documentAnalysisSchema = z
   .object({
-    document_type: z.enum(["inventory", "prescription", "other"]),
+    document_type: z.enum([
+      "inventory",
+      "prescription",
+      "other",
+      "sales_report",
+      "stock_valuation",
+      "financial_report",
+    ]),
     summary: z.string().max(2000),
     rows: z.array(productProposalSchema).max(500),
     prescriptions: z.array(prescriptionProposalSchema).max(100),
@@ -104,7 +111,7 @@ export interface DocumentReview {
   pharmacy_id: string;
   branch_id: string;
   thread_id: string | null;
-  kind: "inventory" | "prescription";
+  kind: "inventory" | "prescription" | "general";
   file_name: string;
   fingerprint: string;
   expected_chunks: number;
@@ -156,11 +163,17 @@ export function validateDocumentAnalysis(
   kind: DocumentReview["kind"],
 ): DocumentAnalysis {
   const result = documentAnalysisSchema.parse(value);
-  if (result.document_type !== kind)
+  if (
+    kind !== "general" &&
+    ["inventory", "prescription"].includes(result.document_type) &&
+    result.document_type !== kind
+  )
     throw new Error(
       `This document appears to be ${result.document_type}. Choose the matching review type.`,
     );
   if (
+    (!["inventory", "prescription"].includes(result.document_type) &&
+      (result.rows.length || result.prescriptions.length)) ||
     (kind === "inventory" && result.prescriptions.length) ||
     (kind === "prescription" && result.rows.length)
   )

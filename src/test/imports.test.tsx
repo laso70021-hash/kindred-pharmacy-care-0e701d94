@@ -7,7 +7,7 @@ import { ImportsTab } from '@/components/workspace/ImportsTab';
 import type { Workspace } from '@/lib/pharmacy-types';
 const suggest=vi.hoisted(()=>vi.fn(async()=>({category:{id:'category-1',name:'Analgesics'},reason:'Matches pain relief products.',error:null})));
 const documents=vi.hoisted(()=>({read:vi.fn(),start:vi.fn(),analyze:vi.fn()}));
-vi.mock('@/lib/covlo-document-reader',()=>({readCovloDocument:documents.read}));
+vi.mock('@/lib/covlo-document-reader',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/covlo-document-reader')>(),readCovloDocument:documents.read}));
 vi.mock('@/lib/covlo-document.functions',()=>({readCovloLegacyDoc:vi.fn(),startCovloDocument:documents.start,analyzeCovloDocumentSection:documents.analyze}));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
 vi.mock('@/lib/import-suggestions.functions',()=>({suggestImportCategory:suggest,resolveImportReferences:vi.fn(),aiMapImportColumns:vi.fn()}));
@@ -47,7 +47,7 @@ describe('import category resolution',()=>{
  it('extracts a PDF into the inventory datasheet, completes category and blocks missing financial values until verified',async()=>{
   documents.read.mockResolvedValue({name:'inventory.pdf',fingerprint:'a'.repeat(64),chunks:[{sources:[{ref:'p1',text:'Product'}],context:''}],sourceCount:1});
   documents.start.mockResolvedValue({id:'review1',revision:1,chunks:[]});
-  documents.analyze.mockResolvedValue({id:'review1',revision:2,chunks:[{index:0,analysis:{rows:[{existing_product_id:null,source_name:'Product',name:'Product',sku:'DOC-1',generic_name:null,brand_name:null,dosage_form:null,strength:null,unit_of_measurement:'BOT',packaging:null,category_name:null,quantity:0,cost_price:null,selling_price:null,batch_number:null,expiry_date:null,source_refs:['p1'],suggested_fields:[],issues:[]}]}}]});
+  documents.analyze.mockResolvedValue({id:'review1',revision:2,chunks:[{index:0,analysis:{document_type:'inventory',rows:[{existing_product_id:null,source_name:'Product',name:'Product',sku:'DOC-1',generic_name:null,brand_name:null,dosage_form:null,strength:null,unit_of_measurement:'BOT',packaging:null,category_name:null,quantity:0,cost_price:null,selling_price:null,batch_number:null,expiry_date:null,source_refs:['p1'],suggested_fields:[],issues:[]}]}}]});
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
   await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());

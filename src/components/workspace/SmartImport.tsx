@@ -407,6 +407,15 @@ export default function SmartImport({
             });
           }
           if (!current(key)) return;
+          if (review.chunks.some((chunk) => chunk.analysis.document_type !== "inventory")) {
+            const findings = review.chunks
+              .map((chunk) => chunk.analysis.summary)
+              .filter(Boolean)
+              .join(" · ");
+            throw new Error(
+              `Document analyzed as a report or non-inventory document. It cannot create inventory. ${findings}`,
+            );
+          }
           const prepared = prepareInventoryImport(
             reviewProductRows(review),
             [],

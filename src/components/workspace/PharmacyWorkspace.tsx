@@ -107,7 +107,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
   const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import','smart-doc':'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
-    if(item.id==='sales')return ws.business_type==='pharmacy' && ['sales.history','prices.selling','reports.analytics'].every(permission=>hasPermission(ws,permission,ws.active_branch_id??null));
+    if(item.id==='sales')return ['sales.history','prices.selling','reports.analytics'].every(permission=>hasPermission(ws,permission,ws.active_branch_id??null));
+    if(item.id==='smart-doc')return hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
@@ -121,6 +122,14 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     {s:'Supplier Portal',id:'rx-capture',label:'Prescription ledger',Icon:Pill,show:ws.role==='owner'||ws.role==='admin'},
     { s: 'Supplier Portal', id: 'overview', label: 'Dashboard', Icon: LayoutDashboard, show: true },
     { s: 'Supplier Portal', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
+    { s: 'Supplier Portal', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: can(ws,'sell','active') },
+    { s: 'Supplier Portal', id: 'sales', label: 'Sales', Icon: BarChart3, show: true },
+    { s: 'Supplier Portal', id: 'sales-reports', label: 'Sales Reports', Icon: BarChart3, show: true },
+    { s: 'Supplier Portal', id: 'documents', label: 'Documents', Icon: FileText, show: true },
+    { s: 'Supplier Portal', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
+    { s: 'Supplier Portal', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws,'manageStock','active') },
+    { s: 'Supplier Portal', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws,'manageStock','active') },
+    { s: 'Supplier Portal', id: 'expenses', label: 'Expenses', Icon: Wallet, show: can(ws,'viewFinance',ws.status) },
     { s: 'Supplier Portal', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
     { s: 'Supplier Portal', id: 'orders', label: 'Purchase Orders', Icon: ShoppingCart, show: true },
     { s: 'Supplier Portal', id: 'inventory', label: 'Product Catalogue', Icon: Boxes, show: true },
@@ -258,7 +267,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'overview' && <DailyWorkspaceDashboard key={`${ws.id}:${ws.role}:${ws.access?.revision??''}`} ws={ws} userId={userId} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)} />}
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
-          {tab === 'reports' && <SupplierReports ws={ws} />}
+          {tab === 'reports' && <><SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted}/><details className="rounded-xl border bg-white p-4"><summary className="font-semibold cursor-pointer">Wholesale order reports</summary><SupplierReports ws={ws}/></details></>}
           {tab === 'notifications' && <SupplierNotifications ws={ws} />}
           {tab === 'messages' && <SupplierMessages ws={ws} />}
           {tab === 'invoices' && <DocumentsTab ws={ws} />}

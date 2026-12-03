@@ -9,6 +9,7 @@ import {
   commitCovloDocument,
   readCovloLegacyDoc,
   startCovloDocument,
+  documentReviewAction,
 } from "@/lib/covlo-document.functions";
 import {
   normalizedProductName,
@@ -59,9 +60,10 @@ export function CovloDocumentReview({
 }: {
   ws: Workspace;
   onClose: () => void;
-  initialKind?: "inventory" | "prescription";
+  initialKind?: "inventory" | "prescription" | "general";
 }) {
   const qc = useQueryClient();
+  const canEditDocument = hasPermission(ws, "documents.edit", ws.active_branch_id ?? null, true);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -69,7 +71,7 @@ export function CovloDocumentReview({
       alive.current = false;
     };
   }, []);
-  const [kind, setKind] = useState<"inventory" | "prescription">(initialKind);
+  const [kind, setKind] = useState<"inventory" | "prescription" | "general">(initialKind);
   const [review, setReview] = useState<DocumentReview | null>(null);
   const [rows, setRows] = useState<ProductProposal[]>([]);
   const [prescriptions, setPrescriptions] = useState<PrescriptionProposal[]>([]);
@@ -90,6 +92,7 @@ export function CovloDocumentReview({
   } = useQuery({
     queryKey: ["ws", ws.id, "entry-products"],
     queryFn: () => EntryService.list(ws.id, "products"),
+    enabled: kind !== "general" && hasPermission(ws, "products.view", ws.active_branch_id ?? null),
   });
   const updateRow = (index: number, patch: Partial<ProductProposal>) => {
     setRows((old) => old.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -256,6 +259,7 @@ export function CovloDocumentReview({
                 onChange={(e) => setKind(e.target.value as typeof kind)}
               >
                 <option value="inventory">Product catalogue / stock receipt</option>
+                <option value="general">Analyze / classify document (no inventory changes)</option>
                 <option value="prescription">Prescription ledger draft</option>
               </select>
             </Field>
@@ -289,8 +293,77 @@ export function CovloDocumentReview({
         )}
         {review && (
           <div className="space-y-2 text-sm">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={ghostBtn}
+                disabled={
+                  busy || !hasPermission(ws, "documents.export", ws.active_branch_id ?? null)
+                }
+                onClick={async () => {
+                  try {
+                    await documentReviewAction({ data: { reviewId: review.id, action: "export" } });
+                    const csv = [
+                      ["Section", "Classification", "Analysis"],
+                      ...review.chunks.map((c) => [
+                        String(c.index + 1),
+                        c.analysis.document_type,
+                        c.analysis.summary,
+                      ]),
+                    ]
+                      .map((row) => row.map(safeCsvValue).join(","))
+                      .join("\r\n");
+                    const url = URL.createObjectURL(
+                      new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
+                    );
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "document-analysis.csv";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Export denied");
+                  }
+                }}
+              >
+                <Download className="size-4" />
+                Download analysis
+              </button>
+              {review.status === "draft" && (
+                <button
+                  type="button"
+                  className={ghostBtn}
+                  disabled={
+                    busy ||
+                    !hasPermission(ws, "documents.delete", ws.active_branch_id ?? null, true)
+                  }
+                  onClick={async () => {
+                    try {
+                      await documentReviewAction({
+                        data: { reviewId: review.id, action: "delete" },
+                      });
+                      setReview(null);
+                      setRows([]);
+                      setPrescriptions([]);
+                      setProgress("Draft deleted; audit history retained.");
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Delete denied");
+                    }
+                  }}
+                >
+                  Delete draft
+                </button>
+              )}
+            </div>
             {review.chunks.map((c) => (
               <div key={c.index}>
+                <p className="text-xs font-semibold text-blue-700">
+                  Classification: {c.analysis.document_type.replaceAll("_", " ")}
+                  {c.analysis.document_type !== "inventory" &&
+                  c.analysis.document_type !== "prescription"
+                    ? " · Analysis only; no inventory changes"
+                    : ""}
+                </p>
                 <p className="font-semibold">{c.analysis.summary}</p>
                 {c.analysis.warnings.map((w, i) => (
                   <p className="text-amber-800" key={i}>
@@ -387,7 +460,16 @@ export function CovloDocumentReview({
                   </button>
                   <button
                     className={ghostBtn}
-                    onClick={() => {
+                    disabled={!hasPermission(ws, "documents.export", ws.active_branch_id ?? null)}
+                    onClick={async () => {
+                      try {
+                        await documentReviewAction({
+                          data: { reviewId: review!.id, action: "export" },
+                        });
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Export denied");
+                        return;
+                      }
                       const fields = [
                         "source_name",
                         ...textFields,
@@ -445,7 +527,7 @@ export function CovloDocumentReview({
                                 <input
                                   type="checkbox"
                                   checked={!excluded.has(index)}
-                                  disabled={busy || !!result}
+                                  disabled={busy || !!result || !canEditDocument}
                                   onChange={(e) => {
                                     setExcluded((old) => {
                                       const next = new Set(old);
@@ -472,7 +554,7 @@ export function CovloDocumentReview({
                                 aria-label={`Existing product row ${index + 1}`}
                                 className={inputCls}
                                 value={row.existing_product_id ?? ""}
-                                disabled={busy || !!result}
+                                disabled={busy || !!result || !canEditDocument}
                                 onChange={(e) => {
                                   const product = products.find((p) => p.id === e.target.value);
                                   updateRow(index, {
@@ -504,7 +586,7 @@ export function CovloDocumentReview({
                                   min="0"
                                   step="any"
                                   value={(row[f as keyof ProductProposal] as string | number) ?? ""}
-                                  disabled={busy || !!result}
+                                  disabled={busy || !!result || !canEditDocument}
                                   onChange={(e) =>
                                     updateRow(index, {
                                       [f]: ["quantity", "cost_price", "selling_price"].includes(f)
@@ -545,7 +627,7 @@ export function CovloDocumentReview({
                     <input
                       type="checkbox"
                       checked={categories}
-                      disabled={busy || !!result}
+                      disabled={busy || !!result || !canEditDocument}
                       onChange={(e) => {
                         setCategories(e.target.checked);
                         setConfirmed(false);
@@ -565,7 +647,7 @@ export function CovloDocumentReview({
                         <input
                           type="checkbox"
                           checked={!excluded.has(index)}
-                          disabled={busy || !!result}
+                          disabled={busy || !!result || !canEditDocument}
                           onChange={(e) => {
                             setExcluded((old) => {
                               const next = new Set(old);
@@ -585,7 +667,7 @@ export function CovloDocumentReview({
                               <input
                                 className={inputCls}
                                 value={rx[f] ?? ""}
-                                disabled={busy || !!result}
+                                disabled={busy || !!result || !canEditDocument}
                                 onChange={(e) => updateRx(index, { [f]: e.target.value || null })}
                               />
                             </Field>
@@ -607,7 +689,7 @@ export function CovloDocumentReview({
                             <select
                               className={inputCls}
                               value={medicine.product_id ?? ""}
-                              disabled={busy || !!result}
+                              disabled={busy || !!result || !canEditDocument}
                               onChange={(e) =>
                                 updateRx(index, {
                                   medicines: rx.medicines.map((m, i) =>
@@ -631,7 +713,7 @@ export function CovloDocumentReview({
                               max="100000"
                               className={inputCls}
                               value={medicine.quantity ?? ""}
-                              disabled={busy || !!result}
+                              disabled={busy || !!result || !canEditDocument}
                               onChange={(e) =>
                                 updateRx(index, {
                                   medicines: rx.medicines.map((m, i) =>
@@ -650,7 +732,7 @@ export function CovloDocumentReview({
                             <input
                               className={inputCls}
                               value={medicine.instructions}
-                              disabled={busy || !!result}
+                              disabled={busy || !!result || !canEditDocument}
                               onChange={(e) =>
                                 updateRx(index, {
                                   medicines: rx.medicines.map((m, i) =>
@@ -664,7 +746,7 @@ export function CovloDocumentReview({
                             <input
                               type="checkbox"
                               checked={!medicine.uncertain}
-                              disabled={busy || !!result}
+                              disabled={busy || !!result || !canEditDocument}
                               onChange={(e) =>
                                 updateRx(index, {
                                   medicines: rx.medicines.map((m, i) =>
@@ -720,26 +802,31 @@ export function CovloDocumentReview({
         <button className={ghostBtn} disabled={committing} onClick={close}>
           {result ? "Done" : busy ? "Stop review" : "Cancel"}
         </button>
-        <button
-          className={primaryBtn}
-          disabled={
-            busy ||
-            !review ||
-            !count ||
-            !confirmed ||
-            !!invalid.length ||
-            !!result ||
-            review.chunks.length !== review.expected_chunks ||
-            excluded.size === count
-          }
-          onClick={() => void save()}
-        >
-          {busy
-            ? "Working…"
-            : kind === "inventory"
-              ? "Insert approved inventory"
-              : "Save pending prescription"}
-        </button>
+        {kind !== "general" && !review?.chunks.some((c) => c.analysis.document_type !== kind) && (
+          <button
+            className={primaryBtn}
+            disabled={
+              busy ||
+              !review ||
+              !hasPermission(ws, "documents.import", ws.active_branch_id ?? null, true) ||
+              !canEditDocument ||
+              review.chunks.some((c) => c.analysis.document_type !== kind) ||
+              !count ||
+              !confirmed ||
+              !!invalid.length ||
+              !!result ||
+              review.chunks.length !== review.expected_chunks ||
+              excluded.size === count
+            }
+            onClick={() => void save()}
+          >
+            {busy
+              ? "Working…"
+              : kind === "inventory"
+                ? "Insert approved inventory"
+                : "Save pending prescription"}
+          </button>
+        )}
       </footer>
     </Modal>
   );

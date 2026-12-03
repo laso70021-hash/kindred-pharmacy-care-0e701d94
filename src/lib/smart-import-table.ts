@@ -1,8 +1,18 @@
 import { ENTRY_MODELS, type EntryRow } from "./entry-model";
 import { HEADER_ALIASES, normalizeImportValue } from "./import-normalize";
+import { reportDocumentType } from "./document-classification";
 const key = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Parse recognizable spreadsheet tables in code; unfamiliar layouts fall back to document AI. */
 export function mapSmartTable(grid: unknown[][]): EntryRow[] | null {
+  if (
+    reportDocumentType(
+      grid
+        .slice(0, 12)
+        .map((row) => row.join(" "))
+        .join("\n"),
+    )
+  )
+    return null;
   const header = grid[0]?.map((value) => String(value ?? "")) ?? [];
   const mapping = header.map((label) => {
     const exact = ENTRY_MODELS.products.fields.find(
@@ -29,9 +39,17 @@ export function mapSmartTable(grid: unknown[][]): EntryRow[] | null {
       mapping.forEach((field, index) => {
         if (field) {
           const value = String(cells[index] ?? "");
-          if(field.type==='boolean'){
-            const flags:Record<string,string>={true:'true',false:'false',yes:'true',no:'false','1':'true','0':'false'};
-            row[field.key]=flags[value.trim().toLowerCase()]??value.trim();return;
+          if (field.type === "boolean") {
+            const flags: Record<string, string> = {
+              true: "true",
+              false: "false",
+              yes: "true",
+              no: "false",
+              "1": "true",
+              "0": "false",
+            };
+            row[field.key] = flags[value.trim().toLowerCase()] ?? value.trim();
+            return;
           }
           row[field.key] =
             field.key === "expiry_date" ? value.trim() : normalizeImportValue(field, value);

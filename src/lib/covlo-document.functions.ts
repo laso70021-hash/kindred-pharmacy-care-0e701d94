@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireDocumentAction, type DocumentAction } from "./document-permissions.server";
+import { reportDocumentType } from "./document-classification";
 import {
   documentKind,
   documentStartInput,
@@ -64,33 +66,58 @@ async function authorize(
   uid: string,
   pid: string,
   branch: string,
-  kind: "inventory" | "prescription",
+  kind: "inventory" | "prescription" | "general",
+  action: DocumentAction = "analyze",
+  reviewId?: string,
 ) {
   const { requireCovloScope } = await import("./covlo-scope.server");
   const { requirePlanFeature } = await import("./plan-access.server");
+  await requireDocumentAction(sb, pid, branch, action, reviewId);
+  if (action === "import") await requireDocumentAction(sb, pid, branch, "edit");
   const access = await requireCovloScope(sb, uid, pid, branch);
-  if (!(kind === "inventory" ? access.canImport : access.canPrescribeDraft))
-    throw new Error("Your assigned permissions do not allow this document action.");
-  await requirePlanFeature(sb, pid, kind === "inventory" ? "import_ai" : "prescription");
+  if (
+    action === "import" &&
+    !(kind === "inventory" ? access.canImport : kind === "prescription" && access.canPrescribeDraft)
+  )
+    throw new Error(
+      "Import additionally requires products.import and organization-level products.create; receiving stock requires inventory.receive. Ask the owner to review the assigned access profile.",
+    );
+  if (action === "analyze") {
+    if (!(await access.permission("ai.use", true)))
+      throw new Error(
+        "Missing permission: ai.use for this branch. Ask the owner to grant document AI access.",
+      );
+    await requirePlanFeature(sb, pid, kind === "prescription" ? "prescription" : "import_ai");
+  }
   return access;
 }
-async function ownReview(sb: Caller, uid: string, id: string) {
+async function ownReview(sb: Caller, uid: string, id: string, action: DocumentAction = "analyze") {
   const { data, error } = await sb
     .from("covlo_document_reviews")
     .select("*")
     .eq("id", id)
     .eq("user_id", uid)
     .maybeSingle();
-  if (error || !data) throw new Error("This document review is unavailable or outside your scope.");
+  if (error || !data)
+    throw new Error(
+      "This document review is unavailable. Verify documents.view and your active business and branch assignment.",
+    );
   const review = data as DocumentReview;
-  await authorize(sb, uid, review.pharmacy_id, review.branch_id, review.kind);
+  await authorize(sb, uid, review.pharmacy_id, review.branch_id, review.kind, action, review.id);
   return review;
 }
 export const startCovloDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => start.parse(v))
   .handler(async ({ data, context }) => {
-    await authorize(context.supabase, context.userId, data.pharmacyId, data.branchId, data.kind);
+    await authorize(
+      context.supabase,
+      context.userId,
+      data.pharmacyId,
+      data.branchId,
+      data.kind,
+      "upload",
+    );
     const { data: thread, error } = await context.supabase
       .from("covlo_threads")
       .insert({
@@ -166,7 +193,7 @@ export const analyzeCovloDocumentSection = createServerFn({ method: "POST" })
           2,
       ) + 30000,
       AI_MODEL,
-      review.kind === "inventory" ? "import_ai" : "prescription",
+      review.kind === "prescription" ? "prescription" : "import_ai",
     );
     let finalized = false;
     try {
@@ -214,8 +241,25 @@ export const analyzeCovloDocumentSection = createServerFn({ method: "POST" })
         );
       await finalizeCovloRequest(audit, result.usage, ["document_analysis"]);
       finalized = true;
+      const candidate = JSON.parse(responseText(result));
+      const reportType = reportDocumentType(
+        [review.file_name, data.context, ...data.sources.map((s) => s.text)].join("\n"),
+      );
+      if (reportType) {
+        candidate.document_type = reportType;
+        candidate.rows = [];
+        candidate.prescriptions = [];
+        candidate.ignored = data.sources.map((s) => ({
+          source_ref: s.ref,
+          reason: "Report content is for analysis only; it does not authorize inventory receipt.",
+        }));
+        candidate.warnings = [
+          ...(candidate.warnings ?? []),
+          "Report classified as analysis only. No inventory records can be created from this review.",
+        ].slice(0, 30);
+      }
       const analysis = validateDocumentAnalysis(
-        JSON.parse(responseText(result)),
+        candidate,
         new Set(data.sources.map((s) => s.ref)),
         review.kind,
       );
@@ -245,7 +289,7 @@ export const commitCovloDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => commit.parse(v))
   .handler(async ({ data, context }) => {
-    await ownReview(context.supabase, context.userId, data.reviewId);
+    await ownReview(context.supabase, context.userId, data.reviewId, "import");
     return rpc<Record<string, string | number | string[]>>(
       context.supabase,
       "commit_covlo_document_review",
@@ -260,6 +304,36 @@ export const commitCovloDocument = createServerFn({ method: "POST" })
         _confirmed: data.confirmed,
       },
     );
+  });
+export const documentReviewAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) =>
+    z
+      .object({ reviewId: z.string().uuid(), action: z.enum(["edit", "export", "delete"]) })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: review, error } = await context.supabase
+      .from("covlo_document_reviews")
+      .select("id,user_id,pharmacy_id,branch_id")
+      .eq("id", data.reviewId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (error || !review)
+      throw new Error("Document unavailable in your current business and branch scope.");
+    await requireDocumentAction(
+      context.supabase,
+      review.pharmacy_id,
+      review.branch_id,
+      data.action,
+      review.id,
+    );
+    if (data.action === "delete")
+      return rpc<{ deleted: boolean }>(context.supabase, "delete_document_draft", {
+        _review: review.id,
+      });
+    return { allowed: true };
   });
 export const readCovloLegacyDoc = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

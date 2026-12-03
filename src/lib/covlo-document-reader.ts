@@ -121,7 +121,7 @@ export async function readCovloDocument(
           await page.render({ canvas, canvasContext: context, viewport }).promise;
           sources.push({
             ref: `page-${n}`,
-            text: `Scanned page ${n}. Transcribe all table rows; do not summarize.`,
+            text: `Scanned page ${n}. Classify the page first. Preserve inventory or prescription rows in their matching schema. Sales, financial and stock valuation report contents are analysis only and must never become inventory receipt rows.`,
             image: canvas.toDataURL("image/jpeg", 0.85),
           });
           canvas.width = canvas.height = 0;

@@ -8,12 +8,15 @@ import { extractSmartDoc } from "@/lib/smart-doc.functions";
 import { smartDocCsv, smartDocRequest, type SmartDocResult } from "@/lib/smart-doc";
 import { Button } from "@/components/ui/button";
 import { inputCls } from "./ws-ui";
+import { CovloDocumentReview } from "./CovloDocumentReview";
+import { hasPermission } from "@/lib/access";
 
 const SmartImport = lazy(() => import("./SmartImport"));
 const TmdaMedicineLibrary = lazy(() => import("./TmdaMedicineLibrary"));
 
 export function SmartDocTab({ ws }: { ws: Workspace }) {
   const [view, setView] = useState<"web" | "documents" | "library">("documents");
+  const [analyzing, setAnalyzing] = useState(false);
   return (
     <section className="space-y-4">
       <div className="rounded-2xl border border-violet-100 bg-gradient-to-r from-violet-50 via-white to-blue-50 p-5">
@@ -24,12 +27,18 @@ export function SmartDocTab({ ws }: { ws: Workspace }) {
           <div>
             <h2 className="text-xl font-bold text-slate-950">Smart Doc</h2>
             <p className="text-sm text-slate-600">
-              Upload or scan. AI matches TMDA medicines and corrects the preview automatically
-              before inventory import.
+              Upload Excel, CSV, PDF or images for analysis. Inventory documents can be reviewed for
+              import; sales and valuation reports remain analysis only.
             </p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Smart Doc sources">
+          {hasPermission(ws, "documents.upload", ws.active_branch_id ?? null, true) && (
+            <Button variant="outline" onClick={() => setAnalyzing(true)}>
+              <FileText className="mr-2 h-4 w-4" />
+              Analyze a document or report
+            </Button>
+          )}
           <Button
             role="tab"
             aria-selected={view === "documents"}
@@ -59,16 +68,25 @@ export function SmartDocTab({ ws }: { ws: Workspace }) {
           </Button>
         </div>
       </div>
+      {analyzing && (
+        <CovloDocumentReview ws={ws} initialKind="general" onClose={() => setAnalyzing(false)} />
+      )}
       {view === "library" ? (
         <Suspense fallback={<p role="status">Opening TMDA library…</p>}>
           <TmdaMedicineLibrary key={`${ws.id}:${ws.active_branch_id ?? ""}`} ws={ws} />
         </Suspense>
       ) : view === "web" ? (
         <SmartDocWebsite key={`${ws.id}:${ws.active_branch_id ?? ""}`} ws={ws} />
-      ) : (
+      ) : hasPermission(ws, "documents.import", ws.active_branch_id ?? null, true) &&
+        hasPermission(ws, "products.import", ws.active_branch_id ?? null, true) ? (
         <Suspense fallback={<p role="status">Opening document workspace…</p>}>
           <SmartImport key={ws.id} ws={ws} autoPrepare />
         </Suspense>
+      ) : (
+        <p className="rounded-xl border bg-white p-4 text-sm">
+          Use “Analyze a document or report” above. Inventory import additionally requires
+          documents.import and products.import for this branch.
+        </p>
       )}
     </section>
   );

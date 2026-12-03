@@ -53,7 +53,7 @@ export const loadProductSales = createServerFn({ method: "POST" })
     if (
       !source?.scope ||
       source.business.id !== data.pharmacyId ||
-      source.business.business_type !== "pharmacy"
+      !["pharmacy", "supplier"].includes(source.business.business_type)
     )
       throw new Error("Authorized pharmacy sales are required");
     const branches = source.scope.organization ? [null] : source.scope.branch_ids;
@@ -113,7 +113,7 @@ export const loadProductSales = createServerFn({ method: "POST" })
       if (
         !previous?.scope ||
         previous.business.id !== data.pharmacyId ||
-        previous.business.business_type !== "pharmacy" ||
+        previous.business.business_type !== source.business.business_type ||
         previous.timezone !== source.timezone ||
         previous.scope.organization !== source.scope.organization ||
         JSON.stringify([...previous.scope.branch_ids].sort()) !==

@@ -25,6 +25,24 @@ const ws: Workspace = {
   },
 };
 describe("configured access", () => {
+  it("shares supplier POS permissions while retaining branch restrictions", () => {
+    const supplier = { ...ws, business_type: "supplier" as const };
+    expect(hasPermission(supplier, "sales.create")).toBe(true);
+    expect(hasPermission({ ...supplier, active_branch_id: "other" }, "sales.create")).toBe(false);
+    expect(hasPermission(supplier, "prescriptions.create")).toBe(false);
+  });
+  it("does not infer document import from upload or analysis", () => {
+    const analyst = {
+      ...ws,
+      access: {
+        ...ws.access!,
+        permissions: ["documents.view", "documents.upload", "documents.analyze"],
+      },
+    };
+    expect(hasPermission(analyst, "documents.analyze")).toBe(true);
+    expect(hasPermission(analyst, "documents.import")).toBe(false);
+    expect(hasPermission(analyst, "documents.delete")).toBe(false);
+  });
   it("a familiar manager role name gives no unassigned ability", () => {
     expect(can(ws, "manageStaff", "active")).toBe(false);
     expect(can(ws, "manageStock", "active")).toBe(false);

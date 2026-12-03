@@ -1245,6 +1245,14 @@ export class EntryService {
     }
   }
   static async import(pid: string,module: EntryModule,rows: EntryRow[],fileName: string) {
+    if(module==='products'||module==='batches'){
+      for(const code of new Set(rows.map(row=>row['branch_code']?.trim()||''))){
+        let branchId:string|null=null;
+        if(code){const {data:branch,error}=await supabase.from('branches').select('id').eq('pharmacy_id',pid).eq('code',code).maybeSingle();fail(error);if(!branch)throw new Error('The import branch code is unavailable in your assigned business.');branchId=branch.id;}
+        const {data:decision,error}=await supabase.rpc('authorize_document_action',{_pharmacy:pid,_branch:branchId,_action:'import',_review:null});fail(error);
+        if(!decision?.allowed)throw new Error(decision?.reason||'Missing permission: documents.import for the import branch.');
+      }
+    }
     const bytes = new TextEncoder().encode(JSON.stringify({module,rows}));
     const digest = await crypto.subtle.digest('SHA-256',bytes);
     const fingerprint = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');

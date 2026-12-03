@@ -73,9 +73,7 @@ export function StaffAccessManagement({
     queryKey: ["permission-codes"],
     queryFn: async () =>
       (await AccessService.permissionCodes()).filter(
-        (p) =>
-          ws.business_type !== "supplier" ||
-          (!p.startsWith("sales.") && !p.startsWith("prescriptions.")),
+        (p) => ws.business_type !== "supplier" || !p.startsWith("prescriptions."),
       ),
   });
   const canEdit = hasPermission(ws, "staff.permissions", null, true);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { readCovloDocument } from "@/lib/covlo-document-reader";
+import { readCovloDocument, DOCUMENT_ACCEPT } from "@/lib/covlo-document-reader";
 import { reviewProductRows, type ProductProposal } from "@/lib/covlo-documents";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { InventoryImportCamera } from "./InventoryImportCamera";
@@ -71,6 +71,10 @@ export function InventoryDocumentUpload({
         });
       }
       if (!valid()) return;
+      if (review.chunks.some((c) => c.analysis.document_type !== "inventory"))
+        throw new Error(
+          `Document analyzed; inventory import is not applicable. ${review.chunks.map((c) => c.analysis.summary).join(" · ")}`,
+        );
       const rows = reviewProductRows(review);
       if (!rows.length)
         throw new Error(
@@ -108,7 +112,7 @@ export function InventoryDocumentUpload({
         <input
           aria-label="Upload inventory PDF or image"
           type="file"
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
+          accept={DOCUMENT_ACCEPT}
           disabled={disabled || busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
