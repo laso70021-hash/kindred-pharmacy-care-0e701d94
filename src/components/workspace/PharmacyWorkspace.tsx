@@ -61,6 +61,8 @@ import type { RestockPrefill } from '@/lib/supplier-match';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
 import { hasPermission, hasCovloAccess } from '@/lib/access';
+import { useSidebarGroups } from '@/hooks/useSidebarGroups';
+import { WorkspaceSidebarGroup } from './WorkspaceSidebarGroup';
 
 const sub = () => () => {};
 const canonicalWorkspaceModule = (business: Workspace['business_type'], module: string) => business === 'supplier'
@@ -180,6 +182,9 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
   const sidebarNav = nav;
+  const sidebarGroups = Array.from(new Set(sidebarNav.map(item=>item.s))).map(label=>({label,items:sidebarNav.filter(item=>item.s===label)}));
+  const activeGroup = sidebarNav.find(item=>item.id===tab)?.s;
+  const groupPreferences = useSidebarGroups(userId,ws.id,tab,activeGroup);
 
   const navigation = (collapsed = false) => (
       <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">
@@ -188,16 +193,18 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           <button type="button" className="hidden xl:inline-flex shrink-0 rounded-md p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onClick={() => setSidebarCollapsed(value => !value)}>{collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>
         </div>
         <nav aria-label="Workspace navigation" className={`${collapsed ? 'p-2' : 'p-3'} space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain`}>
-          {sidebarNav.map((n, i) => (<div key={n.id}>
-            {n.s !== sidebarNav[i - 1]?.s && <div className={collapsed ? 'sr-only' : 'px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>{n.s}</div>}
+          {sidebarGroups.map(group=><WorkspaceSidebarGroup key={group.label} label={group.label} open={groupPreferences.isExpanded(group.label)} onOpenChange={open=>groupPreferences.setExpanded(group.label,open)} compact={collapsed}>
+            {group.items.map(n=><div key={n.id}>
             <button aria-label={n.label} aria-current={tab === n.id ? 'page' : undefined} title={collapsed ? n.label : undefined} onClick={() => setTab(n.id)} className={`w-full flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold ${collapsed ? 'justify-center px-2' : 'px-3'} ${tab === n.id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
               <n.Icon className="w-4 h-4 shrink-0" /> <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
-            </button></div>))}
+            </button></div>)}
+          </WorkspaceSidebarGroup>)}
         </nav>
         <div className={`${collapsed ? 'p-2' : 'p-3'} border-t border-slate-800 shrink-0`}>
-          <div className={collapsed ? 'sr-only' : 'px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500'}>Account</div>
+          <WorkspaceSidebarGroup label="Account" open={groupPreferences.isExpanded('Account')} onOpenChange={open=>groupPreferences.setExpanded('Account',open)} compact={collapsed}>
           <Link to="/account" title={collapsed ? 'Account & password' : undefined} aria-label="Account & password" className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? 'justify-center px-2' : 'px-3'}`}><UserRound className="w-3.5 h-3.5 shrink-0" /><span className={collapsed ? 'sr-only' : ''}>Account &amp; password</span></Link>
           <button onClick={onSignOut} title={collapsed ? 'Sign out' : undefined} aria-label="Sign out" className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? 'justify-center px-2' : 'px-3'}`}><LogOut className="w-3.5 h-3.5 shrink-0" /><span className={collapsed ? 'sr-only' : ''}>Sign out</span></button>
+          </WorkspaceSidebarGroup>
         </div>
       </aside>
   );
