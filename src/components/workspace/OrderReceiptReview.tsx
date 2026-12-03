@@ -82,7 +82,8 @@ export function OrderReceiptReview({
                 ? "Step 1 of 2 - Review every delivered product. Expected quantities and batch details are protected."
                 : "Step 2 of 2 - Final confirmation. This is the only step that adds these products to stock."}
             </p>
-            {held && (
+            {order.status !== "delivered" && <p className="rounded-lg bg-blue-50 p-3 text-sm">You can report delivery problems now. The supplier must mark this order Delivered before final stock confirmation becomes available.</p>}
+          {held && (
               <p role="alert" className="text-amber-800">
                 Receipt is on hold. Resolve the existing case before confirming stock.
               </p>

@@ -59,10 +59,9 @@ export function OrderFulfillmentActions({
         </p>
       ) : (
         <>
-          {((side === "supplier" && (order.canManage || order.canAdvance)) ||
-            (side === "buyer" && order.canReceive && canReceive(order.status))) && (
+          {(side === "supplier" && (order.canManage || order.canAdvance)) && (
             <label className="block text-sm">
-              Order / receiving note
+              Supplier fulfillment note
               <textarea
                 className={inputCls}
                 value={note}
