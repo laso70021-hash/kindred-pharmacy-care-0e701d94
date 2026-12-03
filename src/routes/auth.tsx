@@ -1,4 +1,5 @@
 import { isShiftReportPath } from '@/lib/shift-report-link';
+import { authRequest } from '@/lib/auth-request';
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -62,12 +63,18 @@ export function AuthPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [setupAttempt, setSetupAttempt] = useState(0);
 
   // Once signed in (and roles are loaded), send admins to the admin dashboard and everyone else to their account.
   useEffect(() => {
+    let active = true;
     if (!isLoading && user) {
-      void supabase.from('account_onboarding').select('password_required').eq('user_id',user.id).maybeSingle().then(({data,error})=>{
-        if(error){toast.error('Could not check account setup. Please try again.');return;}
+      setSetupError(null);
+      void authRequest(supabase.from('account_onboarding').select('password_required').eq('user_id',user.id).maybeSingle()).then(({data,error})=>{
+        if(!active)return;
+        if(error)throw error;
         if(data?.password_required){void navigate({to:'/set-password',replace:true});return;}
         const reportPath=sessionStorage.getItem('afyadawa-shift-return');
         if(reportPath&&isShiftReportPath(reportPath)){sessionStorage.removeItem('afyadawa-shift-return');window.location.assign(reportPath);return;}
@@ -76,9 +83,13 @@ export function AuthPage() {
           const ws=landingWorkspace(list);
           void (ws?navigate({to:'/pharmacy',search:{id:ws.id},replace:true}):navigate({to:'/account',replace:true}));
         }).catch(()=>void navigate({to:'/account',replace:true}));
-      });
+      }).catch((error: unknown)=>{if(active)setSetupError(
+        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+          ? error.message : 'The account service is temporarily unavailable.',
+      );});
     }
-  }, [isLoading, user, isSuperAdmin, navigate]);
+    return ()=>{active=false;};
+  }, [isLoading, user, isSuperAdmin, navigate, setupAttempt]);
 
   const handleRegister = async ({ registration, account }: { registration: RegistrationInput; account: AccountFields }) => {
     setBusy(true);
@@ -107,8 +118,10 @@ export function AuthPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setNotice(null);
+    setSignInError(null);
     try {
       if (mode === "staff") {
         const { data, error } = await supabase.auth.signUp({
@@ -122,7 +135,7 @@ export function AuthPage() {
           setMode("signin");
         }
       } else if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        const { error } = await authRequest(supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }));
         if (error) {
           if (/invalid login credentials/i.test(error.message)) {
             throw new Error("Email or password is wrong. Check for typos, or click \"Forgot password\" to set a new one.");
@@ -141,6 +154,7 @@ export function AuthPage() {
         setMode("signin");
       }
     } catch (err) {
+      setSignInError(err instanceof Error ? err.message : "Sign-in failed. Please try again.");
       toast.error(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setBusy(false);
@@ -196,7 +210,13 @@ export function AuthPage() {
         )}
 
         {mode !== "signup" && (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" aria-busy={busy}>
+          {setupError && <div role="alert" className="text-sm text-rose-700 space-y-2">
+            <p>You are signed in, but account setup could not be checked. The connection may be temporarily unavailable.</p>
+            <p>{setupError}</p>
+            <button type="button" onClick={()=>setSetupAttempt(value=>value+1)} className="text-blue-600 font-semibold underline">Retry account setup</button>
+          </div>}
+          {signInError && <p role="alert" className="text-sm text-rose-700">{signInError}</p>}
           {mode === "staff" && (
             <div>
               <label className={labelClass} htmlFor="fullName">Full name</label>
@@ -225,7 +245,7 @@ export function AuthPage() {
             disabled={busy}
             className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm shadow-md transition-all"
           >
-            {busy ? "Please wait…" : mode === "signin" ? "Sign In" : mode === "staff" ? "Create staff account" : "Send reset link"}
+            {busy ? (mode === "signin" ? "Signing in…" : "Please wait…") : mode === "signin" ? "Sign In" : mode === "staff" ? "Create staff account" : "Send reset link"}
           </button>
         </form>
         )}

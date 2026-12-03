@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   oauth: vi.fn().mockResolvedValue({ error: null }),
+  password: vi.fn().mockResolvedValue({ error: null }),
   onboarding:vi.fn().mockResolvedValue({data:{password_required:false},error:null}),
   state: { user: null as null | { id: string }, isLoading: false, isSuperAdmin: false },
 }));
@@ -14,7 +15,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.state }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { signInWithOAuth: mocks.oauth },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { signInWithOAuth: mocks.oauth, signInWithPassword: mocks.password },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
 vi.mock('@/components/registration/RegistrationWizard', () => ({ RegistrationWizard: () => null }));
 
 import { AuthPage } from '@/routes/auth';
@@ -24,9 +25,38 @@ afterEach(() => {
   vi.clearAllMocks();
   mocks.state = { user: null, isLoading: false, isSuperAdmin: false };
   mocks.onboarding.mockResolvedValue({data:{password_required:false},error:null});
+  mocks.password.mockResolvedValue({error:null});
+  vi.useRealTimers();
 });
 
 describe('Supabase account sign-in', () => {
+  it('allows an authenticated user to retry a failed setup check', async () => {
+    mocks.state={user:{id:'signed-in-user'},isLoading:false,isSuperAdmin:true};
+    mocks.onboarding.mockResolvedValueOnce({data:null,error:{message:'Connection timeout'}});
+    const page=render(<AuthPage/>);
+    expect(await page.findByRole('alert')).toHaveTextContent('You are signed in');
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    fireEvent.click(page.getByRole('button',{name:'Retry account setup'}));
+    await waitFor(()=>expect(mocks.navigate).toHaveBeenCalledWith({to:'/admin',replace:true}));
+  });
+  const submit = () => {
+    const page = render(<AuthPage />);
+    fireEvent.change(page.getByLabelText('Email Address'), {target:{value:'staff@example.com'}});
+    fireEvent.change(page.getByLabelText('Password'), {target:{value:'test-password'}});
+    fireEvent.click(page.getByRole('button', {name:'Sign In'}));
+    return page;
+  };
+  it('releases the button after a successful authentication response', async () => {
+    const page=submit();
+    await waitFor(()=>expect(page.getByRole('button',{name:'Sign In'})).toBeEnabled());
+    expect(mocks.password).toHaveBeenCalledOnce();
+  });
+  it('shows credential errors persistently and allows retry', async () => {
+    mocks.password.mockResolvedValueOnce({error:new Error('Invalid login credentials')});
+    const page=submit();
+    expect(await page.findByRole('alert')).toHaveTextContent('Email or password is wrong');
+    expect(page.getByRole('button',{name:'Sign In'})).toBeEnabled();
+  });
   it('requires invited users to set a password before normal navigation',async()=>{
     mocks.state={user:{id:'invited-user'},isLoading:false,isSuperAdmin:false};
     mocks.onboarding.mockResolvedValue({data:{password_required:true},error:null});render(<AuthPage/>);
