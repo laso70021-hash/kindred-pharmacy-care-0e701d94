@@ -63,6 +63,9 @@ import { InventoryBranchSelect } from './InventoryBranchSelect';
 import { hasPermission, hasCovloAccess } from '@/lib/access';
 
 const sub = () => () => {};
+const canonicalWorkspaceModule = (business: Workspace['business_type'], module: string) => business === 'supplier'
+  ? ({invoices:'documents',reports:'sales-reports'} as Record<string,string>)[module] ?? module
+  : module;
 
 export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut }: { ws: Workspace; all: Workspace[]; userId: string; onSwitch: (id: string) => void; onSignOut: () => void }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -79,16 +82,18 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   useEffect(() => {
     const open = () => {
       const hash = window.location.hash.slice(1);
-      const module = hash.split('/')[0] ?? '';
+      const requested = hash.split('/')[0] ?? '';
+      const module = canonicalWorkspaceModule(realWs.business_type,requested);
+      if(module !== requested) window.history.replaceState(window.history.state,'',`#${[module,...hash.split('/').slice(1)].join('/')}`);
       if (/^[a-z][a-z-]*$/.test(module)) setTabRaw(module);
       else if (!hash) setTabRaw('overview');
     };
     open();
     window.addEventListener('hashchange', open);
     return () => window.removeEventListener('hashchange', open);
-  }, []);
+  }, [realWs.business_type]);
   const [alertView, setAlertView] = useState<'restock' | 'expiry'>('restock');
-  const setTab = (t: string) => { const module = t.startsWith('stock-alerts') ? 'stock-alerts' : t; if (module === 'stock-alerts') setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw(module); if (typeof window !== 'undefined') window.location.hash = module; };
+  const setTab = (t: string) => { const module = canonicalWorkspaceModule(realWs.business_type,t.startsWith('stock-alerts') ? 'stock-alerts' : t); if (module === 'stock-alerts') setAlertView(t.endsWith(':expiry') ? 'expiry' : 'restock'); setTabRaw(module); if (typeof window !== 'undefined') window.location.hash = module; };
   const [prefill, setPrefill] = useState<RestockPrefill | null>(null);
   const [range, setRange] = useState<DateRange | null>(null);
   useEffect(() => setRange(presetRange('last30')), []);
@@ -119,35 +124,33 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   };
 
   const supplierNav = [
-    {s:'Supplier Portal',id:'rx-capture',label:'Prescription ledger',Icon:Pill,show:ws.role==='owner'||ws.role==='admin'},
-    { s: 'Supplier Portal', id: 'overview', label: 'Dashboard', Icon: LayoutDashboard, show: true },
-    { s: 'Supplier Portal', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
-    { s: 'Supplier Portal', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: can(ws,'sell','active') },
-    { s: 'Supplier Portal', id: 'sales', label: 'Sales', Icon: BarChart3, show: true },
-    { s: 'Supplier Portal', id: 'sales-reports', label: 'Sales Reports', Icon: BarChart3, show: true },
-    { s: 'Supplier Portal', id: 'documents', label: 'Documents', Icon: FileText, show: true },
-    { s: 'Supplier Portal', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
-    { s: 'Supplier Portal', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws,'manageStock','active') },
-    { s: 'Supplier Portal', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws,'manageStock','active') },
-    { s: 'Supplier Portal', id: 'expenses', label: 'Expenses', Icon: Wallet, show: can(ws,'viewFinance',ws.status) },
-    { s: 'Supplier Portal', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
-    { s: 'Supplier Portal', id: 'orders', label: 'Purchase Orders', Icon: ShoppingCart, show: true },
-    { s: 'Supplier Portal', id: 'inventory', label: 'Product Catalogue', Icon: Boxes, show: true },
-    { s: 'Supplier Portal', id: 'smart-doc', label: 'Smart Doc', Icon: FileText, show: can(ws, 'manageStock', 'active') },
-    { s: 'Supplier Portal', id: 'availability', label: 'Inventory Availability', Icon: Layers, show: true },
-    { s: 'Supplier Portal', id: 'invoices', label: 'Invoices', Icon: FileText, show: true },
-    { s: 'Supplier Portal', id: 'payments', label: 'Payments', Icon: Wallet, show: can(ws, 'viewFinance', ws.status) },
-    { s: 'Supplier Portal', id: 'notifications', label: 'Notifications', Icon: Bell, show: true },
-    { s: 'Supplier Portal', id: 'reports', label: 'Reports', Icon: BarChart3, show: can(ws, 'viewFinance', ws.status) },
-    { s: 'Supplier Portal', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
-    { s: 'Supplier Portal', id: 'messages', label: 'Messages', Icon: MessageCircle, show: true },
-    { s: 'Team', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws, 'manageBranches', 'active') },
-    { s: 'Supplier Portal', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
-    { s: 'Team', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
-    { s: 'Team', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
-    { s: 'Supplier Portal', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: true },
-    { s: 'Team', id: 'billing', label: 'Billing & Subscription', Icon: DollarSign, show: ws.role === 'owner' },
-    { s: 'Team', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
+    { s: 'Main', id: 'overview', label: 'Dashboard', Icon: LayoutDashboard, show: true },
+    { s: 'Main', id: 'covlo', label: 'Covlo AI', Icon: Bot, show: true },
+    { s: 'Sales & Finance', id: 'pos', label: 'Cashier (POS)', Icon: Store, show: can(ws,'sell','active') },
+    { s: 'Sales & Finance', id: 'sales', label: 'Sales', Icon: BarChart3, show: true },
+    { s: 'Sales & Finance', id: 'payments', label: 'Payments', Icon: Wallet, show: can(ws, 'viewFinance', ws.status) },
+    { s: 'Sales & Finance', id: 'expenses', label: 'Expenses', Icon: Wallet, show: can(ws,'viewFinance',ws.status) },
+    { s: 'Inventory & Orders', id: 'inventory', label: 'Product Catalogue', Icon: Boxes, show: true },
+    { s: 'Inventory & Orders', id: 'availability', label: 'Inventory Availability', Icon: Layers, show: true },
+    { s: 'Inventory & Orders', id: 'stock-alerts', label: 'Stock Alerts', Icon: AlertTriangle, show: true },
+    { s: 'Inventory & Orders', id: 'categories', label: 'Categories', Icon: Boxes, show: can(ws,'manageStock','active') },
+    { s: 'Inventory & Orders', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws,'manageStock','active') },
+    { s: 'Inventory & Orders', id: 'orders', label: 'Purchase Orders', Icon: ShoppingCart, show: true },
+    { s: 'Inventory & Orders', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
+    { s: 'Documents', id: 'smart-doc', label: 'Smart Doc', Icon: FileText, show: can(ws, 'manageStock', 'active') },
+    { s: 'Documents', id: 'documents', label: 'Documents', Icon: FileText, show: true },
+    {s: 'Documents',id:'rx-capture',label:'Prescription ledger',Icon:Pill,show:ws.role==='owner'||ws.role==='admin'},
+    { s: 'Insights & Reports', id: 'sales-reports', label: 'Reports', Icon: BarChart3, show: true },
+    { s: 'Insights & Reports', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
+    { s: 'Insights & Reports', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
+    { s: 'Operations', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: true },
+    { s: 'Operations', id: 'messages', label: 'Messages', Icon: MessageCircle, show: true },
+    { s: 'Operations', id: 'notifications', label: 'Notifications', Icon: Bell, show: true },
+    { s: 'Operations', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
+    { s: 'Operations', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws, 'manageBranches', 'active') },
+    { s: 'Operations', id: 'shifts', label: 'Shifts', Icon: Clock, show: true },
+    { s: 'System', id: 'billing', label: 'Billing & Subscription', Icon: DollarSign, show: ws.role === 'owner' },
+    { s: 'System', id: 'settings', label: 'Settings', Icon: SettingsIcon, show: ws.role === 'owner' || ws.role === 'admin' },
   ].filter(permittedModule);
 
   const pharmacyNav = [
@@ -267,11 +270,9 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'overview' && <DailyWorkspaceDashboard key={`${ws.id}:${ws.role}:${ws.access?.revision??''}`} ws={ws} userId={userId} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)} />}
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
-          {tab === 'reports' && <><SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted}/><details className="rounded-xl border bg-white p-4"><summary className="font-semibold cursor-pointer">Wholesale order reports</summary><SupplierReports ws={ws}/></details></>}
           {tab === 'notifications' && <SupplierNotifications ws={ws} />}
           {tab === 'messages' && <SupplierMessages ws={ws} />}
-          {tab === 'invoices' && <DocumentsTab ws={ws} />}
-          {tab === 'sales-reports' && <SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />}
+          {tab === 'sales-reports' && <><SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />{ws.business_type === 'supplier' && <details className="rounded-xl border bg-white p-4"><summary className="font-semibold cursor-pointer">Wholesale order reports</summary><SupplierReports ws={ws}/></details>}</>}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}
           {tab === 'imports' && <ImportsTab ws={ws} />}
           {tab === 'smart-doc' && <PlanFeatureGate ws={ws} feature="import_ai"><SmartDocTab key={ws.id} ws={ws} /></PlanFeatureGate>}
@@ -279,7 +280,6 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'settings' && <BusinessSettings ws={ws} all={all} onSwitch={onSwitch} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)}/>}
           {tab === 'inventory' && <InventoryTab ws={ws} userId={userId} onImport={can(ws, 'manageStock', 'active') ? () => setTab('imports') : undefined} />}
           {tab === 'stock-alerts' && <StockAlertsTab key={alertView} ws={ws} initialView={alertView} onOrder={ws.business_type === 'pharmacy' && canOrderStock(ws) ? (p?: RestockPrefill) => { setPrefill(p ?? null); setTab('restock'); } : undefined} />}
-          {tab === 'pos' && <PosTab ws={ws} />}
           {tab === 'sales' && <SalesTab key={`${userId}:${ws.id}:${ws.access?.revision??''}`} ws={ws} />}
           {tab === 'billing' && ws.role==='owner' && <BusinessBilling pharmacyId={ws.id} userId={userId} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
