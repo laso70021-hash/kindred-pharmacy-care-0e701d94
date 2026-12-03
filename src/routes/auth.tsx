@@ -142,7 +142,9 @@ export function AuthPage() {
           if(/email not confirmed/i.test(error.message))throw new Error('Please confirm your email first — open the link we sent you, then sign in.');
           throw error;
         });
-        if(result.mode==="cloudhike"){window.location.assign('/continuity');return;}
+        // A valid primary session always opens the dashboard; the POS moves to
+        // continuity on its own if the data service is really unavailable.
+        if(result.mode==="cloudhike"&&!result.session){window.location.assign('/continuity');return;}
         if(!result.session)throw new Error('The sign-in service did not return a session.');
         const { error } = await authRequest(supabase.auth.setSession(result.session));
         if (error) {

@@ -291,7 +291,10 @@ export function ContinuityPos() {
       </header>
       {error && (
         <p role="alert" className="p-3 mb-2 rounded-lg bg-amber-50 text-amber-900">
-          {error}
+          {error}{" "}
+          <a href="/pharmacy" className="font-semibold underline">
+            Open dashboard
+          </a>
         </p>
       )}
       {pending.length > 0 && (

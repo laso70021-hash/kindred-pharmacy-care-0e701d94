@@ -300,7 +300,8 @@ export async function continuityLogin(email: string, password: string) {
         try {
           await ensureContinuity();
           token = await mintSession(result.data.user.id);
-          if (!(await sourceAvailable())) return { mode: "cloudhike", token };
+          if (!(await sourceAvailable()))
+            return { mode: "cloudhike", token, session: result.data.session };
         } catch {
           /* Primary sign-in must not depend on the standby. */
         }
