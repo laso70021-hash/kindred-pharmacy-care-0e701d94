@@ -17,6 +17,7 @@ vi.mock("@/lib/pharmacy-service", () => ({
 vi.mock("@/lib/shift-push-browser", () => ({
   supportsShiftPush: () => true,
   SHIFT_PUSH_OWNER: "owner",
+  SHIFT_PUSH_OPT_OUT: "opt-out",
   SHIFT_PUSH_SCOPE: "/push-notifications/",
   registerShiftPushWorker: mock.register,
   syncShiftPushAccount: mock.sync,
