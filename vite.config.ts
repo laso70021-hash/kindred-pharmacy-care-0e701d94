@@ -13,6 +13,8 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   vite: {
+    // Local PostgreSQL and verification logs must not trigger application reloads.
+    server: { watch: { ignored: ["**/.local-stock/**", "**/tmp/**"] } },
     plugins: [
       localStockPlugin(),
       VitePWA({
