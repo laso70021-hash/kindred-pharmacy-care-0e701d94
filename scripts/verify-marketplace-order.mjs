@@ -1,6 +1,6 @@
 import postgres from 'postgres';import {readFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';import assert from 'node:assert/strict';
 const sql=postgres({host:'127.0.0.1',port:55432,database:'postgres',username:'postgres',password:await readFile('.local-stock/password','utf8'),onnotice:()=>{}});
-const migration=await readFile('supabase/migrations/20261203161550_atomic_marketplace_order_delivery.sql','utf8');
+const migration=await readFile('supabase/migrations/20261203165806_atomic_marketplace_order_delivery.sql','utf8');
 const installed=async t=>(await t`select to_regprocedure('public.submit_marketplace_order(uuid,uuid,uuid,jsonb,text,text,text,text,jsonb,uuid)') present`)[0].present;
 try{
  await sql.begin(async tx=>{

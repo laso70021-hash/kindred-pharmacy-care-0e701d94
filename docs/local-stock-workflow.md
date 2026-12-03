@@ -1,7 +1,7 @@
 # Stock requests and receipt verification — local review
 
 This change is intentionally uncommitted and not deployed. The migration at
-`supabase/migrations/20261203132519_stock_request_receipt_controls.sql` has been
+`supabase/migrations/20261203165729_stock_request_receipt_controls.sql` has been
 installed only in the local PostgreSQL copy. Supabase remains connected; neither
 the hosted Supabase database nor CloudHike was changed.
 
@@ -103,7 +103,7 @@ local records. No hosted migration, push or deployment command is part of this w
 
 ## Supplier daily activity permission correction
 
-`20261203135921_supplier_profit_admin_access.sql` is also installed only locally.
+`20261203165756_supplier_profit_admin_access.sql` is also installed only locally.
 It allows an authenticated platform administrator to inspect supplier cost snapshots
 without tenant membership, while retaining every procurement, selling-price,
 buying-price and finance permission check. Other organizations remain inaccessible.
@@ -119,7 +119,7 @@ wholesale uses confirmation time and verified supplier-wide permissions. Buyer
 branch IDs are never supplier warehouse filters. Staff without finance access see
 only their authorized activity; buying-price permissions still gate cost snapshots.
 
-`20261203154601_subscription_proof_without_receiving_accounts.sql` is staged for a
+`20261203165801_subscription_proof_without_receiving_accounts.sql` is staged for a
 future release and installed only in the local sandbox. Existing payment references
 or private receipts can be submitted as pending evidence even without configured
 receiving accounts. Owner authorization, server pricing, duplicate protection,
@@ -140,7 +140,7 @@ deployment is performed.
 
 Restock checkout now calls `submit_marketplace_order` once for order creation and
 its required delivery details. The staged migration
-`20261203161550_atomic_marketplace_order_delivery.sql` is installed only locally.
+`20261203165806_atomic_marketplace_order_delivery.sql` is installed only locally.
 It accepts new quote requests, preserves administrator authorization, rolls back
 failed submissions and deduplicates retries by authenticated caller/request ID.
 Receipt uploads and order reads use the same sandbox as order creation.
@@ -162,7 +162,7 @@ branch access independently; existing financial table policies remain unchanged.
 Receipt actions submit only the order ID and notes, never client quantities.
 The dispatched allocation supplies exact batches, expiry dates and quantities.
 
-`20261203164153_connected_order_fulfillment.sql` adds the operational view and
+`20261203165811_connected_order_fulfillment.sql` adds the operational view and
 idempotent next-status retries. The stock receipt protection in the earlier stock
 migration locks the order, blocks unresolved discrepancies and returns without
 adding stock again after completion. The shared UI refreshes orders and branch

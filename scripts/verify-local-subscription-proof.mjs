@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {restoreStockSnapshot} from './local-stock-db.mjs';
 const config={host:'127.0.0.1',port:55432,username:'postgres',password:await readFile('.local-stock/password','utf8'),onnotice:()=>{}};
 const admin=postgres({...config,database:'postgres'}),name=`billing_verify_${randomUUID().replaceAll('-','')}`;
-const migration=await readFile('supabase/migrations/20261203154601_subscription_proof_without_receiving_accounts.sql','utf8');let db;
+const migration=await readFile('supabase/migrations/20261203165801_subscription_proof_without_receiving_accounts.sql','utf8');let db;
 async function install(sql){
  if(!(await sql`select to_regclass('storage.objects') present`)[0].present){await sql.unsafe('create schema if not exists storage');await sql.unsafe(await readFile('tmp/datamap-storage.local.sql','utf8'));await sql.unsafe('alter table storage.objects enable row level security');}
  if(!(await sql`select position('Choose the payment method you used' in pg_get_functiondef('public.submit_subscription_checkout(uuid,text,integer,text,text,text,numeric)'::regprocedure))>0 installed`)[0].installed)await sql.unsafe(migration);

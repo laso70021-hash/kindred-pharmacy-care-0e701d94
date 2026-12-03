@@ -4,7 +4,7 @@ const cfg={host:'127.0.0.1',port:55432,username:'postgres',password:await readFi
 const admin=postgres({...cfg,database:'postgres'}),name=`orders_verify_${randomUUID().replaceAll('-','')}`;let db;
 try{
  await admin.unsafe(`create database "${name}"`);db=postgres({...cfg,database:name,max:6});await restoreStockSnapshot(db);
- await db.unsafe(await readFile('supabase/migrations/20261203164153_connected_order_fulfillment.sql','utf8'));
+ await db.unsafe(await readFile('supabase/migrations/20261203165811_connected_order_fulfillment.sql','utf8'));
  const pharmacies=await db`select id,owner_id from public.pharmacies where business_type='pharmacy' and owner_id is not null order by id`;
  const [buyer,source]=pharmacies;const [supplier]=await db`select id from public.pharmacies where business_type='supplier' limit 1`;
  const [{user_id:platformAdmin}]=await db`select user_id from public.user_roles where role='super_admin' limit 1`;

@@ -75,8 +75,8 @@ export async function restoreStockSnapshot(sql) {
       await tx.unsafe(`alter table "${table.schema}"."${table.name}" enable row level security`);
     }
     await tx.unsafe('grant select on all tables in schema public to authenticated; grant execute on all functions in schema public,auth to authenticated; revoke all on all functions in schema afyadawa_private from public,authenticated,anon;');
-    await tx.unsafe(await readFile('supabase/migrations/20261203132519_stock_request_receipt_controls.sql', 'utf8'));
-    await tx.unsafe(await readFile('supabase/migrations/20261203135921_supplier_profit_admin_access.sql', 'utf8'));
+    await tx.unsafe(await readFile('supabase/migrations/20261203165729_stock_request_receipt_controls.sql', 'utf8'));
+    await tx.unsafe(await readFile('supabase/migrations/20261203165756_supplier_profit_admin_access.sql', 'utf8'));
   });
 }
 

@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { readFile } from 'node:fs/promises';
 const sql=postgres({host:'127.0.0.1',port:55432,database:'postgres',username:'postgres',password:await readFile('.local-stock/password','utf8'),onnotice:()=>{}});
 try {
-  const source=await readFile('supabase/migrations/20261203132519_stock_request_receipt_controls.sql','utf8');
+  const source=await readFile('supabase/migrations/20261203165729_stock_request_receipt_controls.sql','utf8');
   await sql.begin(async tx=>{
     if(!(await tx`select to_regclass('afyadawa_private.stock_request_keys') present`)[0].present) {
       await tx.unsafe(source.slice(source.indexOf('alter table public.stock_transfers add column required_delivery_date'),source.indexOf('create function public.submit_stock_request')));
@@ -25,9 +25,9 @@ try {
     }
     // Routines already existed in the source: retain their original ACLs. New routines are authenticated-only.
     for(const match of source.matchAll(/(?:revoke all|grant execute) on function [^;]+;/g)) await tx.unsafe(match[0]);
-    await tx.unsafe(await readFile('supabase/migrations/20261203135921_supplier_profit_admin_access.sql','utf8'));
-    if(!(await tx`select to_regclass('afyadawa_private.marketplace_order_requests') present`)[0].present)await tx.unsafe(await readFile('supabase/migrations/20261203161550_atomic_marketplace_order_delivery.sql','utf8'));
-    await tx.unsafe((await readFile('supabase/migrations/20261203164153_connected_order_fulfillment.sql','utf8')).replaceAll('create function public.','create or replace function public.'));
+    await tx.unsafe(await readFile('supabase/migrations/20261203165756_supplier_profit_admin_access.sql','utf8'));
+    if(!(await tx`select to_regclass('afyadawa_private.marketplace_order_requests') present`)[0].present)await tx.unsafe(await readFile('supabase/migrations/20261203165806_atomic_marketplace_order_delivery.sql','utf8'));
+    await tx.unsafe((await readFile('supabase/migrations/20261203165811_connected_order_fulfillment.sql','utf8')).replaceAll('create function public.','create or replace function public.'));
   });
   console.log('Updated feature routines in loopback database only; local records preserved.');
 } finally {await sql.end();}
