@@ -1877,6 +1877,7 @@ export interface WholesaleOrder {
 export interface SupplierContact { id: string; name: string; city: string; phone: string; email: string; address: string }
 export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string }
 
+export interface OrderResolutionCase {state:'open'|'proposed'|'agreed'|'escalated';note:string;proposal_note:string|null;revision:number;item_issues:{item_id:string;condition:string;note:string}[];}
 export interface ReceivedOrderEntry {
  id:string;number:string;status:string;createdAt:string;branchId?:string;branchName?:string;partnerName?:string;
  canManage?:boolean;canAdvance?:boolean;canReceive?:boolean;
@@ -2067,19 +2068,24 @@ export class WholesaleService {
     fail(error);
   }
 
-  static async messages(buyerId: string, supplierId: string): Promise<WholesaleMessage[]> {
-    const { data, error } = await (supabase.from as any)('wholesale_messages').select('*')
-      .eq('buyer_pharmacy_id', buyerId).eq('supplier_id', supplierId).order('created_at', { ascending: true }).limit(300);
-    fail(error);
-    return (data || []) as WholesaleMessage[];
+  static async messages(buyerId:string,supplierId:string,side:'buyer'|'supplier'):Promise<WholesaleMessage[]> {
+    const args={_buyer:buyerId,_supplier:supplierId,_side:side};
+    const {data,error}=await(localStockEnabled?localStockRpc('business_chat_messages',args):supabase.rpc('business_chat_messages',args));fail(error);return data??[];
   }
-
-  static async sendMessage(m: { buyerId: string; supplierId: string; side: 'buyer' | 'supplier'; senderId: string; senderName: string; body: string }): Promise<void> {
-    const { error } = await (supabase.from as any)('wholesale_messages').insert({
-      buyer_pharmacy_id: m.buyerId, supplier_id: m.supplierId, sender_side: m.side, sender_id: m.senderId, sender_name: m.senderName, body: m.body,
-    });
-    fail(error);
+  static async sendMessage(m:{buyerId:string;supplierId:string;side:'buyer'|'supplier';senderId:string;senderName:string;body:string;requestId?:string}):Promise<void>{
+    const args={_buyer:m.buyerId,_supplier:m.supplierId,_side:m.side,_body:m.body,_request:m.requestId??crypto.randomUUID()};
+    const {error}=await(localStockEnabled?localStockRpc('send_business_message',args):supabase.rpc('send_business_message',args));fail(error);
   }
+  static async conversations(pharmacy:string):Promise<{buyerId:string;supplierId:string;side:'buyer'|'supplier';name:string;last:string;at:string|null}[]>{
+    const args={_pharmacy:pharmacy};const {data,error}=await(localStockEnabled?localStockRpc('business_conversations',args):supabase.rpc('business_conversations',args));fail(error);return data??[];
+  }
+  static async heartbeat(pharmacy:string,client:string,active=true){const args={_pharmacy:pharmacy,_client:client,_active:active};const {error}=await(localStockEnabled?localStockRpc('business_chat_heartbeat',args):supabase.rpc('business_chat_heartbeat',args));fail(error);}
+  static async partnerOnline(buyer:string,supplier:string,side:'buyer'|'supplier'):Promise<boolean>{const args={_buyer:buyer,_supplier:supplier,_side:side};const {data,error}=await(localStockEnabled?localStockRpc('business_partner_online',args):supabase.rpc('business_partner_online',args));fail(error);return data===true;}
+  static async confirmReceipt(order:string,review:{item_id:string;condition:string}[],note:string){const args={_order:order,_review:review,_note:note};const {error}=await(localStockEnabled?localStockRpc('confirm_order_receipt',args):supabase.rpc('confirm_order_receipt',args));fail(error);}
+  static async reportItemIssues(order:string,items:{item_id:string;condition:string;note:string}[],note:string){const args={_order:order,_items:items,_note:note};const {error}=await(localStockEnabled?localStockRpc('report_order_item_issues',args):supabase.rpc('report_order_item_issues',args));fail(error);}
+  static async resolutionDetails(order:string):Promise<{case:OrderResolutionCase|null;events:{id:string;action:string;note:string;created_at:string}[]}>{const args={_order:order};const {data,error}=await(localStockEnabled?localStockRpc('order_resolution_details',args):supabase.rpc('order_resolution_details',args));fail(error);return data;}
+  static async resolutionAction(order:string,action:string,note:string,expected:number){const args={_order:order,_action:action,_note:note,_expected:expected};const {error}=await(localStockEnabled?localStockRpc('order_resolution_action',args):supabase.rpc('order_resolution_action',args));fail(error);}
+  static async resolutionCases(pharmacy:string,branch:string|null):Promise<{id:string;number:string;state:string;note:string;branchId:string;side:'buyer'|'supplier'}[]>{const args={_pharmacy:pharmacy,_branch:branch};const {data,error}=await(localStockEnabled?localStockRpc('order_resolution_cases',args):supabase.rpc('order_resolution_cases',args));fail(error);return data??[];}
 
   static async receiptUrl(path: string): Promise<string> {
     if(localStockEnabled){const result=await localStockRpc('download_order_receipt',{_receipt_path:path});fail(result.error);const bytes=Uint8Array.from(atob(result.data.base64),(c)=>c.charCodeAt(0));return URL.createObjectURL(new Blob([bytes],{type:result.data.mime}));}

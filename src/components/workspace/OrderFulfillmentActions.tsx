@@ -1,3 +1,5 @@
+import { OrderReceiptReview } from "./OrderReceiptReview";
+import { OrderResolutionPanel } from "./OrderResolutionPanel";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { WholesaleService, type ReceivedOrderEntry } from "@/lib/pharmacy-service";
@@ -17,8 +19,8 @@ export function OrderFulfillmentActions({
   side: "buyer" | "supplier";
 }) {
   const qc = useQueryClient();
+  const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState(""),
-    [verified, setVerified] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const held = !!order.discrepancy && !order.discrepancy.resolved;
@@ -28,7 +30,6 @@ export function OrderFulfillmentActions({
     setError("");
     try {
       await action();
-      setVerified(false);
       setNote("");
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["received-order-ledger"] }),
@@ -49,7 +50,7 @@ export function OrderFulfillmentActions({
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
           <b>{held ? "Receipt on hold" : "Delivery discrepancy reviewed"}:</b>{" "}
           {order.discrepancy.note}
-          {order.discrepancy.resolution && <> � {order.discrepancy.resolution}</>}
+          {order.discrepancy.resolution && <> - {order.discrepancy.resolution}</>}
         </p>
       )}
       {order.status === "completed" ? (
@@ -100,61 +101,27 @@ export function OrderFulfillmentActions({
               </button>
             </PlanFeatureGate>
           )}
-          {side === "supplier" && held && order.canManage && (
-            <button
-              className={ghostBtn}
-              disabled={busy || !note.trim()}
-              onClick={() =>
-                void run(() => WholesaleService.resolveReceiptDiscrepancy(order.id, note))
-              }
-            >
-              Record independent delivery verification
-            </button>
-          )}
           {side === "supplier" && ["quote_requested", "quoted"].includes(order.status) && (
             <p className="text-sm">Review pricing and respond to the quote in Purchase Orders.</p>
           )}
-          {side === "buyer" && order.canReceive && canReceive(order.status) && (
-            <>
-              <label className="flex gap-2 items-start text-sm">
-                <input
-                  type="checkbox"
-                  checked={verified}
-                  disabled={busy || held}
-                  onChange={(e) => setVerified(e.target.checked)}
-                />
-                I verified all listed quantities, batch numbers, expiry dates and acceptable
-                condition.
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className={primaryBtn}
-                  disabled={busy || held || !verified}
-                  onClick={() => void run(() => WholesaleService.receive(order.id, note))}
-                >
-                  Confirm received & add stock
-                </button>
-                <button
-                  className={ghostBtn}
-                  disabled={busy || held || !note.trim()}
-                  onClick={() =>
-                    void run(() => WholesaleService.reportReceiptDiscrepancy(order.id, note))
-                  }
-                >
-                  Report discrepancy
-                </button>
-              </div>
-            </>
-          )}
+          {side === "buyer" &&
+            order.canReceive &&
+            ["dispatched", "in_transit", "delivered"].includes(order.status) && (
+              <button className={primaryBtn} disabled={busy} onClick={() => setReviewing(true)}>
+                Review delivered products
+              </button>
+            )}
           {side === "buyer" && !canReceive(order.status) && (
             <p className="text-sm text-slate-500">
-              Incoming order only. Stock becomes available after dispatch and your authorized
-              receipt confirmation.
+              Incoming order only. Final receipt is available after the supplier marks delivery
+              complete and your authorized receipt confirmation.
             </p>
           )}
         </>
       )}
-      {busy && <p role="status">Saving order�</p>}
+      {order.discrepancy && <OrderResolutionPanel order={order} ws={ws} side={side} />}
+      {reviewing && <OrderReceiptReview order={order} onClose={() => setReviewing(false)} />}
+      {busy && <p role="status">Saving order...</p>}
       {error && (
         <p role="alert" className="text-sm text-rose-700">
           {error}

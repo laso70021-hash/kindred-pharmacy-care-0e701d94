@@ -32,6 +32,16 @@ export function localStockPlugin() {
           const { operation, args } = JSON.parse(body);
           if(!['upload_subscription_receipt','upload_order_receipt'].includes(operation)&&body.length>200000)throw new Error('Request too large');
           const signatures = {
+            report_order_item_issues: ['_order','_items','_note'],
+            order_resolution_action: ['_order','_action','_note','_expected'],
+            order_resolution_details: ['_order'],
+            order_resolution_cases: ['_pharmacy','_branch'],
+            confirm_order_receipt: ['_order','_review','_note'],
+            send_business_message: ['_buyer','_supplier','_side','_body','_request'],
+            business_chat_messages: ['_buyer','_supplier','_side'],
+            business_conversations: ['_pharmacy'],
+            business_chat_heartbeat: ['_pharmacy','_client','_active'],
+            business_partner_online: ['_buyer','_supplier','_side'],
             order_fulfillment: ['_pharmacy','_side','_branch','_order'],
             workspace_products: ['_pharmacy','_branches','_catalogue','_from','_to'],
             workspace_batches: ['_pharmacy','_branches','_from','_to'],
@@ -84,11 +94,12 @@ export function localStockPlugin() {
           const order = lookupOrder ? (await db.sql`select buyer_pharmacy_id,supplier_id,branch_id from public.wholesale_orders where id=${lookupOrder}`)[0] : null;
           const sourceAction=['send_wholesale_quote','review_wholesale_order','advance_wholesale_order','resolve_order_receipt_discrepancy'].includes(operation);
           const receipt=operation==='download_subscription_receipt'?(await db.sql`select pharmacy_id from public.subscription_payments where receipt_path=${args._receipt_path} limit 1`)[0]:null;
-          const pharmacy = transfer?.pharmacy_id ?? receipt?.pharmacy_id ?? args._pharmacy ?? (operation==='share_business_stock'?args._source:args._buyer) ?? (order ? sourceAction ? order.supplier_id : order.buyer_pharmacy_id : null);
+          const chatOperation=['send_business_message','business_chat_messages','business_partner_online'].includes(operation);
+          const pharmacy = (chatOperation?(args._side==='supplier'?args._supplier:args._buyer):null) ?? transfer?.pharmacy_id ?? receipt?.pharmacy_id ?? args._pharmacy ?? (operation==='share_business_stock'?args._source:args._buyer) ?? (order ? sourceAction ? order.supplier_id : order.buyer_pharmacy_id : null);
           const branch = operation === 'dispatch_stock_transfer' ? transfer?.from_branch_id
             : operation === 'review_stock_transfer' ? args._from_branch || transfer?.from_branch_id || transfer?.to_branch_id
             : transfer?.to_branch_id ?? args._to_branch ?? args._branch ?? (order && !sourceAction ? order.branch_id : null);
-          const permission = operation==='order_fulfillment'?(args._side==='supplier'?'procurement.view':'inventory.view'):({workspace_products:'inventory.view',workspace_batches:'inventory.view',inventory_reservations:'inventory.view', list: 'inventory.view', stock_request_catalogue: 'inventory.transfer', request_stock_transfer: 'inventory.transfer',submit_stock_request:'inventory.transfer',
+          const permission = chatOperation?(operation==='send_business_message'?'procurement.manage':'procurement.view'):operation==='order_fulfillment'?(args._side==='supplier'?'procurement.view':'inventory.view'):({report_order_item_issues:'procurement.receive',confirm_order_receipt:'procurement.receive',order_resolution_action:'procurement.receive',order_resolution_details:'inventory.view',order_resolution_cases:'inventory.view',business_conversations:'procurement.view',business_chat_heartbeat:'procurement.view',workspace_products:'inventory.view',workspace_batches:'inventory.view',inventory_reservations:'inventory.view', list: 'inventory.view', stock_request_catalogue: 'inventory.transfer', request_stock_transfer: 'inventory.transfer',submit_stock_request:'inventory.transfer',
             review_stock_transfer: 'inventory.approve_transfer', dispatch_stock_transfer: 'inventory.dispatch',
             receive_stock_transfer: 'inventory.receive', report_stock_receipt_discrepancy: 'inventory.receive',
             resolve_stock_receipt_discrepancy: 'inventory.approve_transfer', cancel_stock_transfer: 'inventory.transfer',
@@ -100,12 +111,15 @@ export function localStockPlugin() {
           const billing=['subscription_checkout_quote','submit_subscription_checkout','local_subscription_payments','upload_subscription_receipt','download_subscription_receipt'].includes(operation);
           const permissionResponse = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${billing?'can_manage_business_subscription':'has_business_permission'}`, {
             method: 'POST', headers, body: JSON.stringify(billing?{_pharmacy:pharmacy}:{ _pharmacy: pharmacy, _branch: branch, _permission: permission,
-              _write: !['list','stock_request_catalogue','stock_order_catalogue','order_fulfillment','workspace_products','workspace_batches','inventory_reservations','orders','order_ledger','download_order_receipt','order_events','wholesale_order_export','wholesale_product_profit_costs'].includes(operation) }),
+              _write: !['list','stock_request_catalogue','stock_order_catalogue','order_resolution_details','order_resolution_cases','business_chat_messages','business_partner_online','business_conversations','business_chat_heartbeat','order_fulfillment','workspace_products','workspace_batches','inventory_reservations','orders','order_ledger','download_order_receipt','order_events','wholesale_order_export','wholesale_product_profit_costs'].includes(operation) }),
           });
           let authorized=permissionResponse.ok && await permissionResponse.json()===true;
           if(['workspace_products','workspace_batches','inventory_reservations'].includes(operation)&&Array.isArray(args._branches)&&args._branches.length){
             authorized=true;for(const id of args._branches){const check=await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/has_business_permission`,{method:'POST',headers,body:JSON.stringify({_pharmacy:pharmacy,_branch:id,_permission:'inventory.view',_write:false})});if(!check.ok||await check.json()!==true){authorized=false;break;}}
           }
+          if(!authorized&&order&&operation==='order_resolution_details'){const check=await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/has_business_permission`,{method:'POST',headers,body:JSON.stringify({_pharmacy:order.buyer_pharmacy_id,_branch:order.branch_id,_permission:'procurement.view',_write:false})});authorized=check.ok&&await check.json()===true;}
+          if(!authorized&&operation==='order_resolution_cases'){for(const scope of [args._branch??null,null]){const check=await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/has_business_permission`,{method:'POST',headers,body:JSON.stringify({_pharmacy:pharmacy,_branch:scope,_permission:'procurement.view',_write:false})});if(check.ok&&await check.json()===true){authorized=true;break;}}}
+          if(!authorized&&order&&['order_resolution_action','order_resolution_details'].includes(operation)){const check=await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/has_business_permission`,{method:'POST',headers,body:JSON.stringify({_pharmacy:order.supplier_id,_branch:null,_permission:operation==='order_resolution_action'?'procurement.manage':'procurement.view',_write:operation==='order_resolution_action'})});authorized=check.ok&&await check.json()===true;}
           if (!authorized && order && ['wholesale_order_export','wholesale_order_readers','download_order_receipt'].includes(operation)) {
             const sourcePermission=await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/has_business_permission`,{method:'POST',headers,body:JSON.stringify({_pharmacy:order.supplier_id,_branch:null,_permission:permission,_write:false})});
             authorized=sourcePermission.ok && await sourcePermission.json()===true;
@@ -161,8 +175,8 @@ export function localStockPlugin() {
                 from public.stock_transfers t where t.pharmacy_id=${pharmacy} and (${args._branch ?? null}::uuid is null or t.from_branch_id=${args._branch ?? null}::uuid or t.to_branch_id=${args._branch ?? null}::uuid) order by t.created_at desc`;
             }
             const names = signatures[operation];
-            const values = names.map(name => ['_items','_prices','_contact'].includes(name) ? tx.json(args[name]) : args[name] ?? null);
-            if(['stock_order_catalogue','wholesale_product_profit_costs','workspace_products','workspace_batches','inventory_reservations'].includes(operation)){const rows=await tx.unsafe(`select * from public.${operation}(${names.map((_,i)=>`$${i+1}`).join(',')})`,values);return ['workspace_products','workspace_batches'].includes(operation)?rows.map(row=>row[operation]):rows;}
+            const values = names.map(name => ['_items','_prices','_contact','_review'].includes(name) ? tx.json(args[name]) : args[name] ?? null);
+            if(['stock_order_catalogue','wholesale_product_profit_costs','workspace_products','workspace_batches','inventory_reservations','business_chat_messages'].includes(operation)){const rows=await tx.unsafe(`select * from public.${operation}(${names.map((_,i)=>`$${i+1}`).join(',')})`,values);return ['workspace_products','workspace_batches'].includes(operation)?rows.map(row=>row[operation]):rows;}
             const rows = await tx.unsafe(`select public.${operation}(${names.map((_,i)=>`$${i+1}`).join(',')}) result`,values);
             return rows[0].result;
           });

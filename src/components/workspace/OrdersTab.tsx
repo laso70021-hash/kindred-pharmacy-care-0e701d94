@@ -1,3 +1,4 @@
+import { OrderReceiptReviewLoader } from "./OrderReceiptReview";
 import { OrderWorkspace } from "./OrderWorkspace";
 import { OrderSharing } from "./OrderSharing";
 import { downloadExcel,orderSheet } from "@/lib/inventory-download";
@@ -36,6 +37,7 @@ const STATUS: Record<WholesaleOrder['status'], { l: string; c: string }> = {
 
 export function OrdersTab({ ws }: { ws: Workspace }) {
   const [side,setSide] = useState<'buyer'|'supplier'>(ws.business_type === 'supplier' ? 'supplier' : 'buyer');
+  const [receivingOrder,setReceivingOrder]=useState<WholesaleOrder|null>(null);
   const [shareBuyer,setShareBuyer] = useState('');
   const qc = useQueryClient();
   const { data: orders = [], isLoading } = useQuery({ queryKey: ['wholesale', 'orders', ws.id, side, ws.access?.revision, ws.active_branch_id], queryFn: () => WholesaleService.orders(ws.id, side, ws.active_branch_id) });
@@ -116,13 +118,13 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
           <div className="flex flex-wrap gap-2">
             {side==='buyer'&&o.status==='quote_requested'&&!readOnly&&<button className={ghostBtn} onClick={()=>{setMergeOrder(o);setCreating(true);}}>Add products to this order</button>}
             {hasPermission(ws,'reports.export',side==='supplier'?null:o.branch_id)&&<button className={ghostBtn} onClick={async()=>{try{const fresh=await WholesaleService.exportOrder(o.id);await downloadExcel(orderSheet(fresh.items,fresh),`${fresh.reference}.xlsx`);}catch(error){toast.error(errorText(error));}}}>Download order · Excel</button>}
-            <button className={ghostBtn} disabled={localStockEnabled} title={localStockEnabled?'Live supplier chat is disabled in the local stock sandbox':undefined} onClick={() => setChat(o)}><MessageCircle className="w-3.5 h-3.5" /> Chat about this order</button>
+            <button className={ghostBtn} onClick={() => setChat(o)}><MessageCircle className="w-3.5 h-3.5" /> Chat about this order</button>
             {availableOrderDocs(o.status).map((t) => <button key={t} className={ghostBtn} onClick={() => setDoc({ o, t })}><FileText className="w-3.5 h-3.5" /> {ORDER_DOC_LABEL[t]}</button>)}
           </div>
           <OrderSharing order={o} onRefresh={refresh}/>
           {o.supplier_note && <p className="text-xs text-slate-600">Supplier note: {o.supplier_note}</p>}
           {o.receipt_discrepancy&&<p className="rounded-xl border border-amber-200 p-3 text-xs"><b>{o.receipt_discrepancy.resolved_at?'Source review completed':'Receipt on hold'}:</b> {o.receipt_discrepancy.note}{o.receipt_discrepancy.resolution_note&&<span> · Source response: {o.receipt_discrepancy.resolution_note}</span>}</p>}
-          {side==='supplier'&&o.receipt_discrepancy&&!o.receipt_discrepancy.resolved_at&&<div className="flex gap-2"><input className={inputCls} placeholder="Explain how original dispatch quantities were verified / corrected" value={notes[o.id]||''} onChange={e=>setNotes({...notes,[o.id]:e.target.value})}/><button className={primaryBtn} disabled={busy===o.id||readOnly||!notes[o.id]?.trim()} onClick={()=>void step(o,()=>WholesaleService.resolveReceiptDiscrepancy(o.id,notes[o.id]||''),'Source verification recorded; receiver must confirm delivery')}>Resolve delivery discrepancy</button></div>}
+          {o.receipt_discrepancy&&<button className={ghostBtn} onClick={()=>{window.location.hash='resolution-center';}}>Open Resolution Center</button>}
           {side === 'supplier' && o.status === 'payment_submitted' && (
             <div className="flex flex-col sm:flex-row gap-2">
               <input className={inputCls} placeholder="Note to pharmacy (optional)" value={notes[o.id] || ''} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} />
@@ -138,14 +140,10 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
               <Button disabled={busy === o.id || readOnly} onClick={() => { const n = supplierNextStep(o.status); if (!n) return; void step(o, () => WholesaleService.advance(o.id, n, notes[o.id] || ''), `Order marked ${ORDER_STATUS_LABEL[n]?.toLowerCase()}.`); }}>
                 <Check className="w-3.5 h-3.5" /> Mark {ORDER_STATUS_LABEL[supplierNextStep(o.status) ?? '']?.toLowerCase()}</Button>
             </div></PlanFeatureGate>)}
-          {side === 'buyer' && canReceive(o.status) && (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input className={inputCls} placeholder="Receiving note (optional)" value={notes[o.id] || ''} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} />
-              <button className={primaryBtn} disabled={busy === o.id || readOnly || !!o.receipt_discrepancy&&!o.receipt_discrepancy.resolved_at} onClick={() => step(o, () => WholesaleService.receive(o.id, notes[o.id] || ''), `Received — stock added to ${o.branch_name}.`)}>
-                <Check className="w-3.5 h-3.5" /> Confirm received & add stock</button>
-              <button className={ghostBtn} disabled={busy===o.id||readOnly||!notes[o.id]?.trim()||!!o.receipt_discrepancy&&!o.receipt_discrepancy.resolved_at} onClick={()=>void step(o,()=>WholesaleService.reportReceiptDiscrepancy(o.id,notes[o.id]||''),'Discrepancy reported — stock receipt on hold')}>Report discrepancy</button>
-            </div>)}
+          {side === 'buyer' && ['dispatched','in_transit','delivered'].includes(o.status) && hasPermission(ws,'procurement.receive',o.branch_id,true) && <button className={primaryBtn} onClick={()=>setReceivingOrder(o)}>Review delivered products</button>}
+
         </div>))}
+      {receivingOrder&&<OrderReceiptReviewLoader ws={ws} orderId={receivingOrder.id} branch={receivingOrder.branch_id!} onClose={()=>setReceivingOrder(null)}/>}
       {chat && <WholesaleChat buyerId={chat.buyer_pharmacy_id} supplierId={chat.supplier_id} side={side} myName={ws.name}
         partnerName={side === 'supplier' ? chat.buyer_name : chat.supplier_name} orderRef={chat.order_number} onClose={() => setChat(null)} />}
       {doc && <OrderDocument order={doc.o} type={doc.t} onClose={() => setDoc(null)} />}

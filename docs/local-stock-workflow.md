@@ -173,3 +173,22 @@ the sandbox, so local receipt testing never falls back to hosted stock reads.
 checks the entire supplier-to-pharmacy workflow, receiving-only staff, branch
 isolation, protected quantities, discrepancy holds, concurrent confirmation,
 actual inventory and completion notifications, then removes the test database.
+
+
+Delivery receipt now requires the source's delivered status, a per-product condition
+review and a separate final confirmation. Problem products are reported by original
+order-item ID and condition; the receiver cannot edit manifest quantities. The
+Resolution Center records proposals, buyer agreement, escalation, administrator
+findings and comments. Source verification alone never releases the hold. Even an
+administrator release requires a separate authorized final product receipt.
+
+Business messages use authenticated RPCs with server-owned sender identity and
+request IDs. Business-wide procurement permissions are enforced for the shared
+business conversation; branch-specific delivery resolution remains in its scoped
+case. Workspace heartbeats, not open chat windows, determine availability, with
+per-tab cleanup and expiry. Message polling supplements realtime delivery.
+
+Run `node scripts/verify-delivery-resolution.mjs` for the current end-to-end local
+SQL checks, including immutable review, bilateral resolution, escalation, concurrent
+receipt, message RLS/idempotency and independent multi-tab presence. All fixtures
+live in a disposable loopback database and are removed at completion.

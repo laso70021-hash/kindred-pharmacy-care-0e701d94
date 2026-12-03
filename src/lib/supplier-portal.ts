@@ -19,7 +19,7 @@ export function supplierNextStep(status: string): string | null {
   return ({ confirmed: 'preparing', preparing: 'dispatched', dispatched: 'in_transit', in_transit: 'delivered' } as Record<string, string>)[status] ?? null;
 }
 /** Buyer can confirm receipt (which adds stock) once the goods have left the supplier. */
-export const canReceive = (status: string) => ['dispatched', 'in_transit', 'delivered'].includes(status);
+export const canReceive = (status: string) => status === 'delivered';
 /** Payment verified by the supplier = any status from confirmed onward. */
 export const isConfirmedOrder = (status: string) => ORDER_FLOW.indexOf(status as never) >= 1;
 export function notificationGroup(kind: string, title: string): 'order' | 'payment' | 'inventory' | 'delivery' | 'system' {

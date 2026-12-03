@@ -1,3 +1,5 @@
+import { BusinessChatPresence } from "./BusinessChatPresence";
+import { ResolutionCenter } from "./ResolutionCenter";
 import { ReceivedOrdersLedger } from './ReceivedOrdersLedger';
 import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
 import { BusinessBilling } from '@/components/account/BusinessBilling';
@@ -116,6 +118,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const permittedModule=(item:{id:string;show:boolean})=>{
     if(item.id==='sales')return ['sales.history','prices.selling','reports.analytics'].every(permission=>hasPermission(ws,permission,ws.active_branch_id??null));
     if(item.id==='smart-doc')return hasPermission(ws,'documents.view',ws.active_branch_id??null);
+    if(item.id==='messages')return hasPermission(ws,'procurement.view',null);
+    if(item.id==='resolution-center')return hasPermission(ws,'procurement.view',ws.business_type==='supplier'?null:ws.active_branch_id??null)||hasPermission(ws,'inventory.view',ws.active_branch_id??null);
     if(item.id==='rx-capture')return hasPermission(ws,'procurement.view',null);
     if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
@@ -146,6 +150,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Insights & Reports', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
     { s: 'Insights & Reports', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
     { s: 'Operations', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: true },
+    { s: 'Operations',id:'resolution-center',label:'Resolution Center',Icon:ClipboardList,show:true },
     { s: 'Operations', id: 'messages', label: 'Messages', Icon: MessageCircle, show: true },
     { s: 'Operations', id: 'notifications', label: 'Notifications', Icon: Bell, show: true },
     { s: 'Operations', id: 'branches', label: 'Warehouses', Icon: GitBranch, show: true },
@@ -170,6 +175,8 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Inventory & Procurement', id: 'restock', label: 'Restock (Suppliers)', Icon: ShoppingCart, show: ws.business_type === 'pharmacy' && canOrderStock(ws) },
     { s: 'Inventory & Procurement', id: 'orders', label: ws.business_type === 'supplier' ? 'Wholesale orders' : 'Supplier orders', Icon: ClipboardList, show: canOrderStock(ws) },
     { s: 'Inventory & Procurement', id: 'suppliers', label: 'Suppliers', Icon: Store, show: can(ws, 'manageStock', 'active') },
+    { s: 'Operations',id:'resolution-center',label:'Resolution Center',Icon:ClipboardList,show:true },
+    { s: 'Operations',id:'messages',label:'Messages',Icon:MessageCircle,show:true },
     { s: 'Operations', id: 'deliveries', label: 'Deliveries & Tracking', Icon: Truck, show: ws.business_type === 'pharmacy' },
     { s: 'Operations', id: 'branches', label: 'Branches', Icon: GitBranch, show: true },
     { s: 'Operations', id: 'staff', label: 'Staff & Roles', Icon: Users2, show: can(ws, 'manageBranches', 'active') },
@@ -210,7 +217,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   );
 
   if (isMounted && scope.ready && tab === 'pos' && nav.some(item => item.id === 'pos')) {
-    return <PosMode><PosTab ws={ws} onExit={() => setTab('overview')} /></PosMode>;
+    return <PosMode><BusinessChatPresence ws={realWs}/><PosTab ws={ws} onExit={() => setTab('overview')} /></PosMode>;
   }
 
   return (
@@ -263,6 +270,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-bold text-amber-900">
               <span>Previewing what a {roleLabel(viewAs)} sees. Actions still use your own permissions. Change role view in your profile menu.</span>
             </div>)}
+          <BusinessChatPresence ws={realWs}/>
           <ShiftReminders ws={{...realWs,active_branch_id:scope.branch||null}} userId={userId} disabled={readOnly} />
           {readOnly && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-900">
@@ -278,6 +286,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'availability' && <InventoryAvailability ws={ws} />}
           {tab === 'payments' && <SupplierPayments ws={ws} />}
           {tab === 'notifications' && <SupplierNotifications ws={ws} />}
+          {tab === 'resolution-center' && <ResolutionCenter key={`${userId}:${ws.id}:${ws.access?.revision??''}`} ws={ws}/>}
           {tab === 'messages' && <SupplierMessages ws={ws} />}
           {tab === 'sales-reports' && <><SalesReportsTab ws={ws} range={range} onRangeChange={setRange} isMounted={isMounted} actions={can(ws, 'viewFinance', 'active') ? <ReportButton ws={ws} range={range} /> : undefined} />{ws.business_type === 'supplier' && <details className="rounded-xl border bg-white p-4"><summary className="font-semibold cursor-pointer">Wholesale order reports</summary><SupplierReports ws={ws}/></details>}</>}
           {tab === 'ai-reports' && <PlanFeatureGate ws={ws} feature="ai"><AIReportsTab ws={ws} /></PlanFeatureGate>}

@@ -29,7 +29,8 @@ describe('order lifecycle', () => {
   });
   it('buyer can receive only after dispatch', () => {
     expect(canReceive('preparing')).toBe(false);
-    expect(canReceive('dispatched')).toBe(true);
+    expect(canReceive('dispatched')).toBe(false);
+    expect(canReceive('delivered')).toBe(true);
     expect(canReceive('completed')).toBe(false);
   });
 });

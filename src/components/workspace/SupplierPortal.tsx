@@ -6,8 +6,8 @@ import { ShoppingCart, CheckCircle2, XCircle, Wallet, Boxes, CalendarClock, Aler
 import type { Workspace } from '@/lib/pharmacy-types';
 import { WholesaleService, SupplierPortalService, NotificationService, type WholesaleOrder } from '@/lib/pharmacy-service';
 import { batchStatus, availableUnits, ORDER_STATUS_LABEL, isConfirmedOrder, notificationGroup, type BatchStatus } from '@/lib/supplier-portal';
-import { cardCls, inputCls, ghostBtn, primaryBtn } from './ws-ui';
-import { WholesaleChat } from './WholesaleChat';
+import { cardCls, inputCls, ghostBtn, primaryBtn, errorText } from './ws-ui';
+import { WholesaleChat, OnlineBadge, usePartnerOnline } from './WholesaleChat';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { useAuth } from '@/hooks/useAuth';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
@@ -195,22 +195,9 @@ export function SupplierNotifications({ ws }: { ws: Workspace }) {
   </div>;
 }
 
-export function SupplierMessages({ ws }: { ws: Workspace }) {
-  const { data = [], isLoading } = useQuery({ queryKey: ['supplier-convos', ws.id], queryFn: () => SupplierPortalService.conversations(ws.id), refetchInterval: 15000 });
-  const { data: orders = [] } = useOrders(ws);
-  const [q, setQ] = useState(''); const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
-  const extra = [...new Map(orders.filter((o) => !data.some((c) => c.buyerId === o.buyer_pharmacy_id)).map((o) => [o.buyer_pharmacy_id, o.buyer_name])).entries()];
-  const list = data.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()));
-  return <div className="space-y-4">
-    <Header title="Messages" sub="Chat in real time with the pharmacies that order from you." />
-    <div className={`${cardCls} p-3 max-w-2xl`}>
-      <input className={inputCls} placeholder="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ul className="divide-y divide-slate-100 mt-2">
-        {list.map((c) => <li key={c.buyerId}><button onClick={() => setOpen({ id: c.buyerId, name: c.name })} className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg flex justify-between gap-3"><span className="min-w-0"><span className="block font-bold">{c.name}</span><span className="block text-xs text-slate-500 truncate">{c.last}</span></span><span className="text-[11px] text-slate-400 whitespace-nowrap">{new Date(c.at).toLocaleString()}</span></button></li>)}
-        {extra.map(([id, name]) => <li key={id}><button onClick={() => setOpen({ id, name })} className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg flex items-center gap-2"><MessageCircle className="w-4 h-4 text-blue-600" /><span className="font-bold">{name}</span><span className="text-xs text-slate-500">Start a chat (has ordered from you)</span></button></li>)}
-      </ul>
-      {list.length + extra.length === 0 && <Empty text={isLoading ? 'Loading…' : 'No conversations yet. Pharmacies can message you from Restock.'} />}
-    </div>
-    {open && <WholesaleChat buyerId={open.id} supplierId={ws.id} side="supplier" myName={ws.name} partnerName={open.name} onClose={() => setOpen(null)} />}
-  </div>;
+function BusinessConversation({conversation,onOpen}:{conversation:{buyerId:string;supplierId:string;side:'buyer'|'supplier';name:string;last:string;at:string|null};onOpen:()=>void}){const online=usePartnerOnline(conversation.buyerId,conversation.supplierId,conversation.side);return <li><button onClick={onOpen} className="w-full text-left p-3 hover:bg-slate-50 flex justify-between gap-3"><span><b>{conversation.name}</b><span className="block text-xs text-slate-500">{conversation.last}</span></span><OnlineBadge online={online}/></button></li>;}
+export function SupplierMessages({ws}:{ws:Workspace}){
+ const {user}=useAuth();const q=useQuery({queryKey:['business-conversations',user?.id,ws.id,ws.access?.revision],queryFn:()=>WholesaleService.conversations(ws.id),refetchInterval:15000});const [search,setSearch]=useState(''),[open,setOpen]=useState<NonNullable<typeof q.data>[number]|null>(null);
+ const rows=(q.data??[]).filter(c=>c.name.toLowerCase().includes(search.toLowerCase()));
+ return <div className="space-y-4"><Header title="Messages" sub="Business conversations with pharmacies, suppliers and authorized order partners."/><input className={inputCls} aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={e=>setSearch(e.target.value)}/>{q.error?<p role="alert">{errorText(q.error)}</p>:q.isPending?<Empty text="Loading conversations..."/>:!rows.length?<Empty text="No conversations yet. Open an order or Restock to start a conversation."/>:<ul className="divide-y rounded-xl border bg-white">{rows.map(c=><BusinessConversation key={`${c.buyerId}:${c.supplierId}`} conversation={c} onOpen={()=>setOpen(c)}/>)}</ul>}{open&&<WholesaleChat buyerId={open.buyerId} supplierId={open.supplierId} side={open.side} myName={ws.name} partnerName={open.name} onClose={()=>setOpen(null)}/>}</div>;
 }
