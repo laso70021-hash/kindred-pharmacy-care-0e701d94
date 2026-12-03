@@ -1,5 +1,6 @@
 export const SHIFT_PUSH_SCOPE = "/push-notifications/";
 export const SHIFT_PUSH_OWNER = "afyadawa:shift-push-owner";
+export const SHIFT_PUSH_OPT_OUT = "afyadawa:shift-push-opt-out";
 export function supportsShiftPush() {
   return (
     typeof window !== "undefined" &&
@@ -48,4 +49,41 @@ export function vapidBytes(key: string) {
     key.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (key.length % 4)) % 4),
   );
   return Uint8Array.from(value, (char) => char.charCodeAt(0));
+}
+export async function ensureAutoShiftPush(
+  userId: string,
+  service: {
+    publicKey: () => Promise<string>;
+    save: (subscription: PushSubscriptionJSON) => Promise<void>;
+  },
+) {
+  if (!supportsShiftPush() || Notification.permission !== "granted") return false;
+  if (localStorage.getItem(SHIFT_PUSH_OPT_OUT) === userId) return false;
+  try {
+    const registration = await registerShiftPushWorker();
+    let subscription = await registration.pushManager.getSubscription();
+    if (subscription && localStorage.getItem(SHIFT_PUSH_OWNER) !== userId) {
+      await subscription.unsubscribe();
+      localStorage.removeItem(SHIFT_PUSH_OWNER);
+      subscription = null;
+    }
+    if (!subscription) {
+      const key = await service.publicKey();
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: vapidBytes(key),
+      });
+      try {
+        await service.save(subscription.toJSON());
+      } catch (cause) {
+        await subscription.unsubscribe();
+        throw cause;
+      }
+    }
+    localStorage.setItem(SHIFT_PUSH_OWNER, userId);
+    await syncShiftPushAccount(userId);
+    return true;
+  } catch {
+    return false;
+  }
 }
