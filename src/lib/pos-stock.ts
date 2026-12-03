@@ -1,11 +1,19 @@
 import type { WsBatch, WsProduct } from "./pharmacy-types";
+export function stockBusinessDay(now = new Date()) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Africa/Dar_es_Salaam",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 
 /** POS sells only unexpired, unreserved stock in the selected branch. */
 export function posAvailableStock(
   products: WsProduct[],
   batches: WsBatch[],
   branch: string,
-  today = new Date().toISOString().slice(0, 10),
+  today = stockBusinessDay(),
 ) {
   const physical = new Map<string, number>();
   if (branch)

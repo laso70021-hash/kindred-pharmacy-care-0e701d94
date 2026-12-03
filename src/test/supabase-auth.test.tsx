@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   oauth: vi.fn().mockResolvedValue({ error: null }),
   password: vi.fn().mockResolvedValue({ error: null }),
+  login:vi.fn().mockResolvedValue({mode:'supabase',session:{access_token:'fixture',refresh_token:'fixture'}}),
   onboarding:vi.fn().mockResolvedValue({data:{password_required:false},error:null}),
   state: { user: null as null | { id: string }, isLoading: false, isSuperAdmin: false },
 }));
@@ -15,7 +16,8 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.state }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { signInWithOAuth: mocks.oauth, signInWithPassword: mocks.password },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { signInWithOAuth: mocks.oauth, setSession: mocks.password },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
+vi.mock('@/lib/continuity',()=>({continuityRequest:mocks.login}));
 vi.mock('@/components/registration/RegistrationWizard', () => ({ RegistrationWizard: () => null }));
 
 import { AuthPage } from '@/routes/auth';
@@ -26,6 +28,7 @@ afterEach(() => {
   mocks.state = { user: null, isLoading: false, isSuperAdmin: false };
   mocks.onboarding.mockResolvedValue({data:{password_required:false},error:null});
   mocks.password.mockResolvedValue({error:null});
+  mocks.login.mockResolvedValue({mode:'supabase',session:{access_token:'fixture',refresh_token:'fixture'}});
   vi.useRealTimers();
 });
 
@@ -52,7 +55,7 @@ describe('Supabase account sign-in', () => {
     expect(mocks.password).toHaveBeenCalledOnce();
   });
   it('shows credential errors persistently and allows retry', async () => {
-    mocks.password.mockResolvedValueOnce({error:new Error('Invalid login credentials')});
+    mocks.login.mockRejectedValueOnce(new Error('Invalid login credentials'));
     const page=submit();
     expect(await page.findByRole('alert')).toHaveTextContent('Email or password is wrong');
     expect(page.getByRole('button',{name:'Sign In'})).toBeEnabled();

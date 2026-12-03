@@ -16,6 +16,7 @@ import {
 } from "@/lib/offline-store";
 import { syncOfflineOperations } from "@/lib/offline-sync";
 import { BRAND } from "@/lib/brand";
+import { continuityOperationId } from "@/lib/continuity";
 
 type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payload" | "summary" | 'shiftId'>;
 interface OfflineContextValue {
@@ -182,7 +183,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         throw new Error("Prepare this device online before recording offline transactions.");
       const operation: OfflineOperation = {
         ...input,
-        id: crypto.randomUUID(),
+        id: input.kind==="sale" && localStorage.getItem(`afyadawa:continuity:prepared:${uid}`)==="1" ? continuityOperationId() : crypto.randomUUID(),
         userId: uid,
         capturedAt: new Date().toISOString(),
         status: "pending",
@@ -211,7 +212,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     [uid, reload, sync],
   );
   const blocked = isLoading || (!!uid && restored !== uid);
-  const publicPage = ["/", "/auth", "/reset-password"].includes(pathname);
+  const publicPage = ["/", "/auth", "/reset-password", "/continuity"].includes(pathname);
   const [slowStartup, setSlowStartup] = useState(false);
   useEffect(() => {
     setSlowStartup(false);

@@ -1,8 +1,84 @@
 # CloudHike replica for Afyadawa
 
-Supabase remains the live database, authentication provider and transaction authority.
-CloudHike is an additional protected data replica. This feature does **not** implement
-automatic database promotion, active-active writes, replacement login or production failover.
+Supabase remains connected and is the normal authentication, inventory and sales backend.
+The ordinary CloudHike replica stays read-only. A separate reserved-stock continuity service
+supports password sign-in and POS sales during a Supabase outage, with automatic reconciliation
+and return to Supabase for new transactions. It never promotes the asynchronous replica to a
+general-purpose writable database.
+
+## Reserved-stock continuity
+
+The source `*continuity*.sql` migrations add server-only reservation and reconciliation RPCs.
+The CloudHike-only `0003_continuity.sql` installs the separate `afyadawa_continuity` namespace;
+the worker installs it once and records its version. It must not be applied to Supabase.
+
+Set `CLOUDHIKE_CONTINUITY_ENABLED=1` on the server and generate a separate
+`CLOUDHIKE_IDENTITY_KEY` (32 random bytes, encoded as 64 hex characters). Never use a browser
+environment prefix. Supabase password verifiers are AES-256-GCM encrypted before being stored
+on the standby; ciphertext is bound to the source project and user UUID. Passwords themselves
+are never stored, logged or returned. Existing Supabase Auth and provider integrations remain.
+
+After deployment and validation, run `node --env-file=.env.local scripts/cloudhike-continuity.mjs
+--enable` with `CLOUDHIKE_MIRROR_ORIGIN=https://www.afyadawa.co.tz`. This enables the source's
+reservation policy and requests the existing protected worker. `--status` reports readiness;
+`--sync` requests recovery and the usual backup sync. No additional scheduler or paid editor is
+required. The five-minute worker refreshes credentials, permissions and changed allocations;
+an open POS also prepares automatically and detects an outage.
+
+The policy reserves 10% of an eligible batch, with a one-unit minimum when there are at least
+two units. It always retains at least one unreserved unit at allocation time and respects
+approved stock transfers. Inventory continues to show physical stock; ordinary POS availability
+excludes the reserve. Database guards protect the earmarked units from every other writer.
+Both POS paths use the `Africa/Dar_es_Salaam` expiry calendar and FEFO. No stock, price or expiry
+is invented, and creating a reservation does not record a sale or stock movement.
+
+Each new coordinated sale uses a distinct v8 UUID. Its backend and original request are
+persisted before either backend is called and cannot subsequently change. Older operation IDs
+are always routed to Supabase. A lost Supabase response remains pending on Supabase; it is never
+repeated against CloudHike. A standby sale atomically debits its finite reservation and records
+its receipt in CloudHike. On recovery, the service-only source RPC inserts the same sale UUID,
+payment and exact allocations once, decrementing both physical and reserved quantities in the
+same transaction. Repeated deliveries return the original receipt. Source-persisted terminal
+rejections remain rejected even after the account's access is restored.
+
+Recovery freezes standby allocation before reconciling, refreshing permission certificates or
+returning unused units to the primary. Changed allocations use durable, idempotent release
+receipts; unchanged stock stays in place and is omitted from refresh responses. Lease checks
+reject stale installers. Temporary unused allocation records are cleaned up; genuine financial
+records, operation receipts and their authorization history are retained. Shift close/break
+uses the same reconciliation barrier, and a source trigger prevents closing a shift while its
+outage certificates remain active.
+
+The public `/continuity` POS uses an independent HTTP-only, same-site session with protected
+server APIs. New sign-in first tries Supabase; a primary password denial or rate limit never
+falls through to the standby. Both an Auth outage and a Data API outage are handled. Existing
+prepared POS sessions enter the continuity screen automatically, preserving carts and pending
+operation IDs. New sales automatically use Supabase again once it is available; accepted
+CloudHike sales reconcile in the background. Receipts distinguish confirmed sales from pending
+requests. Sign-out clears the standby session as well.
+
+Safety limits are deliberate: outage sign-in requires a previously synchronized, confirmed
+password account; unconfirmed, banned, anonymous, MFA, SSO and password-setup accounts do not
+get a weaker login path. Identity snapshots and sale certificates are valid for at most four
+hours, bounded further by subscription and shift rules. Sales require an already prepared
+allowed branch/shift and unexpired reserved units. Sign-up, password reset, starting a required
+new shift and other workspace modules still require Supabase. Internet access to Afyadawa and
+CloudHike is required. Checkout pauses when ownership, permission or reservation status cannot
+be established safely.
+
+Do not roll back to a pre-continuity application or disable its gateway while it has outstanding
+operations or reservations. Normal Supabase writes continue through the original sale RPC;
+standby reconciliation must use its dedicated transactional RPC, not replay a second checkout.
+
+Verification commands:
+
+- `node --env-file=.env.local scripts/verify-continuity.mjs`: isolated CloudHike SQL concurrency,
+  deduplication, expiry, permission and rollback checks; the scratch schema is removed.
+- With `CONTINUITY_INTEGRATION_TEST=1`, run `node --env-file=.env.local node_modules/vitest/vitest.mjs
+run src/test/continuity.integration.test.ts`: real scratch-schema SQL with a simulated source
+  transport, including lost acknowledgements, stale credentials and recovery.
+- `scripts/verify-continuity-source.sql`: source checks in a rolled-back transaction; it does not
+  leave products, stock changes, sales, payments, permissions or test accounts behind.
 
 ## Configuration
 
@@ -53,8 +129,9 @@ Target schemas are `supabase_mirror`, `supabase_mirror_storage`, `supabase_mirro
 overwritten. Mirror tables have RLS enabled and no PUBLIC privileges or public API.
 The connection owning these tables is server-only.
 
-Passwords, active authentication sessions, private runtime credentials and actual execution
-of functions/triggers/jobs are not duplicated. This is an operational data replica, not a
+Plaintext passwords, active Supabase authentication sessions, private runtime credentials and actual execution
+of functions/triggers/jobs are not duplicated by the ordinary mirror. Encrypted verifiers for
+eligible password accounts belong only to the separate continuity namespace. The mirror is an operational data replica, not a
 complete standalone Supabase installation or a substitute for a full disaster-recovery backup.
 
 ## Consistency and failures
@@ -77,18 +154,18 @@ versions are retained; monitor storage usage. Source files changing during an ex
 cause that run to fail safely and be retried later.
 
 If Supabase is unavailable, the mirror stops advancing. **Do not confirm sales against this
-snapshot or run the same sale independently on both databases.** Existing device outboxes
-keep their operation UUIDs and pending state until the live transactional RPC confirms them.
+snapshot or run the same sale independently on both databases.** Continuity sales use their
+separate, finite reserved stock. Device outboxes keep their original operation UUIDs and route.
 
-## Requirements for actual failover
+## Limits of general database failover
 
-An additional phase must provide compatible transaction procedures and permissions, shared
+General database promotion would additionally need compatible transaction procedures and permissions, shared
 identity/session verification during an auth outage, a durable idempotent transaction log,
-writer fencing and a tested promotion/failback process. Asynchronous replication alone cannot
+writer fencing and a tested promotion/failback process for every other mutation. Asynchronous replication alone cannot
 guarantee zero lost writes, fresh stock or uninterrupted new logins. CloudHike Free cannot
 create the custom database roles required for a drop-in Supabase clone.
 
-Outage tests must include an accepted sale whose response was lost, simultaneous cashiers
+The reserved-stock implementation tests an accepted sale whose response was lost, simultaneous cashiers
 selling the last unit, delayed replication, expired sessions, revoked branch access and
-recovery while one provider remains unreachable. Production promotion remains disabled
-until those guarantees are established.
+recovery while one provider remains unreachable. General replica promotion remains disabled;
+POS continuity is a separate, scoped protocol.

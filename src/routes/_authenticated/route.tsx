@@ -1,18 +1,43 @@
-import { isShiftReportPath } from '@/lib/shift-report-link';
-import { readOfflineIdentity } from '@/lib/offline-auth';
-import { isNetworkFailure } from '@/lib/offline-sync';
+import { isShiftReportPath } from "@/lib/shift-report-link";
+import { readOfflineIdentity } from "@/lib/offline-auth";
+import { isNetworkFailure } from "@/lib/offline-sync";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { authRequest } from "@/lib/auth-request";
+import { continuityRequest } from "@/lib/continuity";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    if(!navigator.onLine){const saved=await readOfflineIdentity().catch(()=>null);if(saved)return {user:saved.user};throw redirect({to:'/auth'});}
-    const { data,error } = await supabase.auth.getUser();
-    if(error&&isNetworkFailure(error)){const saved=await readOfflineIdentity().catch(()=>null);if(saved)return {user:saved.user};}
+    if (!navigator.onLine) {
+      const saved = await readOfflineIdentity().catch(() => null);
+      if (saved) return { user: saved.user };
+      throw redirect({ to: "/auth" });
+    }
+    let result: Awaited<ReturnType<typeof supabase.auth.getUser>>;
+    try {
+      result = await authRequest(supabase.auth.getUser(), 6000);
+    } catch {
+      const status = await continuityRequest<{ backend: string; enabled: boolean }>("status").catch(
+        () => null,
+      );
+      if (status?.enabled) throw redirect({ to: "/continuity" });
+      throw redirect({ to: "/auth" });
+    }
+    const { data, error } = result;
+    if (error && isNetworkFailure(error)) {
+      const status = await continuityRequest<{ backend: string; enabled: boolean }>("status").catch(
+        () => null,
+      );
+      if (status?.enabled) throw redirect({ to: "/continuity" });
+    }
+    if (error && isNetworkFailure(error)) {
+      const saved = await readOfflineIdentity().catch(() => null);
+      if (saved) return { user: saved.user };
+    }
     if (!data.user) {
-      const path=window.location.pathname+window.location.search+window.location.hash;
-      if(isShiftReportPath(path))sessionStorage.setItem('afyadawa-shift-return',path);
+      const path = window.location.pathname + window.location.search + window.location.hash;
+      if (isShiftReportPath(path)) sessionStorage.setItem("afyadawa-shift-return", path);
       throw redirect({ to: "/auth" });
     }
     return { user: data.user };

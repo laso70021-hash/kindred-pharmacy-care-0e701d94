@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { posAvailableStock } from "@/lib/pos-stock";
+import { posAvailableStock, stockBusinessDay } from "@/lib/pos-stock";
 import type { WsBatch, WsProduct } from "@/lib/pharmacy-types";
 const product: WsProduct = {
   id: "p",
@@ -33,6 +33,9 @@ const batch = (patch: Partial<WsBatch> = {}) =>
     ...patch,
   }) as WsBatch;
 describe("POS branch availability", () => {
+  it("uses the Tanzania expiry day before UTC midnight", () => {
+    expect(stockBusinessDay(new Date("2026-12-03T21:01:00Z"))).toBe("2026-12-04");
+  });
   it("hides zero stock even when cached product totals say stock remains", () => {
     expect(
       posAvailableStock([product], [batch({ quantity: 0 })], "HQ", "2026-12-02").get("p"),

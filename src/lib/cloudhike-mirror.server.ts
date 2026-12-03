@@ -30,7 +30,7 @@ function setting(key: string) {
   if (!value) throw new Error(`Missing server setting ${key}`);
   return value;
 }
-function pool() {
+export function cloudhikePool() {
   return (state.cloudhikeMirrorPool ??= postgres(setting("CLOUDHIKE_DATABASE_URL"), {
     max: 2,
     connect_timeout: 15,
@@ -39,6 +39,7 @@ function pool() {
     connection: { application_name: "afyadawa-readonly-mirror" },
   }));
 }
+const pool = cloudhikePool;
 type Tx = postgres.TransactionSql;
 type PriorTable = {
   source_schema: string;
@@ -57,7 +58,7 @@ export function authorizeMirror(request: Request) {
   const right = createHash("sha256").update(`Bearer ${expected}`).digest();
   return timingSafeEqual(left, right);
 }
-async function ensureMetadata() {
+export async function ensureMetadata() {
   if (state.cloudhikeMirrorInit) return state.cloudhikeMirrorInit;
   const job = pool()
     .begin(async (sql) => {
@@ -108,12 +109,17 @@ export async function mirrorStatus() {
   const rows = await pool().unsafe(
     `SELECT captured_at,completed_at,verified_at,table_count,row_count,file_count,pending_events,outbox_ready FROM ${META}.control WHERE singleton`,
   );
+  const standby =
+    process.env["CLOUDHIKE_CONTINUITY_ENABLED"] === "1"
+      ? await (await import("./continuity.server")).continuityReadiness()
+      : null;
   return {
     configured: true,
     ...rows[0],
-    mode: "replica-only",
-    writeFailoverEnabled: false,
+    mode: standby?.ready ? "reserved-stock-failover" : "replica-only",
+    writeFailoverEnabled: !!standby?.ready,
     authenticationProvider: "supabase",
+    standby,
   };
 }
 function validateShape(table: Pick<MirrorTable, "schema" | "name" | "columns" | "keys">) {
@@ -327,6 +333,10 @@ async function refreshTables(sql: Tx, tables: MirrorTable[], prune: boolean) {
   }
 }
 export async function syncCloudhikeMirror(options: { full?: boolean } = {}) {
+  if (process.env["CLOUDHIKE_CONTINUITY_ENABLED"] === "1") {
+    const { recoverContinuity } = await import("./continuity.server");
+    await recoverContinuity();
+  }
   const sourceUrl = setting("SUPABASE_URL"),
     sourceProject = setting("SUPABASE_PROJECT_ID");
   if (

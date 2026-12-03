@@ -1,3 +1,4 @@
+import { continuityOperationId, isContinuityOperation } from "./continuity";
 export type OfflineKind = "sale" | "receive" | "expense";
 export interface OfflineOperation {
   id: string;
@@ -14,6 +15,7 @@ export interface OfflineOperation {
   attempts: number;
   error?: string;
   serverId?: string;
+  backend?: "supabase" | "cloudhike";
   syncedAt?: string;
   confirmedAt?: number;
   rejectionCode?: string;
@@ -132,7 +134,15 @@ export async function patchOfflineOperation(
   changes: Partial<
     Pick<
       OfflineOperation,
-      "status" | "error" | "serverId" | "syncedAt" | "confirmedAt" | "attempts" | "rejectionCode" | "confirmedRejected"
+      | "status"
+      | "error"
+      | "serverId"
+      | "syncedAt"
+      | "confirmedAt"
+      | "attempts"
+      | "rejectionCode"
+      | "confirmedRejected"
+      | "backend"
     >
   >,
 ) {
@@ -186,11 +196,11 @@ export async function replaceRejectedOperation(
         return;
       }
       const replacement: OfflineOperation = {
-        id: crypto.randomUUID(),
+        id: isContinuityOperation(old.id) ? continuityOperationId() : crypto.randomUUID(),
         userId,
         pharmacyId: old.pharmacyId,
         branchId: old.branchId,
-        ...(old.shiftId ? {shiftId:old.shiftId} : {}),
+        ...(old.shiftId ? { shiftId: old.shiftId } : {}),
         kind: old.kind,
         payload,
         capturedAt: old.capturedAt,

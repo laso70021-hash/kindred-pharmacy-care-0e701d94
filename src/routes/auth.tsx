@@ -1,5 +1,7 @@
 import { isShiftReportPath } from '@/lib/shift-report-link';
 import { authRequest } from '@/lib/auth-request';
+import { continuityRequest } from '@/lib/continuity';
+import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -135,7 +137,14 @@ export function AuthPage() {
           setMode("signin");
         }
       } else if (mode === "signin") {
-        const { error } = await authRequest(supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }));
+        const result=await continuityRequest<{mode:string;session?:Session}>("login",{email:email.trim().toLowerCase(),password}).catch((error:Error)=>{
+          if(/invalid login credentials/i.test(error.message))throw new Error('Email or password is wrong. Check for typos, or click "Forgot password" to set a new one.');
+          if(/email not confirmed/i.test(error.message))throw new Error('Please confirm your email first — open the link we sent you, then sign in.');
+          throw error;
+        });
+        if(result.mode==="cloudhike"){window.location.assign('/continuity');return;}
+        if(!result.session)throw new Error('The sign-in service did not return a session.');
+        const { error } = await authRequest(supabase.auth.setSession(result.session));
         if (error) {
           if (/invalid login credentials/i.test(error.message)) {
             throw new Error("Email or password is wrong. Check for typos, or click \"Forgot password\" to set a new one.");

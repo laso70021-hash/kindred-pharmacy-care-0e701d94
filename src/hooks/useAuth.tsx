@@ -1,13 +1,27 @@
 import { clearOfflineIdentity, readOfflineIdentity, saveOfflineIdentity } from "@/lib/offline-auth";
 import { isNetworkFailure } from "@/lib/offline-sync";
-import { createContext, useCallback, useContext, useEffect, useState, useRef, lazy, Suspense, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+  lazy,
+  Suspense,
+  type ReactNode,
+} from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { preferredDashboardAfterChange, type DashboardRoleStamp } from '@/lib/dashboard-roles';
+import { preferredDashboardAfterChange, type DashboardRoleStamp } from "@/lib/dashboard-roles";
 import { ShiftService } from "@/lib/shift-service";
-const ShiftSignOutPrompt = lazy(() => import("@/components/workspace/ShiftSignOutPrompt").then(m => ({default:m.ShiftSignOutPrompt})));
+const ShiftSignOutPrompt = lazy(() =>
+  import("@/components/workspace/ShiftSignOutPrompt").then((m) => ({
+    default: m.ShiftSignOutPrompt,
+  })),
+);
 import type { Shift } from "@/lib/shifts";
 import type { Workspace } from "@/lib/pharmacy-types";
 import type { UserProfile, UserRole } from "@/lib/pharmacy-types";
@@ -171,51 +185,113 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile, queryClient, router]);
 
   // Role changes are database changes, not Auth events. Revalidate the same signed-in identity.
-  const roleStamp = useRef<{userId:string;value:string}|null>(null);
-  const latestProfile = useRef(profile);latestProfile.current=profile;
+  const roleStamp = useRef<{ userId: string; value: string } | null>(null);
+  const latestProfile = useRef(profile);
+  latestProfile.current = profile;
   useEffect(() => {
     if (!user || isLoading) return;
-    let stopped=false, busy=false;
-    const check=async()=>{
-      if(stopped||busy||!navigator.onLine||document.visibilityState==='hidden')return;
-      busy=true;
+    let stopped = false,
+      busy = false;
+    const check = async () => {
+      if (stopped || busy || !navigator.onLine || document.visibilityState === "hidden") return;
+      busy = true;
       try {
-        const {PharmacyService}=await import("@/lib/pharmacy-service");
-        const value=await PharmacyService.dashboardRoleStamp();if(stopped)return;
-        const previous=roleStamp.current;roleStamp.current={userId:user.id,value};
-        const next=JSON.parse(value) as DashboardRoleStamp;
-        const admin=next.roles.includes('super_admin');
-        if((previous?.userId===user.id && previous.value!==value) || (latestProfile.current?.id===user.id && latestProfile.current.is_super_admin!==admin)){
-          const current=latestProfile.current;
+        const { PharmacyService } = await import("@/lib/pharmacy-service");
+        const value = await PharmacyService.dashboardRoleStamp();
+        if (stopped) return;
+        const previous = roleStamp.current;
+        roleStamp.current = { userId: user.id, value };
+        const next = JSON.parse(value) as DashboardRoleStamp;
+        const admin = next.roles.includes("super_admin");
+        if (
+          (previous?.userId === user.id && previous.value !== value) ||
+          (latestProfile.current?.id === user.id && latestProfile.current.is_super_admin !== admin)
+        ) {
+          const current = latestProfile.current;
           setIsSuperAdmin(admin);
-          if(current?.id===user.id){
-            const selected=new URLSearchParams(window.location.search).get('id');
-            const membership=next.memberships.find(m=>m.business===selected&&m.active&&m.employment!=='inactive') ?? next.memberships.find(m=>m.active&&m.employment!=='inactive');
-            const updated={...current,is_super_admin:admin,system_role:(admin?'super_admin':next.roles.find(r=>r!=='super_admin') ?? membership?.role ?? 'pharmacist') as UserRole};
+          if (current?.id === user.id) {
+            const selected = new URLSearchParams(window.location.search).get("id");
+            const membership =
+              next.memberships.find(
+                (m) => m.business === selected && m.active && m.employment !== "inactive",
+              ) ?? next.memberships.find((m) => m.active && m.employment !== "inactive");
+            const updated = {
+              ...current,
+              is_super_admin: admin,
+              system_role: (admin
+                ? "super_admin"
+                : (next.roles.find((r) => r !== "super_admin") ??
+                  membership?.role ??
+                  "pharmacist")) as UserRole,
+            };
             setProfile(updated);
             // A blocked offline database must not keep revoked online privileges on screen.
-            void clearOfflineIdentity(user.id).then(()=>stopped?undefined:saveOfflineIdentity(user,updated,admin)).catch(()=>{});
+            void clearOfflineIdentity(user.id)
+              .then(() => (stopped ? undefined : saveOfflineIdentity(user, updated, admin)))
+              .catch(() => {});
           }
-          await queryClient.cancelQueries();if(stopped)return;queryClient.clear();await router.invalidate();if(stopped)return;
-          const currentId=new URLSearchParams(window.location.search).get('id');
-          const preferred=preferredDashboardAfterChange(previous?.userId===user.id?JSON.parse(previous.value) as DashboardRoleStamp:next,next,currentId);
-          if(next.roles.includes('super_admin'))void navigate({to:'/admin',replace:true});
-          else if(['/admin','/account','/auth'].includes(window.location.pathname) || (currentId && preferred!==currentId))void navigate({to:'/pharmacy',search:preferred?{id:preferred}:{},replace:true});
+          await queryClient.cancelQueries();
+          if (stopped) return;
+          queryClient.clear();
+          await router.invalidate();
+          if (stopped) return;
+          const currentId = new URLSearchParams(window.location.search).get("id");
+          const preferred = preferredDashboardAfterChange(
+            previous?.userId === user.id
+              ? (JSON.parse(previous.value) as DashboardRoleStamp)
+              : next,
+            next,
+            currentId,
+          );
+          if (next.roles.includes("super_admin")) void navigate({ to: "/admin", replace: true });
+          else if (
+            ["/admin", "/account", "/auth"].includes(window.location.pathname) ||
+            (currentId && preferred !== currentId)
+          )
+            void navigate({
+              to: "/pharmacy",
+              search: preferred ? { id: preferred } : {},
+              replace: true,
+            });
         }
-      } catch { /* Keep the current identity; server RLS remains authoritative on failed checks. */ }
-      finally {busy=false;}
+      } catch {
+        /* Keep the current identity; server RLS remains authoritative on failed checks. */
+      } finally {
+        busy = false;
+      }
     };
-    void check();const timer=setInterval(()=>void check(),15000);
-    const resume=()=>void check();window.addEventListener('focus',resume);window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
-    return()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
-  },[user?.id,isLoading,navigate,queryClient,router]);
+    void check();
+    const timer = setInterval(() => void check(), 15000);
+    const resume = () => void check();
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [user?.id, isLoading, navigate, queryClient, router]);
 
-  const [shiftSignOut, setShiftSignOut] = useState<{shift: Shift | null; ws: Workspace | null; error: string | null} | null>(null);
+  const [shiftSignOut, setShiftSignOut] = useState<{
+    shift: Shift | null;
+    ws: Workspace | null;
+    error: string | null;
+  } | null>(null);
   const performSignOut = useCallback(async () => {
     setShiftSignOut(null);
     await queryClient.cancelQueries();
     queryClient.clear();
     await clearOfflineIdentity(user?.id).catch(() => {});
+    await fetch("/api/continuity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout", scope: "global" }),
+      signal: AbortSignal.timeout(4000),
+    }).catch(() => {});
+    if (user?.id) localStorage.removeItem(`afyadawa:continuity:prepared:${user.id}`);
     await supabase.auth.signOut({ scope: navigator.onLine ? "global" : "local" });
     setUser(null);
     setSession(null);
@@ -227,15 +303,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
-      if (!navigator.onLine) throw new Error('You are offline. An active shift could not be verified. Signing out will leave any recorded shift open.');
+      if (!navigator.onLine)
+        throw new Error(
+          "You are offline. An active shift could not be verified. Signing out will leave any recorded shift open.",
+        );
       const active = await ShiftService.currentForSignOut();
       if (active) {
-        const ws: Workspace = { id:active.shift.pharmacy_id,name:active.business,business_type:active.business_type,city:null,role:'cashier',status:'active',plan_name:'',plan_slug:'',limits:{max_branches:0,max_employees:0},trial_ends_at:null,subscription_ends_at:null };
-        setShiftSignOut({shift:active.shift,ws,error:null}); return;
+        const ws: Workspace = {
+          id: active.shift.pharmacy_id,
+          name: active.business,
+          business_type: active.business_type,
+          city: null,
+          role: "cashier",
+          status: "active",
+          plan_name: "",
+          plan_slug: "",
+          limits: { max_branches: 0, max_employees: 0 },
+          trial_ends_at: null,
+          subscription_ends_at: null,
+        };
+        setShiftSignOut({ shift: active.shift, ws, error: null });
+        return;
       }
       await performSignOut();
     } catch (err) {
-      setShiftSignOut({shift:null,ws:null,error:err instanceof Error ? err.message : 'Unable to verify shift status. Signing out will leave any recorded shift open.'});
+      setShiftSignOut({
+        shift: null,
+        ws: null,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Unable to verify shift status. Signing out will leave any recorded shift open.",
+      });
     }
   }, [performSignOut]);
 
@@ -248,7 +347,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{ user, session, profile, isSuperAdmin, isLoading, signOut, refreshProfile }}
     >
       {children}
-      {shiftSignOut && <Suspense fallback={<p role="status">Loading shift sign-out options…</p>}><ShiftSignOutPrompt {...shiftSignOut} onCancel={() => setShiftSignOut(null)} onSignOut={() => void performSignOut()} /></Suspense>}
+      {shiftSignOut && (
+        <Suspense fallback={<p role="status">Loading shift sign-out options…</p>}>
+          <ShiftSignOutPrompt
+            {...shiftSignOut}
+            onCancel={() => setShiftSignOut(null)}
+            onSignOut={() => void performSignOut()}
+          />
+        </Suspense>
+      )}
     </AuthContext.Provider>
   );
 }

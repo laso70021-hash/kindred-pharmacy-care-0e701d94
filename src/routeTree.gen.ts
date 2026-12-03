@@ -12,11 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ContinuityRouteImport } from './routes/continuity'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SetPasswordRouteImport } from './routes/set-password'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedPharmacyRouteImport } from './routes/_authenticated/pharmacy'
+import { Route as ApiContinuityRouteImport } from './routes/api/continuity'
 import { Route as TrackIdRouteImport } from './routes/track/$id'
 import { Route as ApiInternalCloudhikeMirrorRouteImport } from './routes/api/internal/cloudhike-mirror'
 import { Route as ApiPublicAiReportsRouteImport } from './routes/api/public/ai-reports'
@@ -33,6 +35,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContinuityRoute = ContinuityRouteImport.update({
+  id: '/continuity',
+  path: '/continuity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -60,6 +67,11 @@ const AuthenticatedPharmacyRoute = AuthenticatedPharmacyRouteImport.update({
   path: '/pharmacy',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiContinuityRoute = ApiContinuityRouteImport.update({
+  id: '/api/continuity',
+  path: '/api/continuity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrackIdRoute = TrackIdRouteImport.update({
   id: '/track/$id',
   path: '/track/$id',
@@ -80,11 +92,13 @@ const ApiPublicAiReportsRoute = ApiPublicAiReportsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/continuity': typeof ContinuityRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/account': typeof AuthenticatedAccountRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/continuity': typeof ApiContinuityRoute
   '/track/$id': typeof TrackIdRoute
   '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
@@ -92,11 +106,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/continuity': typeof ContinuityRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/account': typeof AuthenticatedAccountRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/continuity': typeof ApiContinuityRoute
   '/track/$id': typeof TrackIdRoute
   '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
@@ -106,11 +122,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/continuity': typeof ContinuityRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/continuity': typeof ApiContinuityRoute
   '/track/$id': typeof TrackIdRoute
   '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
@@ -120,11 +138,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/continuity'
     | '/reset-password'
     | '/set-password'
     | '/account'
     | '/admin'
     | '/pharmacy'
+    | '/api/continuity'
     | '/track/$id'
     | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
@@ -132,11 +152,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/continuity'
     | '/reset-password'
     | '/set-password'
     | '/account'
     | '/admin'
     | '/pharmacy'
+    | '/api/continuity'
     | '/track/$id'
     | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
@@ -145,11 +167,13 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/continuity'
     | '/reset-password'
     | '/set-password'
     | '/_authenticated/account'
     | '/_authenticated/admin'
     | '/_authenticated/pharmacy'
+    | '/api/continuity'
     | '/track/$id'
     | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
@@ -159,8 +183,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ContinuityRoute: typeof ContinuityRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SetPasswordRoute: typeof SetPasswordRoute
+  ApiContinuityRoute: typeof ApiContinuityRoute
   TrackIdRoute: typeof TrackIdRoute
   ApiInternalCloudhikeMirrorRoute: typeof ApiInternalCloudhikeMirrorRoute
   ApiPublicAiReportsRoute: typeof ApiPublicAiReportsRoute
@@ -187,6 +213,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/continuity': {
+      id: '/continuity'
+      path: '/continuity'
+      fullPath: '/continuity'
+      preLoaderRoute: typeof ContinuityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -223,6 +256,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/pharmacy'
       preLoaderRoute: typeof AuthenticatedPharmacyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/continuity': {
+      id: '/api/continuity'
+      path: '/api/continuity'
+      fullPath: '/api/continuity'
+      preLoaderRoute: typeof ApiContinuityRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/track/$id': {
       id: '/track/$id'
@@ -267,8 +307,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ContinuityRoute: ContinuityRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SetPasswordRoute: SetPasswordRoute,
+  ApiContinuityRoute: ApiContinuityRoute,
   TrackIdRoute: TrackIdRoute,
   ApiInternalCloudhikeMirrorRoute: ApiInternalCloudhikeMirrorRoute,
   ApiPublicAiReportsRoute: ApiPublicAiReportsRoute,

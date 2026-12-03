@@ -1,5 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { offlineOperations, patchOfflineOperation, type OfflineOperation } from "./offline-store";
+import { continuityRequest, isContinuityOperation } from "./continuity";
+import { authRequest } from "./auth-request";
+import { readOfflineIdentity } from "./offline-auth";
 const running = new Map<string, Promise<void>>();
 export const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError ||
@@ -12,7 +15,9 @@ export const isNetworkFailure = (error: unknown) =>
   );
 export interface SyncTransport {
   currentUser: () => Promise<string | null>;
-  send: (operation: OfflineOperation) => Promise<{ id: string; synced_at: string }>;
+  send: (
+    operation: OfflineOperation,
+  ) => Promise<{ id: string; synced_at: string; backend?: "supabase" | "cloudhike" }>;
 }
 export async function replayOfflineOperations(userId: string, transport: SyncTransport) {
   if ((await transport.currentUser()) !== userId)
@@ -34,6 +39,7 @@ export async function replayOfflineOperations(userId: string, transport: SyncTra
         confirmedAt: Date.now(),
         error: "",
         confirmedRejected: false,
+        ...(result.backend ? { backend: result.backend } : {}),
       });
     } catch (error) {
       const message =
@@ -59,11 +65,48 @@ export function syncOfflineOperations(userId: string) {
   if (running.has(userId)) return running.get(userId)!;
   const job = replayOfflineOperations(userId, {
     currentUser: async () => {
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      return data.session?.user.id ?? null;
+      try {
+        const { data, error } = await authRequest(supabase.auth.getSession(), 5000);
+        if (error) throw error;
+        return data.session?.user.id ?? null;
+      } catch {
+        // Device identity only selects its outbox. The server independently
+        // verifies its HTTP-only session and requires this same actor ID.
+        return (await readOfflineIdentity().catch(() => null))?.user.id ?? null;
+      }
     },
     send: async (operation) => {
+      if (operation.kind === "sale" && isContinuityOperation(operation.id)) {
+        const session = await authRequest(supabase.auth.getSession(), 4000).catch(() => null);
+        const result = await continuityRequest<{
+          id: string;
+          synced_at: string;
+          backend?: "supabase" | "cloudhike";
+          status?: string;
+          message?: string;
+          code?: string;
+        }>(
+          "sale",
+          {
+            expectedUserId: operation.userId,
+            sale: {
+              id: operation.id,
+              actorId: operation.userId,
+              pharmacyId: operation.pharmacyId,
+              branchId: operation.branchId,
+              payload: operation.payload,
+              capturedAt: operation.capturedAt,
+            },
+          },
+          session?.data.session?.access_token,
+        );
+        if (result.status === "rejected")
+          throw Object.assign(new Error(result.message ?? "Sale rejected"), {
+            code: result.code ?? "P0001",
+            confirmedRejected: true,
+          });
+        return result;
+      }
       const { data, error } = await (supabase.rpc as any)("sync_offline_operation_v2", {
         _id: operation.id,
         _pharmacy: operation.pharmacyId,

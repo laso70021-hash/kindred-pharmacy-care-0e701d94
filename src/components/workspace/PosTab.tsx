@@ -21,6 +21,8 @@ import { Empty, Field, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from
 import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
 import { posAvailableStock } from "@/lib/pos-stock";
+import { continuityRequest } from "@/lib/continuity";
+import { supabase as continuityAuth } from "@/integrations/supabase/client";
 import { usePosSounds } from "@/hooks/usePosSounds";
 
 const METHODS = [
@@ -69,9 +71,40 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
   const shiftState = useShiftState(pid, auth.user?.id ?? "", ws.active_branch_id ?? null);
   const readOnly = isReadOnly(ws.status, ws.role);
 
+  const { data: continuityReserved = {} } = useQuery({
+    queryKey: key("continuity-reserved", branch),
+    enabled: !!branch,
+    queryFn: async () => {
+      const client = continuityAuth as unknown as {
+        rpc: (
+          name: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ data: Record<string, number> | null; error: { code?: string } | null }>;
+      };
+      const result = await client.rpc("continuity_reserved_by_batch", {
+        _pharmacy: pid,
+        _branch: branch,
+      });
+      if (result.error) {
+        if (result.error.code === "PGRST202") return {};
+        throw result.error;
+      }
+      return result.data ?? {};
+    },
+    refetchInterval: 15_000,
+  });
+
   const available = useMemo(
-    () => posAvailableStock(products, batches, branch),
-    [products, batches, branch],
+    () =>
+      posAvailableStock(
+        products,
+        batches.map((b) => ({
+          ...b,
+          quantity: Math.max(0, b.quantity - (continuityReserved[b.id] ?? 0)),
+        })),
+        branch,
+      ),
+    [products, batches, branch, continuityReserved],
   );
   const stockHere = (p: (typeof products)[number]) => available.get(p.id) ?? 0;
   const shown = products.filter(
@@ -85,6 +118,78 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
   const disc = canDiscount ? Math.min(Number(discount) || 0, subtotal) : 0;
   const total = subtotal - disc;
   const change = method === "cash" && tendered ? changeDue(total, Number(tendered)) : null;
+
+  useEffect(() => {
+    if (!auth.user || !branch) return;
+    let active = true;
+    const prepare = async (activate = false) => {
+      try {
+        const { data } = await continuityAuth.auth.getSession();
+        const result = await continuityRequest<{ enabled: boolean }>(
+          "bootstrap",
+          { branchId: branch, expectedUserId: auth.user!.id, activate },
+          data.session?.access_token,
+        );
+        if (active)
+          localStorage.setItem(
+            `afyadawa:continuity:prepared:${auth.user!.id}`,
+            result.enabled ? "1" : "0",
+          );
+      } catch {
+        if (active)
+          localStorage.setItem(
+            `afyadawa:continuity:prepared:${auth.user!.id}`,
+            "0",
+          ); /* New requests can use Supabase; existing gateway UUIDs retain their route. */
+      }
+    };
+    void prepare(true);
+    const timer = setInterval(() => void prepare(), 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [auth.user?.id, branch, shiftState.mine?.id, shiftState.mine?.status]);
+  useEffect(() => {
+    if (!auth.user || busy) return;
+    let active = true;
+    const check = async () => {
+      if (localStorage.getItem(`afyadawa:continuity:prepared:${auth.user!.id}`) !== "1") return;
+      try {
+        const result = await continuityRequest<{ backend: string; requiresContinuityUI?: boolean }>(
+          "status",
+          {
+            expectedUserId: auth.user!.id,
+          },
+        );
+        if (active && (result.backend === "cloudhike" || result.requiresContinuityUI)) {
+          localStorage.setItem(
+            `afyadawa:continuity:draft:${auth.user!.id}`,
+            JSON.stringify({
+              branch,
+              cart: cart.map((l) => ({
+                id: l.id,
+                qty: l.qty,
+                name: byId.get(l.id)?.name ?? "",
+                price: byId.get(l.id)?.selling_price ?? 0,
+              })),
+              method,
+              discount,
+              reference,
+            }),
+          );
+          window.location.assign("/continuity");
+        }
+      } catch {
+        /* Preserve the workstation and its durable pending operations. */
+      }
+    };
+    const timer = setInterval(() => void check(), 15_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [auth.user?.id, busy, branch, cart, byId, method, discount, reference]);
 
   const add = (id: string, d: number) => {
     const p = byId.get(id);
@@ -149,7 +254,10 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
         },
         summary: `Sale · ${cart.reduce((n, l) => n + l.qty, 0)} items · TZS ${formatNumber(total)} (${open.find((b) => b.id === branch)?.name ?? ""})`,
       });
-      if (saved.status === "review") throw new Error(saved.error || "Sale rejected. Review this device transaction before trying again.");
+      if (saved.status === "review")
+        throw new Error(
+          saved.error || "Sale rejected. Review this device transaction before trying again.",
+        );
       const queued = saved.status !== "synced";
       playSound("charge");
       const saleId = saved.serverId ?? saved.id;
@@ -182,11 +290,13 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
           ? "Sale saved on this device — pending database sync/review"
           : change
             ? `Sale saved. Change: TZS ${formatNumber(change)}`
-            : "Sale saved",
+            : saved.backend === "cloudhike"
+              ? "Sale saved on CloudHike. Reconciliation is automatic."
+              : "Sale saved",
       );
       setReceipt({
         pending: queued,
-        invoice: `${queued ? "PENDING" : "INV"}-${saleId.slice(0, 8).toUpperCase()}`,
+        invoice: `${queued ? "PENDING" : saved.backend === "cloudhike" ? "CONT" : "INV"}-${saleId.slice(0, 8).toUpperCase()}`,
         business: ws.name,
         branch: open.find((b) => b.id === branch)?.name || "",
         logoUrl: online
