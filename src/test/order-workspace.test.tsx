@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   submitted: vi.fn(),
 }));
 vi.mock("@/lib/pharmacy-service", () => ({
-  WholesaleService: { catalog: mocks.catalog, orders: mocks.orders, submitCart: mocks.submit },
+  WholesaleService: { requestCatalogue: mocks.catalog, orders: mocks.orders, submitCart: mocks.submit },
 }));
 vi.mock("@/lib/inventory-download", () => ({
   downloadExcel: mocks.download,

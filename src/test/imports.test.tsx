@@ -1,3 +1,4 @@
+vi.mock('@/components/workspace/DataMapBusinessCanvas',()=>({DataMapBusinessCanvas:()=>null}));
 vi.mock('@/lib/public-product-images.functions',()=>({detectPublicProductImages:vi.fn()}));
 vi.mock('@/lib/tmda-reference.functions',()=>({enrichTmdaImport:vi.fn(async({data}:{data:{rows:Record<string,string>[]}})=>({rows:data.rows,evidence:[],warnings:[]}))}));
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -68,7 +69,7 @@ describe('import category resolution',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Confirm import'}));
   await waitFor(()=>expect(service.import).toHaveBeenCalledWith('test-pharmacy','products',[expect.objectContaining({sku:'DOC-1',cost_price:'200',selling_price:'500',quantity:'0',barcode:'',branch_code:'001'})],'inventory.pdf'));
  });
- it('only applies AI category matches after explicit approval',async()=>{
+ it('preserves a supplied category and does not require AI to replace it',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
   await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
@@ -77,19 +78,13 @@ describe('import category resolution',()=>{
   Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,category_name\nParacetamol,PCM500,tablet,100,Pain Relief'});
   fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
   fireEvent.click(await screen.findByRole('button',{name:'Preview and validate'}));
-  fireEvent.click(await screen.findByRole('button',{name:'Suggest category'}));
-  fireEvent.change(screen.getByLabelText('Unmatched row details'),{target:{value:'Paracetamol tablets for pain relief'}});
-  fireEvent.click(screen.getByRole('button',{name:'Find matching category'}));
-  await screen.findByText('Matches pain relief products.');
-  expect(suggest).toHaveBeenCalledWith({data:{pharmacyId:ws.id,unmatchedCategory:'Pain Relief',details:'Paracetamol tablets for pain relief'}});
+  expect(screen.queryByRole('button',{name:'Suggest category'})).not.toBeInTheDocument();
   expect(screen.getByLabelText('Row 2 category_name')).toHaveValue('Pain Relief');
-  expect(screen.getByRole('button',{name:'Import 1 records'})).toBeDisabled();
-  fireEvent.click(screen.getByRole('button',{name:'Apply to 1 matching rows'}));
-  expect(screen.getByLabelText('Row 2 category_name')).toHaveValue('Analgesics');
   expect(screen.getByRole('button',{name:'Import 1 records'})).toBeEnabled();
+  expect(suggest).not.toHaveBeenCalled();
   expect(service.import).not.toHaveBeenCalled();
  });
- it('unblocks validation and submits all corrected rows through the import service',async()=>{
+ it('submits filled source categories through the transactional import without forced replacement',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
   await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
@@ -98,15 +93,13 @@ describe('import category resolution',()=>{
   Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,selling_price,category_name\nParacetamol,PCM500,tablet,100,Pain Relief\nIbuprofen,IBU200,tablet,200,Pain Relief'});
   fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
   fireEvent.click(await screen.findByRole('button',{name:'Preview and validate'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Import 2 records'})).toBeDisabled());
-  fireEvent.change(await screen.findByLabelText('Resolve category_name Pain Relief'),{target:{value:'Analgesics'}});
   await waitFor(()=>expect(screen.getByRole('button',{name:'Import 2 records'})).toBeEnabled());
   fireEvent.click(screen.getByRole('button',{name:'Import 2 records'}));
   fireEvent.click(screen.getByRole('button',{name:'Confirm import'}));
   await screen.findByText('2 records imported. No failed records.');
   expect(service.import).toHaveBeenCalledWith('test-pharmacy','products',[
-   expect.objectContaining({sku:'PCM500',category_name:'Analgesics'}),
-   expect.objectContaining({sku:'IBU200',category_name:'Analgesics'}),
+   expect.objectContaining({sku:'PCM500',category_name:'Pain Relief'}),
+   expect.objectContaining({sku:'IBU200',category_name:'Pain Relief'}),
   ],'products.csv');
  });
  it('blocks product upload until an active branch is selected and uses it in the transactional import',async()=>{

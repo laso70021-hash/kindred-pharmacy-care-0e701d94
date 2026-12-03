@@ -81,7 +81,7 @@ describe("voice and document backend authorization", () => {
           },
           context: state.context,
         }),
-      ).rejects.toThrow("access denied");
+      ).rejects.toThrow(fn === startCovloDocument ? "Missing permission: documents.upload" : "access denied");
       expect(fetch).not.toHaveBeenCalled();
       expect(state.reads).toEqual([]);
     },
@@ -113,7 +113,7 @@ describe("voice and document backend authorization", () => {
         data: { pharmacyId: "tenant-a", branchId: "branch-a", kind: "inventory" },
         context: state.context,
       }),
-    ).rejects.toThrow("permissions do not allow");
+    ).rejects.toThrow("Missing permission: documents.upload");
     expect(state.reads).not.toContain("covlo_threads");
   });
 });
