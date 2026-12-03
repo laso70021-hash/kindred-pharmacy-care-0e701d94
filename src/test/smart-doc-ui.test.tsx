@@ -10,6 +10,7 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => mocks.extract }));
 vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: { getBranches: vi.fn() } }));
 vi.mock("@/lib/smart-doc.functions", () => ({ extractSmartDoc: vi.fn() }));
+vi.mock('@/components/workspace/DataMapBusinessCanvas',()=>({DataMapBusinessCanvas:()=> <p>Universal business document canvas</p>}));
 vi.mock("@/components/workspace/SmartImport", () => ({
   default: ({ autoPrepare }: { autoPrepare?: boolean }) => (
     <p>
@@ -57,14 +58,14 @@ it("extracts an authorized source into a review table without inserting inventor
   });
   expect(screen.queryByText("Original source product")).not.toBeInTheDocument();
 });
-it("opens the existing document upload and inventory import workflow by default", async () => {
+it("opens universal document classification by default", async () => {
   render(<SmartDocTab ws={ws} />);
   expect(screen.getByRole("tab", { name: "AI scan & import" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await waitFor(() =>
-    expect(screen.getByText("Automatic TMDA document capture workspace")).toBeInTheDocument(),
+    expect(screen.getByText("Universal business document canvas")).toBeInTheDocument(),
   );
   expect(mocks.extract).not.toHaveBeenCalled();
 });

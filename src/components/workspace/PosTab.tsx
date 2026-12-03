@@ -291,7 +291,7 @@ export function PosTab({ ws, onExit }: { ws: Workspace; onExit?: () => void }) {
           : change
             ? `Sale saved. Change: TZS ${formatNumber(change)}`
             : saved.backend === "cloudhike"
-              ? "Sale saved on CloudHike. Reconciliation is automatic."
+              ? "Sale saved. Synchronization is automatic."
               : "Sale saved",
       );
       setReceipt({

@@ -1,4 +1,5 @@
 import { profileValidation } from './business-profile';
+import { normalizeImportValue } from './import-normalize';
 export type EntryModule = 'products' | 'batches' | 'suppliers' | 'categories' | 'branches' | 'staff' | 'settings';
 export type EntryRow = Record<string, string>;
 export interface EntryField { key: string; label: string; type?: 'number' | 'integer' | 'date' | 'email' | 'boolean'; required?: boolean; reference?: string; options?: string[]; default?: string }
@@ -33,10 +34,10 @@ export function validateEntries(module: EntryModule, rows: EntryRow[], existing:
    if(f.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))add(f.key,'Use a valid date in YYYY-MM-DD format');
    if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))add(f.key,'Enter a valid email address');
    if(f.type==='boolean'&&!['true','false'].includes(value.toLowerCase()))add(f.key,'Use true or false');
-   if(f.options&&!f.options.includes(value))add(f.key,'Choose one of: '+f.options.join(', '));
+   if(f.options&&!f.options.includes(f.key==='unit_of_measurement'?normalizeImportValue(f,value):value))add(f.key,'Choose one of: '+f.options.join(', '));
    if(references[f.key]){
     const values=f.key==='branch_codes'?value.split(';').map(v=>v.trim()):[value];
-    for(const v of values){const matches=(references[f.key] ?? []).filter(o=>o.value.toLowerCase()===v.toLowerCase());if(matches.length!==1)add(f.key,`Unknown or ambiguous reference: ${v}`);}
+    for(const v of values){const matches=(references[f.key] ?? []).filter(o=>o.value.trim().toLowerCase()===v.toLowerCase());const newCategory=module==='products'&&f.key==='category_name'&&matches.length===0;if(newCategory){if(v.length>200)add(f.key,'Category name must be 200 characters or fewer');}else if(matches.length!==1)add(f.key,`Unknown or ambiguous reference: ${v}`);}
    }
   }
   if(module==='settings')for(const error of profileValidation(r))add(error.column,error.reason);

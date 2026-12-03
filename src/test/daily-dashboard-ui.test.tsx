@@ -175,8 +175,32 @@ it("formats supplier order averages as currency rather than overflowing the metr
   const original = mocks.data!.sales[0]!;
   mocks.data!.sales = [30, 30, 40].map((total, i) => ({ ...original, id: `order-${i}`, total }));
   mount({ business_type: "supplier" });
-  await screen.findByRole("heading", { name: "Average order" });
+  await screen.findByRole("heading", { name: "Average transaction" });
   expect(screen.getByText("TZS 33.33")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Supplier Business Insights" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Sales by Channel" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Sales Trends" })).toBeInTheDocument();
+});
+it("uses the same supplier overview charts for authorized staff with their own records only", async () => {
+  mocks.data!.team = false;
+  mocks.data!.profitAllowed = false;
+  mount({
+    business_type: "supplier",
+    role: "manager",
+    access: {
+      permissions: ["sales.history", "prices.selling"],
+      branch_permissions: {},
+      organization_access: false,
+      profile_name: "Sales staff",
+      revision: "staff",
+    },
+  });
+  await screen.findByRole("heading", { name: "Supplier Business Insights" });
+  await screen.findByRole("heading", { name: "Sales Trends" });
+  expect(screen.getByRole("heading", { name: "My Sales" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Sales by Channel" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Top Products by Profit" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Sales by Staff" })).toBeNull();
 });
 
 it("renders recorded-cost profit results instead of a permanent unavailable placeholder", async () => {

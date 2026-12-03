@@ -141,6 +141,7 @@ export const autofillSmartImport = createServerFn({ method: "POST" })
     for (const [index, row] of result.rows.entries()) {
       if (
         !row["name"] ||
+        row["category_name"]?.trim() ||
         repo.references["category_name"]?.some((ref) => ref.value === row["category_name"])
       )
         continue;

@@ -1,4 +1,5 @@
 import { FinancialReports } from './FinancialReports';
+import { BusinessDocumentArchive } from './BusinessDocumentArchive';
 import { BusinessDayReport } from './BusinessDayReport';
 import { ReportsCenter } from './ReportsCenter';
 import { useState } from 'react';
@@ -32,6 +33,7 @@ export function SalesReportsTab({ ws, range, onRangeChange, isMounted, actions }
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid), enabled: detailed && canSeeStaff });
   return (
     <div className="space-y-3">
+      <BusinessDocumentArchive ws={ws}/>
       {showFinance && !showDetailedReports && <>
         <FinancialReports ws={ws} />
         <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">Existing report generator &amp; archive</summary>

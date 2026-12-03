@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ENTRY_MODELS, validateEntries, type EntryRow, type EntryReferences } from "./entry-model";
 import type { ProductProposal } from "./covlo-documents";
 import { normalizeSmartImportDate } from "./smart-import-defaults";
+import { normalizeImportValue } from "./import-normalize";
 export const SMART_COLUMNS = ENTRY_MODELS.products.fields.map((field) => field.key);
 const cells = Object.fromEntries(
   SMART_COLUMNS.map((key) => [key, z.string().max(4000).optional()]),
@@ -63,6 +64,19 @@ export function validateSmartRows(
   const scoped: EntryRow[] = rows.map((row, index) => {
     const original = row["expiry_date"] ?? "";
     const normalized = normalizeSmartImportDate(original);
+    const unitField = ENTRY_MODELS.products.fields.find(
+      (field) => field.key === "unit_of_measurement",
+    )!;
+    const sourceUnit = row["unit_of_measurement"] ?? "";
+    const unit = normalizeImportValue(unitField, sourceUnit);
+    if (unit !== sourceUnit)
+      normalizations.push({
+        row: index + 2,
+        field: "unit_of_measurement",
+        original: sourceUnit,
+        value: unit,
+        source: "Canonical unit wording; no quantity or package conversion",
+      });
     if (normalized !== original)
       normalizations.push({
         row: index + 2,
@@ -74,6 +88,7 @@ export function validateSmartRows(
       });
     return {
       ...row,
+      unit_of_measurement: unit,
       ...(normalized !== original ? { expiry_date: normalized } : {}),
       branch_code: branchCode,
     };
@@ -137,5 +152,12 @@ export function validateSmartRows(
         reason: "Quantity must be a whole number; it will not be rounded.",
       });
   }
-  return { rows: scoped, postingRows, issues, normalizations };
+  const plannedCategories = new Map<string, string>();
+  for (const row of scoped) {
+    const name = row['category_name']?.trim() ?? '';
+    const key = name.toLowerCase();
+    if (name && !plannedCategories.has(key) && !references['category_name']?.some(ref => ref.value.trim().toLowerCase() === key)) plannedCategories.set(key, name);
+  }
+  const newCategories = [...plannedCategories.values()];
+  return { rows: scoped, postingRows, issues, normalizations, newCategories };
 }

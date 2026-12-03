@@ -717,21 +717,29 @@ export async function continuityCatalogue(
     `SELECT DISTINCT ON(branch_id) * FROM ${SCHEMA}.certificates WHERE user_id=$1 AND NOT closed AND valid_until>clock_timestamp() ORDER BY branch_id,issued_at DESC`,
     [user.id],
   );
-  const chosen = certs.find((c) => c.branch_id === branchId) ?? certs[0];
-  const branches = certs.map((c) => ({
-    id: c.branch_id,
-    pharmacyId: c.pharmacy_id,
-    business: c.business,
-    name: c.branch,
-    canDiscount: c.can_discount,
-  }));
+  const live = available
+    ? ((await rpc("continuity_source_context", { _user: user.id })) as {
+        isAdministrator: boolean;
+        branches: ContinuityCatalogue["branches"];
+      })
+    : null;
+  const branches =
+    live?.branches ??
+    certs.map((c) => ({
+      id: c.branch_id,
+      pharmacyId: c.pharmacy_id,
+      business: c.business,
+      name: c.branch,
+      canDiscount: c.can_discount,
+    }));
+  const chosen = branchId ? branches.find((b) => b.id === branchId) : branches[0];
   let products: ContinuityCatalogue["products"] = [];
   if (chosen) {
     if (available) {
       const all = await rpc("continuity_source_catalogue", {
         _user: user.id,
-        _pharmacy: chosen.pharmacy_id,
-        _branch: chosen.branch_id,
+        _pharmacy: chosen.pharmacyId,
+        _branch: chosen.id,
       });
       products = all;
     } else {
@@ -740,7 +748,7 @@ export async function continuityCatalogue(
       >(
         `SELECT product_id AS id,product_name AS name,unit_price::text AS price,sum(remaining)::text AS quantity FROM ${SCHEMA}.stock
       WHERE branch_id=$1 AND remaining>0 AND expiry_date>=(clock_timestamp() AT TIME ZONE 'Africa/Dar_es_Salaam')::date GROUP BY product_id,product_name,unit_price ORDER BY product_name,unit_price`,
-        [chosen.branch_id],
+        [chosen.id],
       );
       // Mixed historical prices cannot be combined into one product line.
       products = rows
@@ -754,6 +762,7 @@ export async function continuityCatalogue(
   );
   return {
     backend: available ? "supabase" : "cloudhike",
+    isAdministrator: live?.isAdministrator === true,
     user,
     branches,
     products,

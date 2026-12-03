@@ -1,4 +1,4 @@
-import { PrescriptionCaptureLedger } from './PrescriptionCaptureLedger';
+import { ReceivedOrdersLedger } from './ReceivedOrdersLedger';
 import { DailyWorkspaceDashboard } from './DailyWorkspaceDashboard';
 import { BusinessBilling } from '@/components/account/BusinessBilling';
 import { BusinessSettings } from './BusinessSettings';
@@ -112,11 +112,11 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   const extra: ExtraNotice[] = rem ? [{ id: 'expiry', kind: 'warning', link: '/account',
     title: rem.level === 'expired' ? 'Your account has expired' : `Your ${ws.status === 'trial' ? 'free trial' : 'yearly plan'} ends in ${rem.days} day${rem.days === 1 ? '' : 's'}`,
     body: 'Pay the yearly plan to keep using every feature.' }] : [];
-  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import','smart-doc':'products.import',availability:'inventory.view','rx-capture':'documents.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
+  const modulePermissions:Record<string,string>={overview:'dashboard.view',covlo:'ai.use',demand:'reports.view',orders:'procurement.view',inventory:'inventory.view',imports:'products.import','smart-doc':'products.import',availability:'inventory.view','rx-capture':'procurement.view',invoices:'documents.view',payments:'reports.finance',notifications:'dashboard.view',reports:'reports.view','ai-reports':'settings.manage',messages:'procurement.view',staff:'staff.view',transfers:'inventory.transfer',branches:'branches.view',shifts:'shifts.view',settings:'settings.manage',pos:'sales.pos',rx:'prescriptions.view',documents:'documents.view','stock-alerts':'inventory.alerts',categories:'products.edit',restock:'procurement.manage',suppliers:'suppliers.view',deliveries:'deliveries.view',expenses:'reports.finance','sales-reports':'reports.view'};
   const permittedModule=(item:{id:string;show:boolean})=>{
     if(item.id==='sales')return ['sales.history','prices.selling','reports.analytics'].every(permission=>hasPermission(ws,permission,ws.active_branch_id??null));
     if(item.id==='smart-doc')return hasPermission(ws,'documents.view',ws.active_branch_id??null);
-    if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
+    if(item.id==='rx-capture')return hasPermission(ws,'procurement.view',null);
     if(item.id==='billing')return ws.role==='owner';
     if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
     if(item.id==='covlo')return hasCovloAccess(ws);
@@ -141,7 +141,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     { s: 'Inventory & Orders', id: 'transfers', label: 'Stock Transfers', Icon: ArrowRightLeft, show: ws.role !== 'delivery_rider' },
     { s: 'Documents', id: 'smart-doc', label: 'Smart Doc', Icon: FileText, show: can(ws, 'manageStock', 'active') },
     { s: 'Documents', id: 'documents', label: 'Documents', Icon: FileText, show: true },
-    {s: 'Documents',id:'rx-capture',label:'Prescription ledger',Icon:Pill,show:ws.role==='owner'||ws.role==='admin'},
+    {s: 'Inventory & Orders',id:'rx-capture',label:'Received orders',Icon:ClipboardList,show:true},
     { s: 'Insights & Reports', id: 'sales-reports', label: 'Reports', Icon: BarChart3, show: true },
     { s: 'Insights & Reports', id: 'demand', label: 'Market Demand', Icon: TrendingUp, show: true },
     { s: 'Insights & Reports', id: 'ai-reports', label: 'AI Email Reports', Icon: ClipboardList, show: ws.role === 'owner' || ws.role === 'admin' },
@@ -291,7 +291,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'billing' && ws.role==='owner' && <BusinessBilling pharmacyId={ws.id} userId={userId} />}
           {tab === 'demand' && <PlanFeatureGate ws={ws} feature="forecasting"><MarketDemandTab ws={ws} /></PlanFeatureGate>}
           {tab === 'covlo' && <PlanFeatureGate ws={ws} feature="covlo"><CovloTab ws={ws} userId={userId} /></PlanFeatureGate>}
-          {tab === 'rx-capture' && <PrescriptionCaptureLedger ws={ws} />}
+          {tab === 'rx-capture' && <ReceivedOrdersLedger key={`${userId}:${ws.id}:${ws.access?.revision??''}`} ws={ws} />}
           {tab === 'rx' && <DispenserTab ws={ws} userId={userId} />}
           {tab === 'restock' && <MarketplaceTab key={prefill?.name ?? 'all'} ws={ws} userId={userId} prefill={prefill} onClearPrefill={() => setPrefill(null)} onOrdered={() => { setPrefill(null); setTab('orders'); }} />}
           {tab === 'orders' && <OrdersTab ws={ws} />}

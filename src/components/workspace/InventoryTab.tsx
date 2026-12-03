@@ -1,3 +1,4 @@
+import { ReceivedOrdersLedger } from "./ReceivedOrdersLedger";
 import { StockValueService } from "@/lib/pharmacy-service";
 import { downloadExcel,stockValueSheet } from "@/lib/inventory-download";
 import {useOffline} from '@/components/pwa/OfflineProvider';
@@ -101,6 +102,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
   return (
     <div className="space-y-5">
       <PublicProductImageScan products={products} disabled={busy}/>
+      <ReceivedOrdersLedger key={`${pid}:${branch}:${ws.access?.revision??""}`} ws={ws} incoming branchId={branch||null}/>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm"><Box className="w-7 h-7" /></div>

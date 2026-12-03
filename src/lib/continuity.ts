@@ -49,6 +49,7 @@ export type ContinuitySaleInput = z.infer<typeof continuitySaleInput>;
 
 export interface ContinuityCatalogue {
   backend: "supabase" | "cloudhike";
+  isAdministrator?: boolean;
   user: { id: string; email: string };
   branches: {
     id: string;

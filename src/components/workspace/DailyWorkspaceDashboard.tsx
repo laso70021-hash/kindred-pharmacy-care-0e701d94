@@ -316,7 +316,7 @@ export function DailyWorkspaceDashboard({
   const hourly = period
     ? dailyTrend(sales, period).map((row) => ({
         ...row,
-        instant:Date.parse(row.at),
+        instant: Date.parse(row.at),
         hour: new Intl.DateTimeFormat("en-GB", {
           timeZone: period.timezone,
           hour: "2-digit",
@@ -345,29 +345,31 @@ export function DailyWorkspaceDashboard({
     const prefix = data?.team ? "" : "My ";
     cards.push(
       {
-        label: `${prefix}${supplier ? "Confirmed sales" : "Sales"} for day`,
+        label: `${prefix}Sales for day`,
         value: val(total, true),
         note: supplier
-          ? "Confirmed on this business day"
+          ? "POS sales and confirmed wholesale orders for this business day"
           : "Recorded sales; refunded bills excluded",
       },
       {
-        label: `${prefix}${supplier ? "Confirmed orders" : "Transactions"}`,
+        label: `${prefix}Transactions`,
         value: val(sales.length),
         note: period?.day ?? "",
       },
       {
-        label: supplier ? "Buyers" : "Cash received",
+        label: supplier ? "Customers / buyers" : "Cash received",
         value: val(
           supplier ? new Set(sales.map((row) => row.customerId).filter(Boolean)).size : cash,
           !supplier,
         ),
-        note: supplier ? "Distinct buyer businesses" : "Gross receipts; refunds not deducted",
+        note: supplier
+          ? "Distinct recorded customers and buyer businesses"
+          : "Gross receipts; refunds not deducted",
       },
       {
-        label: supplier ? "Average order" : "Other payments received",
+        label: supplier ? "Average transaction" : "Other payments received",
         value: val(supplier ? (sales.length ? total / sales.length : 0) : digital, true),
-        note: supplier ? "Confirmed order average" : "Card, mobile, bank and other methods",
+        note: supplier ? "Recorded supplier sales average" : "Card, mobile, bank and other methods",
       },
     );
   }
@@ -474,7 +476,7 @@ export function DailyWorkspaceDashboard({
             {policy.rider
               ? "Delivery Dashboard"
               : supplier
-                ? "Supplier Dashboard"
+                ? "Supplier Business Insights"
                 : ws.role === "cashier"
                   ? "Cashier Dashboard"
                   : ws.role === "inventory_manager"
@@ -484,7 +486,10 @@ export function DailyWorkspaceDashboard({
                       : "Pharmacy Dashboard"}
           </h1>
           <p className="mt-1 text-[11px] text-slate-500">
-            Daily activity · {period?.timezone ?? "Loading business clock…"}
+            {supplier
+              ? `Dashboard Overview · ${["owner", "admin"].includes(ws.role) ? "Business overview" : "Staff overview"}`
+              : "Daily activity"}{" "}
+            · {period?.timezone ?? "Loading business clock…"}
             {data && !data.team && actualSales ? " · Your records only" : ""}
           </p>
         </div>
@@ -533,7 +538,8 @@ export function DailyWorkspaceDashboard({
           Data from {format(period.start)} to {format(period.end, period.endTimezone)} (end
           excluded).{" "}
           {supplier
-            ? "Supplier orders use confirmation time and business-wide supplier access; the warehouse selection filters stock."
+            ? (data?.scopeNote ??
+              "Supplier sales use recorded POS timestamps and wholesale confirmation timestamps. Warehouse filters apply to POS and stock.")
             : "Every transaction is counted once within the owner-configured reporting day."}
         </p>
       )}
@@ -591,10 +597,43 @@ export function DailyWorkspaceDashboard({
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={hourly} margin={{ top: 20, right: 15, bottom: 15, left: 0 }}>
                       <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey="instant" type="number" scale="time" domain={["dataMin","dataMax"]} tickFormatter={value=>new Intl.DateTimeFormat("en-GB",{timeZone:period?.timezone??"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}).format(new Date(Number(value)))} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis tickFormatter={compactAxis} tick={{ fontSize: 10 }} width={55} axisLine={false} tickLine={false} />
-                      <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} labelFormatter={value=>new Intl.DateTimeFormat("en-GB",{timeZone:period?.timezone??"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}).format(new Date(Number(value)))}/>
-                      <Line {...SMOOTH_CHART_LINE}
+                      <XAxis
+                        dataKey="instant"
+                        type="number"
+                        scale="time"
+                        domain={["dataMin", "dataMax"]}
+                        tickFormatter={(value) =>
+                          new Intl.DateTimeFormat("en-GB", {
+                            timeZone: period?.timezone ?? "Africa/Dar_es_Salaam",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }).format(new Date(Number(value)))
+                        }
+                        tick={{ fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
+                      <YAxis
+                        tickFormatter={compactAxis}
+                        tick={{ fontSize: 10 }}
+                        width={55}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        cursor={false}
+                        formatter={(value: unknown) => money(Number(value))}
+                        labelFormatter={(value) =>
+                          new Intl.DateTimeFormat("en-GB", {
+                            timeZone: period?.timezone ?? "Africa/Dar_es_Salaam",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }).format(new Date(Number(value)))
+                        }
+                      />
+                      <Line
+                        {...SMOOTH_CHART_LINE}
                         dataKey="amount"
                         name="Sales"
                         stroke="#0753ed"
@@ -611,7 +650,7 @@ export function DailyWorkspaceDashboard({
               </div>
             </Panel>
             <Panel
-              title={data?.team ? "Sales by User" : "My Sales"}
+              title={data?.team ? (supplier ? "Sales by Staff" : "Sales by User") : "My Sales"}
               note={`Each order counts as one customer, including walk-ins.${shift.stale || shift.isError ? " Live shift status is unavailable." : ""}`}
               onExport={() =>
                 exportRows(
@@ -686,7 +725,10 @@ export function DailyWorkspaceDashboard({
                     >
                       <XAxis type="number" tickFormatter={compactAxis} tick={{ fontSize: 9 }} />
                       <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 9 }} />
-                      <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} />
+                      <Tooltip
+                        cursor={false}
+                        formatter={(value: unknown) => money(Number(value))}
+                      />
                       <Bar
                         maxBarSize={22}
                         dataKey="amount"
@@ -730,7 +772,10 @@ export function DailyWorkspaceDashboard({
                       >
                         <XAxis type="number" tickFormatter={compactAxis} tick={{ fontSize: 9 }} />
                         <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 9 }} />
-                        <Tooltip cursor={false} formatter={(value: unknown) => money(Number(value))} />
+                        <Tooltip
+                          cursor={false}
+                          formatter={(value: unknown) => money(Number(value))}
+                        />
                         <Bar
                           dataKey="profit"
                           name="Gross profit"
@@ -762,10 +807,10 @@ export function DailyWorkspaceDashboard({
             )}
           </div>
           <Panel
-            title={supplier ? "Confirmed Orders" : "Recent Payments"}
+            title={supplier ? "Recent Supplier Sales" : "Recent Payments"}
             note={
               supplier
-                ? "Confirmed orders are not a bank payments ledger."
+                ? "Recorded POS sales and confirmed wholesale orders; wholesale confirmations are not a bank payments ledger."
                 : "Actual sale payments whose paid timestamp falls within this business day."
             }
             onExport={() =>
@@ -846,10 +891,10 @@ export function DailyWorkspaceDashboard({
           </Panel>
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel
-              title={supplier ? "Order Payment Methods" : "Sales by Payment Type"}
+              title={supplier ? "Sales by Payment Method" : "Sales by Payment Type"}
               note={
                 supplier
-                  ? "Methods declared on confirmed orders."
+                  ? "Methods recorded on POS sales and declared on confirmed wholesale orders."
                   : "Actual payment amounts received during the selected day."
               }
             >
@@ -859,11 +904,23 @@ export function DailyWorkspaceDashboard({
               />
             </Panel>
             <Panel
-              title="Sales by Recorded Shift"
-              note="Uses actual linked shift records; no assumed day/night schedule."
+              title={supplier ? "Sales by Channel" : "Sales by Recorded Shift"}
+              note={
+                supplier
+                  ? "Recorded POS and wholesale sales are counted separately, once each."
+                  : "Uses actual linked shift records; no assumed day/night schedule."
+              }
             >
               {supplier ? (
-                <Empty>Supplier confirmations do not record a shift link.</Empty>
+                <Donut
+                  rows={["pos", "wholesale"].map((source) => ({
+                    name: source === "pos" ? "POS" : "Wholesale",
+                    value: sales
+                      .filter((sale) => (sale.source ?? "wholesale") === source)
+                      .reduce((sum, sale) => sum + sale.total, 0),
+                  }))}
+                  ready={mounted}
+                />
               ) : (
                 <Donut
                   rows={[...shiftAmounts].map(([name, value]) => ({ name, value }))}
@@ -985,7 +1042,7 @@ export function DailyWorkspaceDashboard({
       )}
       {payment && (
         <Modal
-          title={supplier ? "Confirmed order" : "Payment details"}
+          title={supplier ? "Supplier sale details" : "Payment details"}
           onClose={() => setPayment(null)}
         >
           <dl className="space-y-3 text-sm">

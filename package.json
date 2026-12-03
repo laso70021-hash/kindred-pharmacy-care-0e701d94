@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "stock:verify": "node scripts/verify-local-stock.mjs && node scripts/verify-local-stock-orders.mjs && node scripts/verify-local-stock-concurrency.mjs",
+    "stock:local:update": "node scripts/update-local-stock.mjs",
     "test:watch": "vitest"
   },
   "overrides": {
@@ -101,6 +103,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "drizzle-kit": "0.x",
     "drizzle-orm": "0.x",
+    "embedded-postgres": "17.12.0-beta.19",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",

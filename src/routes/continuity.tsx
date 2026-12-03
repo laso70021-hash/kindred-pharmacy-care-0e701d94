@@ -23,7 +23,7 @@ type Receipt = {
   invoice?: string;
 };
 
-function ContinuityPos() {
+export function ContinuityPos() {
   const [data, setData] = useState<ContinuityCatalogue | null>(null),
     [branch, setBranch] = useState("");
   const [cart, setCart] = useState<Line[]>([]),
@@ -158,6 +158,8 @@ function ContinuityPos() {
     })();
   }, [data]);
   const selected = data?.branches.find((b) => b.id === branch);
+  const shiftWorkspace = selected?.pharmacyId ?? data?.branches[0]?.pharmacyId;
+  const shiftUrl = `${shiftWorkspace ? `/pharmacy?id=${encodeURIComponent(shiftWorkspace)}` : "/pharmacy"}#shifts`;
   const subtotal = cart.reduce((n, l) => n + l.price * l.qty, 0);
   const disc = selected?.canDiscount ? Math.max(0, Math.min(Number(discount) || 0, subtotal)) : 0;
   const total = subtotal - disc;
@@ -268,13 +270,20 @@ function ContinuityPos() {
       <header className="flex flex-wrap items-center gap-3 mb-3">
         <img src={BRAND.logoUrl} alt="Afyadawa" className="h-9 w-auto" />
         <h1 className="font-bold">Cashier POS</h1>
-        <span
-          className={`text-sm rounded-full px-3 py-1 ${data?.backend === "cloudhike" ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}
-        >
-          {data?.backend === "cloudhike"
-            ? "Outage mode · reserved stock only"
-            : "Connected · Supabase"}
-        </span>
+        {data?.isAdministrator === true && (
+          <span
+            className={`text-sm rounded-full px-3 py-1 ${data?.backend === "cloudhike" ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}
+          >
+            {data?.backend === "cloudhike"
+              ? "Outage mode · reserved stock only"
+              : "Connected · Supabase"}
+          </span>
+        )}
+        {data?.backend === "supabase" && (
+          <a href={shiftUrl} className="rounded-lg border px-3 py-2 text-sm">
+            My shift
+          </a>
+        )}
         <span className="ml-auto text-sm">{data?.user.email}</span>
         <button className="rounded-lg border px-3 py-2" onClick={() => void signOut()}>
           Sign out
@@ -294,9 +303,11 @@ function ContinuityPos() {
       {receipt && (
         <div role="status" className="p-3 mb-2 bg-emerald-50 text-emerald-900 print:block">
           Sale confirmed · {receipt.backend === "cloudhike" ? "CONT" : "INV"}-{receipt.id} ·{" "}
-          {receipt.backend === "cloudhike"
-            ? "Saved on CloudHike; reconciliation is automatic."
-            : "Saved on Supabase."}
+          {data?.isAdministrator === true
+            ? receipt.backend === "cloudhike"
+              ? "Saved on CloudHike; reconciliation is automatic."
+              : "Saved on Supabase."
+            : "Payment and stock recorded successfully."}
         </div>
       )}
       <PosWorkstation>
@@ -355,8 +366,14 @@ function ContinuityPos() {
             </div>
             {data && !data.branches.length && (
               <p className="p-5">
-                No prepared active shift is available. Start your assigned shift while Supabase is
-                connected. Outage sales require a current, verified permission and reserved stock.
+                {data.backend === "supabase"
+                  ? "No checkout branch is available for your account. Open your workspace to check your branch access and start your shift."
+                  : "Checkout is temporarily unavailable for this account. Reconnect to prepare your assigned shift, or ask your manager for help."}
+                {data.backend === "supabase" && (
+                  <a href={shiftUrl} className="ml-2 underline font-semibold">
+                    Open workspace
+                  </a>
+                )}
               </p>
             )}
           </section>

@@ -1,4 +1,5 @@
 import { VitePWA } from "vite-plugin-pwa";
+import { localStockPlugin } from './scripts/local-stock-vite.mjs';
 // @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
 // or the app will break with duplicate plugins:
 //   - TanStack devtools (dev-only, first), tanstackStart, viteReact, tailwindcss, tsConfigPaths,
@@ -13,6 +14,7 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 export default defineConfig({
   vite: {
     plugins: [
+      localStockPlugin(),
       VitePWA({
         registerType: "prompt",
         injectRegister: false,

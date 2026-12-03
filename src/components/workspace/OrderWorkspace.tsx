@@ -15,7 +15,8 @@ import {
   type OrderCartLine,
 } from "@/lib/restock-order";
 import { downloadExcel, orderSheet } from "@/lib/inventory-download";
-import { ProductImage } from "@/components/common/ProductImage";
+import { stockRequestNeed, type StockRequestFilter } from '@/lib/stock-request';
+import { localStockEnabled } from '@/lib/local-stock-client';
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
 import { PosWorkstation } from "./PosWorkstation";
 import { Modal, inputCls, primaryBtn, ghostBtn, errorText } from "./ws-ui";
@@ -47,9 +48,9 @@ export function OrderWorkspace({
     }
   }, [scope.ready, initialOrder, scope]);
   const catalogue = useQuery({
-    queryKey: scope.key("order-catalogue"),
-    queryFn: () => WholesaleService.catalog(),
-    enabled: scope.ready,
+    queryKey: scope.key("order-catalogue", scope.branch),
+    queryFn: () => WholesaleService.requestCatalogue(ws.id, scope.branch),
+    enabled: scope.ready && !!scope.branch,
   });
   const orders = useQuery({
     queryKey: scope.key("order-merge", scope.branch),
@@ -57,6 +58,7 @@ export function OrderWorkspace({
     enabled: scope.ready,
   });
   const [supplier, setSupplier] = useState(initialOrder?.supplier_id ?? "");
+  const [stockFilter,setStockFilter] = useState<StockRequestFilter>('all');
   const [target, setTarget] = useState(initialOrder?.id ?? "");
   const [cart, setCart] = useState<OrderCartLine[]>([]),
     [search, setSearch] = useState("");
@@ -71,10 +73,16 @@ export function OrderWorkspace({
   const suppliers = [
     ...new Map(data.map((item) => [item.supplier_id, item.supplier_name])).entries(),
   ];
-  const matches = supplierItems.filter((item) =>
+  const requestRows = supplierItems.map(item => {
+    const own=item.buyer_stock;
+    const product=own ? {stock:Number(own.available),min_stock_level:own.minimum??0} : undefined;
+    const incoming=Number(own?.incoming??0);
+    return {item,product,incoming,recommended:product?stockRequestNeed(product.stock,product.min_stock_level,incoming):null};
+  });
+  const matches = requestRows.filter(({item,product,recommended}) =>
     `${item.name} ${item.generic_name} ${item.strength}`
       .toLowerCase()
-      .includes(search.toLowerCase()),
+      .includes(search.toLowerCase()) && (stockFilter==='all' || (product && (stockFilter==='out'?product.stock===0:stockFilter==='low'?product.stock>0&&product.stock<product.min_stock_level:(recommended??0)>0))),
   );
   const needs = useMemo(() => restockNeeds(scope.products), [scope.products]);
   const mergeOrders = (orders.data ?? []).filter(
@@ -173,6 +181,7 @@ export function OrderWorkspace({
         </button>
         <h1 className="font-black text-xl">Create supplier order</h1>
       </div>
+      {localStockEnabled && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">Local stock sandbox · submitted requests stay in the local database copy.</p>}
       <PosWorkstation>
         <div className="pos-workstation-toolbar flex flex-wrap gap-2 items-center">
           <InventoryBranchSelect
@@ -246,7 +255,7 @@ export function OrderWorkspace({
                 {errorText(scope.error ?? catalogue.error ?? orders.error)}
               </p>
             )}
-            <details open className="rounded-xl border bg-white p-3">
+            <details className="rounded-xl border bg-white p-3">
               <summary className="font-bold text-sm">
                 Suggested restock · {needs.length} products
               </summary>
@@ -305,41 +314,17 @@ export function OrderWorkspace({
             ) : !supplier ? (
               <p className="p-4">Choose a supplier to browse products.</p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
-                {matches.map((item) => (
-                  <article
-                    key={item.product_id}
-                    className="rounded-xl border bg-white overflow-hidden text-center flex flex-col"
-                  >
-                    <button
-                      className="h-24 bg-slate-50 flex justify-center"
-                      disabled={!allowed || busy}
-                      onClick={() => add(item, 1)}
-                      aria-label={`Add ${item.name}`}
-                    >
-                      <ProductImage product={item} src={item.image_src} showCredit={false} />
-                    </button>
-                    <div className="p-2 flex-1">
-                      <h2 className="text-xs font-bold">
-                        {item.name} {item.strength}
-                      </h2>
-                      <p className="text-xs text-slate-500">{item.dosage_form}</p>
-                      <b className="text-sm text-blue-600">{money(item.unit_price)}</b>
-                      <p className="text-xs">
-                        {item.stock > 0
-                          ? `${item.stock} supplier stock`
-                          : "Supplier out of stock · quote only"}
-                      </p>
-                      <button
-                        className={`${ghostBtn} mt-2 w-full justify-center`}
-                        disabled={!allowed || busy}
-                        onClick={() => add(item, 1)}
-                      >
-                        <Plus size={14} /> Add to order
-                      </button>
-                    </div>
-                  </article>
-                ))}
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">{(['all','low','out','recommended'] as const).map(value=><button key={value} className={stockFilter===value?primaryBtn:ghostBtn} onClick={()=>setStockFilter(value)} aria-pressed={stockFilter===value}>{({all:'All products',low:'Low stock',out:'Out of stock',recommended:'Recommended'})[value]}</button>)}</div>
+                <p className="text-xs text-slate-500">Quantities use the source product’s selling unit. Verify strength, dosage form and packaging before submitting. Unmatched products require your own quantity.</p>
+                <div className="overflow-auto rounded-xl border bg-white"><table className="w-full min-w-[900px] text-xs"><thead className="bg-slate-50 text-left"><tr>{['Select','Product','Current stock','Minimum','Incoming','Source available','Recommended','Unit price','Requested'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead><tbody>{matches.map(({item,product,incoming,recommended})=>{
+                  const selected=cart.find(line=>line.product_id===item.product_id); return <tr key={item.product_id} className="border-t">
+                    <td className="p-2"><input aria-label={`Select ${item.name}`} type="checkbox" checked={!!selected} disabled={!allowed||busy} onChange={e=>e.target.checked?add(item,recommended||1):quantity(item.product_id,0)}/></td>
+                    <td className="p-2"><b>{item.name} {item.strength}</b><div>{item.generic_name} · {item.dosage_form}</div><div>{item.unit_of_measurement||'Verify selling unit'}{item.packaging?` · ${item.packaging}`:''}</div></td>
+                    <td className={`p-2 ${product?.stock===0?'text-rose-600 font-bold':''}`}>{product ? product.stock===0?'Out of stock':product.stock : 'Match required'}</td><td className="p-2">{product?.min_stock_level||'Not set'}</td><td className="p-2">{incoming}</td><td className="p-2">{item.stock}</td><td className="p-2 font-bold text-blue-700">{recommended??'Enter quantity'}</td><td className="p-2">{money(item.unit_price)}</td>
+                    <td className="p-2"><input aria-label={`Requested quantity for ${item.name}`} type="number" min={0} max={999999} step={1} className={`${inputCls} !w-24`} disabled={!allowed||busy} value={selected?.quantity??''} onChange={e=>{const n=Number(e.target.value); if(selected)quantity(item.product_id,n);else if(n>0)add(item,n);}}/></td>
+                  </tr>;
+                })}</tbody></table>{!matches.length&&<p className="p-4 text-sm">No products match these filters.</p>}</div>
               </div>
             )}
           </div>

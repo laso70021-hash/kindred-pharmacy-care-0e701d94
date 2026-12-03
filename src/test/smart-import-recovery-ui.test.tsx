@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Workspace } from "@/lib/pharmacy-types";
+vi.mock("@/components/workspace/DataMapBusinessCanvas", () => ({
+  DataMapBusinessCanvas: () => null,
+}));
 import { validateSmartRows } from "@/lib/smart-import";
 import { readSmartDraft, smartDraftKey, writeSmartDraft } from "@/lib/smart-import-draft";
 const uid = "00000000-0000-4000-8000-000000000001",

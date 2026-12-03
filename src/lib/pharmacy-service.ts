@@ -13,6 +13,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendRecordEmail } from './management.functions';
 import { toast } from 'sonner';
 import { supabase as typedSupabase } from '@/integrations/supabase/client';
+import { localStockEnabled, localStockRpc } from './local-stock-client';
 import {
   Pharmacy,
   Branch,
@@ -76,7 +77,8 @@ export class PharmacyService {
     if(error)throw new Error(error.message);return data.signedUrl;
   }
   static async checkoutQuote(id:string,plan:string,months:number):Promise<import('./subscription-checkout').CheckoutQuote> {
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('subscription_checkout_quote',{_pharmacy:id,_plan_slug:plan,_months:months});
+    const args={_pharmacy:id,_plan_slug:plan,_months:months};
+    const {data,error}=await (localStockEnabled?localStockRpc('subscription_checkout_quote',args):(typedSupabase as SupabaseClient).rpc('subscription_checkout_quote',args));
     if(error)throw new Error(error.message);return data;
   }
   static async ownerBilling(id:string):Promise<BusinessRegistration> {
@@ -1070,6 +1072,7 @@ export class PharmacyService {
       .limit(1)
       .maybeSingle();
     if (error) throw new Error(error.message);
+    if(data&&localStockEnabled){const local=await localStockRpc('local_subscription_payments',{_pharmacy:data.id});fail(local.error);data.subscription_payments=[...(data.subscription_payments??[]),...local.data.filter((row:{id:string})=>!(data.subscription_payments??[]).some((original:{id:string})=>original.id===row.id))];}
     return data ? this.mapRegistration(data) : null;
   }
 
@@ -1100,15 +1103,20 @@ export class PharmacyService {
   }): Promise<void> {
     let receiptPath = '';
     if (args.file) {
+      if(localStockEnabled){
+        const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]??'');reader.onerror=()=>reject(new Error('Could not read receipt'));reader.readAsDataURL(args.file!);});
+        const uploaded=await localStockRpc('upload_subscription_receipt',{_pharmacy:args.pharmacyId,_name:args.file.name,_mime:args.file.type,_base64:base64});fail(uploaded.error);receiptPath=uploaded.data;
+      }else{
       const safe = args.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
       receiptPath = `${args.userId}/${Date.now()}-${safe}`;
       const { error: upErr } = await supabase.storage
         .from('payment-receipts')
         .upload(receiptPath, args.file, { contentType: args.file.type || 'application/octet-stream' });
       if (upErr) throw new Error(`Receipt upload failed: ${upErr.message}`);
+      }
     }
     const quote = args.expectedAmount ?? (await this.checkoutQuote(args.pharmacyId,args.planSlug,args.months??12)).amount;
-    const { error } = await (typedSupabase as SupabaseClient).rpc('submit_subscription_checkout', {
+    const proofArgs = {
       _pharmacy: args.pharmacyId,
       _plan_slug: args.planSlug,
       _months: args.months??12,
@@ -1116,7 +1124,8 @@ export class PharmacyService {
       _method: args.method,
       _reference: args.reference,
       _receipt_path: receiptPath,
-    });
+    };
+    const {error}=await (localStockEnabled?localStockRpc('submit_subscription_checkout',proofArgs):(typedSupabase as SupabaseClient).rpc('submit_subscription_checkout',proofArgs));
     if (error) throw new Error(error.message);
   }
 
@@ -1149,6 +1158,11 @@ export class PharmacyService {
   }
 
   static async getReceiptUrl(path: string): Promise<string> {
+    if(localStockEnabled&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(pdf|png|jpg|webp)$/.test(path)){
+      const receipt=await localStockRpc('download_subscription_receipt',{_receipt_path:path});fail(receipt.error);
+      const bytes=Uint8Array.from(atob(receipt.data.base64),(value)=>value.charCodeAt(0));
+      return URL.createObjectURL(new Blob([bytes],{type:receipt.data.mime}));
+    }
     const { data, error } = await supabase.storage.from('payment-receipts').createSignedUrl(path, 600);
     if (error || !data) throw new Error(error?.message || 'Receipt not available');
     return data.signedUrl;
@@ -1323,6 +1337,30 @@ export class ProductSalesService {
     return loadProductSales({ data: input });
   }
 }
+/** Caller-authenticated DataMap originals and historical documents; never an inventory writer. */
+export class DataMapBusinessService {
+  static async reviews(pharmacyId:string,branchId:string) {
+    const {data,error}=await (typedSupabase as SupabaseClient).from('covlo_document_reviews').select('*').eq('pharmacy_id',pharmacyId).eq('branch_id',branchId).not('business_status','is',null).order('created_at',{ascending:false}).limit(50);fail(error);
+    return (data??[]) as import('./datamap-business.functions').BusinessReview[];
+  }
+  static async archives(pharmacyId:string,branchId:string|null=null,from=0) {
+    let query=(typedSupabase as SupabaseClient).from('datamap_business_reports').select('*').eq('pharmacy_id',pharmacyId);
+    if(branchId)query=query.eq('branch_id',branchId);
+    const {data,error}=await query.order('created_at',{ascending:false}).range(from,from+49);fail(error);
+    return (data??[]) as {id:string;review_id:string;file_name:string;document_type:string;branch_id:string;starts_on:string|null;ends_on:string|null;payload:import('./datamap-business').BusinessDocumentAnalysis;original_path:string;created_at:string}[];
+  }
+  static async uploadOriginal(review:import('./datamap-business.functions').BusinessReview,file:File) {
+    const {error}=await typedSupabase.storage.from('datamap-originals').upload(review.original_path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
+    // Identical upload retries reuse immutable originals. Analysis verifies their SHA-256.
+    if(error&&String(error.statusCode)!=='409')fail(error);
+  }
+  static async originalUrl(path:string,name:string) {
+    const {data,error}=await typedSupabase.storage.from('datamap-originals').createSignedUrl(path,120,{download:name});fail(error);if(!data)throw new Error('Original document unavailable');return data.signedUrl;
+  }
+  static async versions(reviewId:string) {
+    const {data,error}=await (typedSupabase as SupabaseClient).from('datamap_business_versions').select('*').eq('review_id',reviewId).order('revision',{ascending:false});fail(error);return data??[];
+  }
+}
 /** Daily, caller-scoped reads. RLS and permission RPCs remain authoritative. */
 export class DailyDashboardService {
   static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod): Promise<DailyDashboardData> {
@@ -1331,48 +1369,61 @@ export class DailyDashboardService {
     const policy = dailyCapabilities(ws, branch);
     const supplier = ws.business_type === 'supplier';
     let salesAllowed = false, team = false, profitAllowed = false;
+    let posAllowed = false, wholesaleAllowed = false, posTeam = false, wholesaleTeam = false, posProfit = false, wholesaleProfit = false;
     if (policy.sales) {
-      const check = async (permission: string) => {
-        const { data, error } = await supabase.rpc('has_business_permission', { _pharmacy: ws.id, _branch: supplier ? null : branch, _permission: permission, _write: false });
+      const check = async (permission: string, at: string | null) => {
+        const { data, error } = await supabase.rpc('has_business_permission', { _pharmacy: ws.id, _branch: at, _permission: permission, _write: false });
         fail(error); return data === true;
       };
-      const [read, price, finance, buying] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance'), check('prices.buying')]);
-      salesAllowed = read && price; team = policy.team && finance; profitAllowed = salesAllowed && team && buying;
+      if (policy.posSales) {
+        const [read, price, finance, buying] = await Promise.all(['sales.history','prices.selling','reports.finance','prices.buying'].map(p=>check(p,branch)));
+        posAllowed=!!read&&!!price;posTeam=posAllowed&&!!finance;posProfit=posTeam&&!!buying;
+      }
+      if (policy.wholesaleSales) {
+        const [read, price, finance, buying] = await Promise.all(['procurement.view','prices.selling','reports.finance','prices.buying'].map(p=>check(p,null)));
+        wholesaleAllowed=!!read&&!!price;wholesaleTeam=wholesaleAllowed&&!!finance;wholesaleProfit=wholesaleTeam&&!!buying;
+      }
+      salesAllowed=posAllowed||wholesaleAllowed;team=posTeam||wholesaleTeam;profitAllowed=posProfit||wholesaleProfit;
     }
     const recordedCost = (row: object, field: string): number | null => { const value = (row as Record<string, unknown>)[field]; return value == null || value === '' ? null : Number(value); };
     const recordedName = (row: object): { name?: string } => { const name = (row as Record<string, unknown>)['report_product_name']; return typeof name === 'string' && name ? { name } : {}; };
     const sales: DailySale[] = [], payments: DailyPayment[] = [];
     if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
-      if (supplier) {
+      if (supplier && wholesaleAllowed) {
         // branch_id belongs to the buyer, never to a supplier warehouse.
         const result = await allRows((from, to) => {
           let query = supabase.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,quantity)')
             .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
-          if (!team) query = query.eq('reviewed_by', userId);
+          if (!wholesaleTeam) query = query.eq('reviewed_by', userId);
           return query.order('id').range(from, to);
         });
         fail(result.error);
-        const costRows = profitAllowed ? await supabase.rpc('wholesale_product_profit_costs', { _pharmacy: ws.id, _starts_at: period.start, _ends_at: period.end }) : { data: [], error: null };
-        fail(costRows.error);
+        const costArgs = { _pharmacy: ws.id, _starts_at: period.start, _ends_at: period.end };
+        const costRows = wholesaleProfit && result.data.length ? await (localStockEnabled ? localStockRpc('wholesale_product_profit_costs',costArgs) : supabase.rpc('wholesale_product_profit_costs',costArgs)) : { data: [], error: null };
+        if (costRows.error && (costRows.error.code === '42501' || costRows.error.message === 'Supplier profit access denied')) {
+          // A restricted optional metric must not discard independently authorized activity.
+          wholesaleProfit = false; profitAllowed = posProfit;
+        } else fail(costRows.error);
         const costs = new Map<string, number | null>(((costRows.data ?? []) as { item_id: string; total_cost: number | string | null }[]).map(row => [row.item_id, row.total_cost === null ? null : Number(row.total_cost)]));
-        for (const row of result.data) sales.push({ id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity), ...(profitAllowed ? { totalCost: costs.get(item.id) ?? null } : {}) })) });
-      } else {
+        for (const row of result.data) sales.push({ source: 'wholesale', id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity), ...(wholesaleProfit ? { totalCost: costs.get(item.id) ?? null } : {}) })) });
+      }
+      if (posAllowed && (branches === null || branches.length > 0)) {
         const [saleRows, paymentRows] = await Promise.all([
           allRows((from, to) => {
-            let query = supabase.from('sales').select(`id,invoice_number,total,tax,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity${profitAllowed ? ',report_unit_cost,report_product_name' : ''})`).eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
+            let query = supabase.from('sales').select(`id,invoice_number,total,tax,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity,report_product_name${posProfit ? ',report_unit_cost' : ''})`).eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
             if (branches) query = query.in('branch_id', branches);
-            if (!team) query = query.eq('cashier_id', userId);
+            if (!posTeam) query = query.eq('cashier_id', userId);
             return query.order('id').range(from, to);
           }),
           allRows((from, to) => {
             let query = supabase.from('sale_payments').select('id,sale_id,amount,payment_method,paid_at,sales!inner(pharmacy_id,branch_id,cashier_id,invoice_number,payment_status)').eq('sales.pharmacy_id', ws.id).gte('paid_at', period.start).lt('paid_at', period.end);
             if (branches) query = query.in('sales.branch_id', branches);
-            if (!team) query = query.eq('sales.cashier_id', userId);
+            if (!posTeam) query = query.eq('sales.cashier_id', userId);
             return query.order('id').range(from, to);
           }),
         ]);
         fail(saleRows.error); fail(paymentRows.error);
-        for (const row of saleRows.data) sales.push({ id: row.id, number: row.invoice_number, total: Number(row.total), tax: Number(row.tax ?? 0), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity), ...(profitAllowed ? { ...recordedName(item), unitCost: recordedCost(item, 'report_unit_cost') } : {}) })) });
+        for (const row of saleRows.data) sales.push({ source: 'pos', id: row.id, number: row.invoice_number, total: Number(row.total), tax: Number(row.tax ?? 0), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity), ...recordedName(item), ...(posProfit ? { unitCost: recordedCost(item, 'report_unit_cost') } : {}) })) });
         for (const row of paymentRows.data) {
           const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
           if (!sale) throw new Error('Payment sale reference unavailable');
@@ -1396,7 +1447,9 @@ export class DailyDashboardService {
       const result = await allRows((from,to) => supabase.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
       deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
     }
-    return { sales, payments, salesAllowed, team, profitAllowed, prescriptions, deliveries };
+    profitAllowed = !supplier ? posProfit : wholesaleProfit || (posProfit && (sales.some(row=>row.source==='pos') || !wholesaleAllowed));
+    const scopeNote = supplier ? `POS: ${posAllowed ? (posTeam ? 'authorized warehouses' : 'your recorded sales only') : 'not authorized'}; wholesale: ${wholesaleAllowed ? (wholesaleTeam ? 'business-wide confirmed orders' : 'your confirmed orders only') : 'not authorized'}. Warehouse filters apply to POS and stock; buyer branches are never treated as supplier warehouses.` : undefined;
+    return { sales, payments, salesAllowed, team, profitAllowed, prescriptions, deliveries, posAllowed, wholesaleAllowed, ...(scopeNote ? { scopeNote } : {}) };
   }
 }
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}
@@ -1584,9 +1637,9 @@ export class WorkspaceService {
   static async getProducts(pharmacyId: string, branchIds: string[] | null = null): Promise<WsProduct[]> {
     if (branchIds?.length === 0) return [];
     const [{ data: rows, error }, { data: batches, error: bErr }, { data: reservations, error: rErr }] = await Promise.all([
-      allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b})),
-      allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b})),
-      supabase.rpc('inventory_reservations', { _pharmacy: pharmacyId, _branches: branchIds }),
+      allRows((a,b)=>(localStockEnabled?localStockRpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b}):supabase.rpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b}))),
+      allRows((a,b)=>(localStockEnabled?localStockRpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}):supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}))),
+      (localStockEnabled?localStockRpc('inventory_reservations',{_pharmacy:pharmacyId,_branches:branchIds}):supabase.rpc('inventory_reservations', { _pharmacy: pharmacyId, _branches: branchIds })),
     ]);
     fail(error);
     fail(bErr);
@@ -1672,7 +1725,7 @@ export class WorkspaceService {
 
   static async getBatches(pharmacyId: string, branchIds: string[] | null = null): Promise<WsBatch[]> {
     if (branchIds?.length === 0) return [];
-    const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}));
+    const { data, error } = await allRows((a,b)=>(localStockEnabled?localStockRpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}):supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b})));
     fail(error);
     return (data || []).map((b: any) => ({
       id: b.id,
@@ -1805,32 +1858,73 @@ export class WorkspaceService {
 
 // ---------- wholesale marketplace (pharmacy ⇄ supplier) ----------
 export interface CatalogItem {
+  unit_of_measurement?: string; packaging?: string;
+  buyer_stock?: { product_id:string; available:number; minimum:number|null; incoming:number } | null;
   product_id: string; supplier_id: string; supplier_name: string; supplier_city: string;
   name: string; generic_name: string; dosage_form: string; strength: string;
   unit_price: number; image_src: string | null; is_prescription_required: boolean; stock: number;
 }
 export interface WholesaleOrder {
+  receipt_discrepancy?: {note:string;reported_by:string;resolved_at:string|null;resolution_note:string|null}|null;
   id: string; order_number: string; buyer_pharmacy_id: string; buyer_name: string; supplier_id: string; supplier_name: string;
   branch_id: string | null; branch_name: string; status: 'quote_requested' | 'quoted' | 'cancelled' | 'payment_submitted' | 'confirmed' | 'preparing' | 'dispatched' | 'in_transit' | 'delivered' | 'completed' | 'rejected';
   revision?: number; total_amount: number; payment_method: string; payment_reference: string | null; receipt_path: string | null;
   supplier_note: string | null; created_at: string; reviewed_at: string | null;
   contact_name: string | null; contact_phone: string | null; delivery_address: string | null; delivery_note: string | null;
-  items: { product_name: string; quantity: number; unit_price: number; total_price: number }[];
+  items: { product_name: string; supplier_product_id?: string; quantity: number; unit_price: number; total_price: number }[];
 }
 
 export interface SupplierContact { id: string; name: string; city: string; phone: string; email: string; address: string }
 export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string }
 
+export interface ReceivedOrderEntry {
+ id:string;number:string;status:string;createdAt:string;branchId?:string;branchName?:string;partnerName?:string;
+ canManage?:boolean;canAdvance?:boolean;canReceive?:boolean;
+ discrepancy?:{note:string;resolution:string|null;resolved:boolean}|null;
+ items:{id:string;name:string;quantity:number;batches?:{number:string;expiry:string;quantity:number}[]}[];
+}
+const marketplaceReceipts = new WeakMap<File, Map<string,string>>();
 export class WholesaleService {
+  static async createMarketplaceOrder(a:{userId:string;buyerId:string;supplierId:string;branchId:string;items:{product_id:string;quantity:number}[];mode:'pay'|'quote';method:string;reference:string;file?:File|null;contact:{name:string;phone:string;address:string;note:string};requestId:string}):Promise<string>{
+    let receipt:string|null=null;
+    if(a.file){
+      const cacheKey=`${a.userId}:${a.buyerId}:${a.requestId}`;
+      receipt=marketplaceReceipts.get(a.file)?.get(cacheKey)??null;
+      if(!receipt){
+      if(localStockEnabled){const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]??'');reader.onerror=()=>reject(new Error('Could not read receipt'));reader.readAsDataURL(a.file!);});const uploaded=await localStockRpc('upload_order_receipt',{_buyer:a.buyerId,_branch:a.branchId,_mime:a.file.type,_base64:base64});fail(uploaded.error);receipt=uploaded.data;}
+      else receipt=await this.uploadReceipt(a.userId,a.file);
+      const cached=marketplaceReceipts.get(a.file)??new Map<string,string>();cached.set(cacheKey,receipt!);marketplaceReceipts.set(a.file,cached);
+      }
+    }
+    const args={_buyer:a.buyerId,_supplier:a.supplierId,_branch:a.branchId,_items:a.items,_mode:a.mode,_method:a.method,_reference:a.reference,_receipt_path:receipt,_contact:a.contact,_request:a.requestId};
+    const {data,error}=await (localStockEnabled?localStockRpc('submit_marketplace_order',args):supabase.rpc('submit_marketplace_order',args));fail(error);return data as string;
+  }
+  static async receivedOrderLedger(pharmacyId:string,side:'buyer'|'supplier',branch:string|null):Promise<ReceivedOrderEntry[]>{
+    const args={_pharmacy:pharmacyId,_side:side,_branch:side==='supplier'?null:branch,_order:null};
+    const {data,error}=await(localStockEnabled?localStockRpc('order_fulfillment',args):supabase.rpc('order_fulfillment',args));fail(error);
+    return (data??[]) as ReceivedOrderEntry[];
+  }
+
   static async exportOrder(order:string):Promise<{buyer:string;supplier:string;branch:string;reference:string;status:string;note:string;items:import('./restock-order').OrderCartLine[]}> {
-    const {data,error}=await (supabase.rpc as any)('wholesale_order_export',{_order:order});fail(error);return data;
+    const {data,error}=await (localStockEnabled?localStockRpc('wholesale_order_export',{_order:order}):(supabase.rpc as any)('wholesale_order_export',{_order:order}));fail(error);return data;
   }
 
   static async submitCart(input:{buyer:string;supplier:string;branch:string;items:{product_id:string;quantity:number;unit_price:number}[];note:string;target:string|null;revision:number|null;key:string}) {
-    const {data,error}=await (supabase.rpc as any)('submit_restock_order',{_buyer:input.buyer,_supplier:input.supplier,_branch:input.branch,_items:input.items,_note:input.note,_target:input.target,_revision:input.revision,_key:input.key});fail(error);return data as string;
+    const args={_buyer:input.buyer,_supplier:input.supplier,_branch:input.branch,_items:input.items,_note:input.note,_target:input.target,_revision:input.revision,_key:input.key};
+    const {data,error}=await (localStockEnabled ? localStockRpc('submit_restock_order',args) : (supabase.rpc as any)('submit_restock_order',args));fail(error);return data as string;
+  }
+  static async requestCatalogue(buyer: string, branch: string): Promise<CatalogItem[]> {
+    const args={_buyer:buyer,_branch:branch};
+    const {data,error}=await (localStockEnabled ? localStockRpc('stock_order_catalogue',args) : (supabase.rpc as any)('stock_order_catalogue',args));fail(error);
+    return (data??[]).map((r:any)=>({...r,image_src:null,stock:Number(r.stock),unit_price:Number(r.unit_price)}));
+  }
+  static async shareStock(source: string,buyer: string,enabled:boolean) {
+    const args={_source:source,_buyer:buyer,_enabled:enabled};
+    const {error}=await (localStockEnabled ? localStockRpc('share_business_stock',args) : (supabase.rpc as any)('share_business_stock',args)); fail(error);
   }
   static async readers(order:string,mark=false):Promise<{name:string;seenAt:string;revision:number;current:boolean}[]> {
-    const {data,error}=await (supabase.rpc as any)('wholesale_order_readers',{_order:order,_mark:mark});fail(error);return data??[];
+    const args={_order:order,_mark:mark};
+    const {data,error}=await (localStockEnabled?localStockRpc('wholesale_order_readers',args):(supabase.rpc as any)('wholesale_order_readers',args));fail(error);return data??[];
   }
 
   static async catalog(): Promise<CatalogItem[]> {
@@ -1872,9 +1966,9 @@ export class WholesaleService {
 
   static async orders(pharmacyId: string, side: 'buyer' | 'supplier', branch: string | null = null): Promise<WholesaleOrder[]> {
     const col = side === 'buyer' ? 'buyer_pharmacy_id' : 'supplier_id';
-    let query = supabase.from('wholesale_orders').select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
+    let query = supabase.from('wholesale_orders').select('*, wholesale_order_items(id, supplier_product_id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
     if (side === 'buyer' && branch) query=query.eq('branch_id',branch);
-    const {data,error}=await query.order('created_at',{ascending:false});
+    const {data,error}=await (localStockEnabled ? localStockRpc('orders',{_pharmacy:pharmacyId,_side:side,_branch:branch}) : query.order('created_at',{ascending:false}));
     fail(error);
     const rows = (data || []) as any[];
     const ids = [...new Set(rows.flatMap((r) => [r.buyer_pharmacy_id, r.supplier_id]))];
@@ -1890,7 +1984,7 @@ export class WholesaleService {
       for (const b of br || []) branches.set(b.id, b.name);
     }
     return rows.map((r) => ({
-      revision: Number(r.revision ?? 1), id: r.id, order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
+      receipt_discrepancy:r.receipt_discrepancy??null, revision: Number(r.revision ?? 1), id: r.id, order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
       buyer_name: names.get(r.buyer_pharmacy_id) || 'Pharmacy', supplier_id: r.supplier_id,
       supplier_name: names.get(r.supplier_id) || 'Supplier', branch_id: r.branch_id,
       branch_name: r.branch_id ? branches.get(r.branch_id) || 'Branch' : '—', status: r.status,
@@ -1902,11 +1996,13 @@ export class WholesaleService {
   }
 
   static async review(orderId: string, decision: 'accept' | 'reject', note: string): Promise<void> {
-    const { error } = await supabase.rpc('review_wholesale_order', { _order: orderId, _decision: decision, _note: note });
+    const args={ _order: orderId, _decision: decision, _note: note };
+    const { error } = await (localStockEnabled ? localStockRpc('review_wholesale_order',args) : supabase.rpc('review_wholesale_order',args));
     fail(error);
   }
 
   static async uploadReceipt(userId: string, file: File): Promise<string> {
+    if(localStockEnabled) throw new Error('Receipt file uploads are disabled in the local stock sandbox. No file was sent to live storage.');
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60);
     const path = `${userId}/wholesale-${Date.now()}-${safe}`;
     const { error } = await supabase.storage.from('payment-receipts').upload(path, file, { contentType: file.type || 'application/octet-stream' });
@@ -1921,29 +2017,41 @@ export class WholesaleService {
   }
 
   static async sendQuote(orderId: string, prices: { item_id: string; unit_price: number }[], note: string, decline = false): Promise<void> {
-    const { error } = await (supabase.rpc as any)('send_wholesale_quote', { _order: orderId, _prices: prices, _note: note, _decline: decline });
+    const args={ _order: orderId, _prices: prices, _note: note, _decline: decline };
+    const { error } = await (localStockEnabled ? localStockRpc('send_wholesale_quote',args) : (supabase.rpc as any)('send_wholesale_quote',args));
     fail(error);
   }
 
   static async respondQuote(orderId: string, accept: boolean, pay?: { userId: string; method: string; reference: string; file?: File | null }): Promise<void> {
     const receipt = pay?.file ? await WholesaleService.uploadReceipt(pay.userId, pay.file) : null;
-    const { error } = await (supabase.rpc as any)('respond_wholesale_quote', { _order: orderId, _accept: accept, _method: pay?.method ?? 'pending', _reference: pay?.reference ?? '', _receipt_path: receipt });
+    const args={ _order: orderId, _accept: accept, _method: pay?.method ?? 'pending', _reference: pay?.reference ?? '', _receipt_path: receipt };
+    const { error } = await (localStockEnabled ? localStockRpc('respond_wholesale_quote',args) : (supabase.rpc as any)('respond_wholesale_quote',args));
     fail(error);
   }
 
   static async advance(orderId: string, status: string, note: string): Promise<void> {
-    const { error } = await (supabase.rpc as any)('advance_wholesale_order', { _order: orderId, _status: status, _note: note });
+    const args={ _order: orderId, _status: status, _note: note };
+    const { error } = await (localStockEnabled ? localStockRpc('advance_wholesale_order',args) : (supabase.rpc as any)('advance_wholesale_order',args));
     fail(error);
   }
 
   static async receive(orderId: string, note: string): Promise<void> {
-    const { error } = await (supabase.rpc as any)('receive_wholesale_order', { _order: orderId, _note: note });
+    const args={ _order: orderId, _note: note };
+    const { error } = await (localStockEnabled ? localStockRpc('receive_wholesale_order',args) : (supabase.rpc as any)('receive_wholesale_order',args));
     fail(error);
   }
+  static async reportReceiptDiscrepancy(orderId:string,note:string):Promise<void> {
+    const args={_order:orderId,_note:note};
+    const {error}=await (localStockEnabled?localStockRpc('report_order_receipt_discrepancy',args):(supabase.rpc as any)('report_order_receipt_discrepancy',args)); fail(error);
+  }
+  static async resolveReceiptDiscrepancy(orderId:string,note:string):Promise<void> {
+    const args={_order:orderId,_note:note};
+    const {error}=await (localStockEnabled?localStockRpc('resolve_order_receipt_discrepancy',args):(supabase.rpc as any)('resolve_order_receipt_discrepancy',args)); fail(error);
+  }
 
-  static async timeline(orderIds: string[]): Promise<{ order_id: string; status: string; note: string | null; created_at: string }[]> {
+  static async timeline(orderIds: string[], pharmacyId?:string,side?:string): Promise<{ order_id: string; status: string; note: string | null; created_at: string }[]> {
     if (!orderIds.length) return [];
-    const { data, error } = await (supabase.from as any)('wholesale_order_events').select('order_id, status, note, created_at').in('order_id', orderIds).order('created_at');
+    const { data, error } = await (localStockEnabled ? localStockRpc('order_events',{_pharmacy:pharmacyId,_side:side}) : (supabase.from as any)('wholesale_order_events').select('order_id, status, note, created_at').in('order_id', orderIds).order('created_at'));
     fail(error);
     return data || [];
   }
@@ -1974,6 +2082,7 @@ export class WholesaleService {
   }
 
   static async receiptUrl(path: string): Promise<string> {
+    if(localStockEnabled){const result=await localStockRpc('download_order_receipt',{_receipt_path:path});fail(result.error);const bytes=Uint8Array.from(atob(result.data.base64),(c)=>c.charCodeAt(0));return URL.createObjectURL(new Blob([bytes],{type:result.data.mime}));}
     const { data, error } = await supabase.storage.from('payment-receipts').createSignedUrl(path, 600);
     if (error || !data) throw new Error(error?.message || 'Receipt not available');
     return data.signedUrl;

@@ -5,7 +5,7 @@ describe('real-world entry validation',()=>{
  it('resolves all matching category errors without changing other categories',()=>{
   const rows=[{...product,category_name:'Pain Relief'},{...product,sku:'PCM501',category_name:' pain relief '},{...product,sku:'PCM502',category_name:'Antibiotics'}];
   const refs={category_name:[{value:'Analgesics',label:'Analgesics'},{value:'Antibiotics',label:'Antibiotics'}]};
-  expect(validateEntries('products',rows,[],refs)).toHaveLength(2);
+  expect(validateEntries('products',rows,[],refs)).toEqual([]);
   const resolved=replaceEntryReference(rows,'category_name','Pain Relief','Analgesics');
   expect(resolved.map(row=>row['category_name'])).toEqual(['Analgesics','Analgesics','Antibiotics']);
   expect(validateEntries('products',resolved,[],refs)).toEqual([]);

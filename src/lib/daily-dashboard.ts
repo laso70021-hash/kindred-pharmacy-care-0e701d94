@@ -71,15 +71,23 @@ export function dashboardPeriod(
 export function dailyCapabilities(ws: Workspace, branch: string | null) {
   const supplier = ws.business_type === "supplier";
   const at = supplier ? null : branch;
-  const financialRole =
-    supplier || ws.role === "owner" || ws.role === "admin" || ws.role === "manager";
-  const sales =
+  const financialRole = ws.role === "owner" || ws.role === "admin" || ws.role === "manager";
+  const wholesaleSales =
+    supplier &&
+    hasPermission(ws, "procurement.view", null) &&
+    hasPermission(ws, "prices.selling", null);
+  const posSales =
     financialRole &&
-    hasPermission(ws, supplier ? "procurement.view" : "sales.history", at) &&
-    hasPermission(ws, "prices.selling", at);
+    hasPermission(ws, "sales.history", branch) &&
+    hasPermission(ws, "prices.selling", branch);
+  const sales = posSales || wholesaleSales;
   return {
     sales,
-    team: sales && hasPermission(ws, "reports.finance", at),
+    posSales,
+    wholesaleSales,
+    team:
+      (posSales && hasPermission(ws, "reports.finance", branch)) ||
+      (wholesaleSales && hasPermission(ws, "reports.finance", null)),
     staff: hasPermission(ws, "staff.view", at),
     inventory: hasPermission(ws, "inventory.view", branch),
     prescriptions: !supplier && hasPermission(ws, "prescriptions.view", branch),
@@ -87,6 +95,7 @@ export function dailyCapabilities(ws: Workspace, branch: string | null) {
   };
 }
 export interface DailySale {
+  source?: "pos" | "wholesale";
   id: string;
   number: string;
   total: number;
@@ -116,6 +125,9 @@ export interface DailyPayment {
   status: string;
 }
 export interface DailyDashboardData {
+  posAllowed?: boolean;
+  wholesaleAllowed?: boolean;
+  scopeNote?: string;
   sales: DailySale[];
   payments: DailyPayment[];
   team: boolean;

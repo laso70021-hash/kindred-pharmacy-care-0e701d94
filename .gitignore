@@ -37,6 +37,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+.local-stock/
+tmp/stock-*.local.json
 supabase/.temp/
 
 # PWA development service worker output

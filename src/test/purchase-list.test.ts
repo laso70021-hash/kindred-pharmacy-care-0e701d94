@@ -56,6 +56,11 @@ describe('quotation documents', () => {
 
 import { landingWorkspace } from '@/lib/workspace';
 describe('login landing', () => {
+  it.each(['pharmacy','supplier'])('routes approved free-trial %s owners identically',business_type=>{
+    const ws={id:'trial-business',business_type,role:'owner',status:'trial',plan_slug:'starter'};
+    expect(landingWorkspace([ws])).toBe(ws);
+    expect(landingWorkspace([{...ws,status:'pending'}])).toBeNull();
+  });
   it('owners land on their own approved business, staff on theirs, pending goes to account', () => {
     expect(landingWorkspace([{ id: 'a', role: 'cashier', status: 'active' }, { id: 's', role: 'owner', status: 'trial' }])?.id).toBe('s');
     expect(landingWorkspace([{ id: 'a', role: 'cashier', status: 'active' }])?.id).toBe('a');

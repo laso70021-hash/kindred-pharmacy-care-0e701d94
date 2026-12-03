@@ -39,6 +39,7 @@ import { SmartImportReadiness } from "./SmartImportReadiness";
 import { SmartImportDateInput } from "./SmartImportDateInput";
 import { smartDraftKey, readSmartDraft, writeSmartDraft } from "@/lib/smart-import-draft";
 import { Modal, ghostBtn, primaryBtn } from "./ws-ui";
+import { DataMapBusinessCanvas } from "./DataMapBusinessCanvas";
 import {
   unavailableCell,
   editCompletionRow,
@@ -58,8 +59,12 @@ export default function SmartImport({
   autoPrepare?: boolean;
 }) {
   const preparing = useRef<string | null>(null);
+  const [routedDocuments, setRoutedDocuments] = useState<{ file: File; summary: string }[]>([]);
+  const [routedFile, setRoutedFile] = useState<File | null>(null);
   const ownedCells = useRef<OwnedCells>({});
   const [cellHints, setCellHints] = useState<RowHints[]>([]);
+  const [newCategoryNames, setNewCategoryNames] = useState<string[]>([]);
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
   const query = useQueryClient();
   const { user } = useAuth();
   const { data: branches = [] } = useQuery({
@@ -129,6 +134,7 @@ export default function SmartImport({
     setIssues([]);
     setSources([]);
     setWarnings([]);
+    setFileErrors([]);
     setReviewed(false);
     setExcluded(new Set());
     setConfirm(false);
@@ -218,6 +224,7 @@ export default function SmartImport({
           setChanges((previous) => [...previous, ...result.completionEvidence]);
         }
         setIssues(result.issues);
+        setNewCategoryNames(result.newCategories ?? []);
         if (result.referenceWarnings?.length)
           setWarnings((previous) => [...new Set([...previous, ...result.referenceWarnings])]);
         if (result.normalizations?.length)
@@ -353,12 +360,16 @@ export default function SmartImport({
       next: EntryRow[] = [],
       names: string[] = [],
       evidence: SmartChange[] = [],
-      failures: string[] = [];
+      failures: string[] = [],
+      advisoryNotes: string[] = [];
+    const recommendations: { file: File; summary: string }[] = [];
     let failedFiles = 0;
     version.current++;
     validation.current++;
     setValidating(false);
     setWarnings([]);
+    setFileErrors([]);
+    setRoutedDocuments([]);
     setSources([]);
     setBusy("Reading uploaded files…");
     setMessage("");
@@ -412,9 +423,9 @@ export default function SmartImport({
               .map((chunk) => chunk.analysis.summary)
               .filter(Boolean)
               .join(" · ");
-            throw new Error(
-              `Document analyzed as a report or non-inventory document. It cannot create inventory. ${findings}`,
-            );
+            recommendations.push({ file, summary: findings });
+            setRoutedDocuments([...recommendations]);
+            continue;
           }
           const prepared = prepareInventoryImport(
             reviewProductRows(review),
@@ -437,8 +448,21 @@ export default function SmartImport({
           );
           next.push(...prepared.rows);
           names.push(...prepared.rows.map(() => `${fileIndex + 1}. ${file.name}`));
-          failures.push(...prepared.warnings);
+          advisoryNotes.push(...prepared.warnings);
         } catch (error) {
+          if (
+            /This document appears to be (inventory|prescription)/i.test(
+              error instanceof Error ? error.message : "",
+            )
+          ) {
+            recommendations.push({
+              file,
+              summary:
+                error instanceof Error ? error.message : "Choose another document destination",
+            });
+            setRoutedDocuments([...recommendations]);
+            continue;
+          }
           failedFiles++;
           failures.push(
             `${file.name}: ${error instanceof Error ? error.message : "Extraction failed"}`,
@@ -446,8 +470,15 @@ export default function SmartImport({
         }
       }
       if (!current(key)) return;
+      setFileErrors(failures);
       if (!next.length) {
-        setWarnings(failures);
+        setWarnings(advisoryNotes);
+        if (recommendations.length) {
+          setMessage(
+            `Successfully classified ${recommendations.length} business document(s). Destination recommended: DataMap business document review. No inventory records were created.${failedFiles ? ` ${failedFiles} other file(s) failed processing.` : ""}`,
+          );
+          return;
+        }
         throw new Error(
           failedFiles
             ? "The upload could not be prepared. Review the file errors below, then retry."
@@ -460,7 +491,7 @@ export default function SmartImport({
       setChanges(evidence);
       await fix(next, evidence, names);
       if (current(key)) {
-        setWarnings((previous) => [...new Set([...previous, ...failures])]);
+        setWarnings((previous) => [...new Set([...previous, ...advisoryNotes])]);
         setMessage(
           `Prepared ${next.length} rows. Nothing has been imported.${failedFiles ? ` ${failedFiles} file(s) could not be processed; review source notes.` : ""} Source notes and remaining checks are available below.`,
         );
@@ -513,6 +544,12 @@ export default function SmartImport({
     await query.invalidateQueries({ queryKey: memoryKey });
   };
   const blocked = issues.some((issue) => issue.row < 2 || !excluded.has(issue.row - 2));
+  const newCategories = newCategoryNames.filter((name) =>
+    rows.some(
+      (row, index) =>
+        !excluded.has(index) && row["category_name"]?.trim().toLowerCase() === name.toLowerCase(),
+    ),
+  );
   const shown = rows
     .map((row, index) => ({ row, index }))
     .filter(
@@ -559,6 +596,8 @@ export default function SmartImport({
       setCellHints([]);
       setFiles([]);
       setChanges([]);
+      setWarnings([]);
+      setNewCategoryNames([]);
       setConfirm(false);
       setReviewed(false);
       await Promise.all([
@@ -574,6 +613,25 @@ export default function SmartImport({
   };
   return (
     <section className="bi">
+      {routedDocuments.map((document, index) => (
+        <div key={index} className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
+          <b>{document.file.name} · Successfully classified · Destination recommended</b>
+          <p>{document.summary}</p>
+          <button className={ghostBtn} onClick={() => setRoutedFile(document.file)}>
+            Review in DataMap business canvas
+          </button>
+        </div>
+      ))}
+      {routedFile && (
+        <Modal title="DataMap business document" contained onClose={() => setRoutedFile(null)}>
+          <div className="min-h-0 overflow-auto p-4">
+            <DataMapBusinessCanvas
+              ws={{ ...ws, active_branch_id: branchId }}
+              initialFile={routedFile}
+            />
+          </div>
+        </Modal>
+      )}
       <div>
         <h2>Smart Import</h2>
         <p>
@@ -709,6 +767,7 @@ export default function SmartImport({
                 if (selectedFiles.length) {
                   setMessage("");
                   setWarnings([]);
+                  setFileErrors([]);
                 }
                 event.target.value = "";
                 if (autoPrepare && selectedFiles.length) void load(selectedFiles);
@@ -989,7 +1048,13 @@ export default function SmartImport({
             <span>{issues.length} validation issues</span>
           </div>
           <details>
-            <summary>Original values and correction history</summary>
+            <summary>Original values, correction history and optional reference notes</summary>
+            {!!warnings.length && (
+              <p className="text-sm text-slate-500">
+                TMDA and reference notes are advisory. Supplied values are preserved, and these
+                notes do not block import when required data checks pass.
+              </p>
+            )}
             {warnings.map((warning, index) => (
               <p key={`note-${index}`}>{warning}</p>
             ))}
@@ -1005,6 +1070,12 @@ export default function SmartImport({
               </p>
             ))}
           </details>
+          {!!newCategories.length && (
+            <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
+              New categories will be created with your confirmed import: {newCategories.join(", ")}.
+              Category creation requires your existing product editing permission.
+            </p>
+          )}
           <SmartImportReadiness
             rows={rows}
             scope={scope.current}
@@ -1095,6 +1166,7 @@ export default function SmartImport({
                 setIssues([]);
                 setReviewed(false);
                 setWarnings([]);
+                setFileErrors([]);
                 setSources([]);
                 setExcluded(new Set());
                 setPage(0);
@@ -1118,11 +1190,11 @@ export default function SmartImport({
           {message}
         </p>
       )}
-      {!rows.length && warnings.length > 0 && (
+      {fileErrors.length > 0 && (
         <div role="alert" className="bi-msg bi-error">
           <strong>File errors</strong>
           <ul>
-            {warnings.map((warning, index) => (
+            {fileErrors.map((warning, index) => (
               <li key={index}>{warning}</li>
             ))}
           </ul>

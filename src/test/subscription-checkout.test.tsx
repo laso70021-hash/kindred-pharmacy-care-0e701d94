@@ -87,7 +87,7 @@ it("displays configured receiving details and QR; submits the selected server-pr
     ),
   );
 });
-it("blocks payment submission when receiving accounts are not configured", async () => {
+it("accepts an existing payment proof when receiving accounts are not configured", async () => {
   form();
   mocks.settings.mockResolvedValue({ accounts: [], qr_path: "", instructions: "" });
   // A fresh mount uses the deliberately empty configuration.
@@ -103,8 +103,39 @@ it("blocks payment submission when receiving accounts are not configured", async
       />
     </QueryClientProvider>,
   );
-  await screen.findByText(/Payment details have not been configured/);
-  expect(screen.getByRole("button", { name: "Submit payment for verification" })).toBeDisabled();
+  await screen.findByText(/Receiving details are not available/);
+  const submit = screen.getByRole("button", { name: "Submit payment for verification" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose the payment method");
+  fireEvent.change(screen.getByLabelText("Checkout payment method"), {
+    target: { value: "bank_transfer" },
+  });
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Add a transaction reference or receipt",
+  );
+  fireEvent.change(screen.getByLabelText("Transaction reference"), {
+    target: { value: "EXISTING-BANK-PAYMENT" },
+  });
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(mocks.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "bank_transfer", reference: "EXISTING-BANK-PAYMENT" }),
+    ),
+  );
+});
+it("accepts a private receipt without requiring a transaction reference", async () => {
+  form();
+  await screen.findByText("0123456789");
+  const file = new File(["isolated test receipt"], "receipt.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Payment receipt"), { target: { files: [file] } });
+  const submit = screen.getByRole("button", { name: "Submit payment for verification" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({ file, reference: "" })),
+  );
 });
 it("shows monthly rate rather than annual divided by twelve and keeps Enterprise horizontal", () => {
   render(

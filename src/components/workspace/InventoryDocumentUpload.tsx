@@ -4,6 +4,8 @@ import { readCovloDocument, DOCUMENT_ACCEPT } from "@/lib/covlo-document-reader"
 import { reviewProductRows, type ProductProposal } from "@/lib/covlo-documents";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { InventoryImportCamera } from "./InventoryImportCamera";
+import { DataMapBusinessCanvas } from './DataMapBusinessCanvas';
+import { Modal } from './ws-ui';
 
 export function InventoryDocumentUpload({
   ws,
@@ -22,6 +24,7 @@ export function InventoryDocumentUpload({
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(""),
     [error, setError] = useState("");
+  const [recommendation,setRecommendation]=useState<{file:File;summary:string}|null>(null),[routing,setRouting]=useState(false);
   const alive = useRef(true),
     scope = useRef(`${ws.id}:${branchId}`),
     running = useRef(false);
@@ -40,6 +43,7 @@ export function InventoryDocumentUpload({
     setBusy(true);
     onBusy(true);
     setError("");
+    setRecommendation(null);
     setProgress("Reading document…");
     try {
       const { readCovloLegacyDoc, startCovloDocument, analyzeCovloDocumentSection } =
@@ -71,10 +75,11 @@ export function InventoryDocumentUpload({
         });
       }
       if (!valid()) return;
-      if (review.chunks.some((c) => c.analysis.document_type !== "inventory"))
-        throw new Error(
-          `Document analyzed; inventory import is not applicable. ${review.chunks.map((c) => c.analysis.summary).join(" · ")}`,
-        );
+      if (review.chunks.some((c) => c.analysis.document_type !== "inventory")) {
+        setRecommendation({file,summary:review.chunks.map(c=>c.analysis.summary).join(' · ')});
+        setProgress('Successfully classified · Destination recommended: DataMap business document review. No inventory changes.');
+        return;
+      }
       const rows = reviewProductRows(review);
       if (!rows.length)
         throw new Error(
@@ -88,6 +93,11 @@ export function InventoryDocumentUpload({
         );
     } catch (e) {
       if (valid()) {
+        if(/This document appears to be (inventory|prescription)/i.test(e instanceof Error?e.message:'')){
+          setRecommendation({file,summary:e instanceof Error?e.message:'Valid document requires another destination'});
+          setProgress('Successfully classified · Destination recommended: DataMap document review. No inventory changes.');
+          return;
+        }
         setError(
           e instanceof Error ? e.message : "Document extraction failed. Nothing was imported.",
         );
@@ -134,6 +144,8 @@ export function InventoryDocumentUpload({
           {error}
         </p>
       )}
+      {recommendation&&<div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm"><b>Valid business document · inventory import does not apply</b><p>{recommendation.summary}</p><Button variant="outline" onClick={()=>setRouting(true)}>Review and route in DataMap</Button></div>}
+      {routing&&recommendation&&<Modal title="DataMap document review" contained onClose={()=>setRouting(false)}><div className="min-h-0 overflow-auto p-4"><DataMapBusinessCanvas key={`${ws.id}:${branchId}`} ws={{...ws,active_branch_id:branchId}} initialFile={recommendation.file}/></div></Modal>}
       {camera && (
         <InventoryImportCamera
           onClose={() => setCamera(false)}

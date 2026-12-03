@@ -59,6 +59,7 @@ export function mapSmartTable(grid: unknown[][]): EntryRow[] | null {
     });
 }
 export async function readSmartTable(file: File): Promise<EntryRow[] | null> {
+  if(reportDocumentType(file.name))return null;
   if (!/\.(csv|tsv|xlsx|xls|xlsm|xlsb|ods)$/i.test(file.name)) return null;
   if (file.size > 12 * 1024 * 1024) throw new Error("Choose a file up to 12 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());

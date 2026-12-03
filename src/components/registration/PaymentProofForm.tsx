@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PharmacyService } from "@/lib/pharmacy-service";
 import { formatNumber } from "@/lib/utils";
-import { paymentMethodLabel, isCustomPriced } from "@/lib/billing";
+import { paymentMethodLabel, isCustomPriced, PAYMENT_METHODS } from "@/lib/billing";
 import { BILLING_TERMS, termLabel } from "@/lib/subscription-checkout";
 import type { SubscriptionPlan } from "@/lib/pharmacy-types";
 import { inputCls, primaryBtn } from "@/components/workspace/ws-ui";
@@ -23,6 +23,7 @@ export function PaymentProofForm({
   onSubmitted,
 }: Props) {
   const payable = plans.filter((p) => !isCustomPriced(p));
+  const localProofs = import.meta.env.DEV && import.meta.env["VITE_LOCAL_STOCK_WORKFLOW"] === "1";
   const [planSlug, setPlan] = useState(
     payable.some((p) => p.slug === currentPlanSlug) ? currentPlanSlug : (payable[0]?.slug ?? ""),
   );
@@ -31,6 +32,7 @@ export function PaymentProofForm({
     [reference, setReference] = useState(""),
     [file, setFile] = useState<File | null>(null),
     [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
   const settings = useQuery({
     queryKey: ["checkout-settings", userId],
     queryFn: () => PharmacyService.checkoutSettings(),
@@ -53,9 +55,16 @@ export function PaymentProofForm({
   const q = quote.data;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!q || !selected) return;
+    setFormError("");
+    if (!q || busy) return;
+    const proofMethod =
+      selected?.method ?? PAYMENT_METHODS.find((item) => item.value === method)?.value;
+    if (!proofMethod) {
+      setFormError("Choose the payment method you used.");
+      return;
+    }
     if (!reference.trim() && !file) {
-      toast.error("Add a transaction reference or receipt");
+      setFormError("Add a transaction reference or receipt");
       return;
     }
     if (
@@ -73,18 +82,22 @@ export function PaymentProofForm({
         pharmacyId,
         planSlug,
         months,
-        method: selected.method,
+        method: proofMethod,
         reference,
         file,
         expectedAmount: q.amount,
       });
-      toast.success("Payment proof submitted for review");
+      toast.success(
+        localProofs
+          ? "Local test proof saved. No live verification request was submitted."
+          : "Payment proof submitted for review",
+      );
       setReference("");
       setFile(null);
       onSubmitted();
       void quote.refetch();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Submission failed");
+      setFormError(e instanceof Error ? e.message : "Submission failed");
       void quote.refetch();
     } finally {
       setBusy(false);
@@ -94,6 +107,12 @@ export function PaymentProofForm({
     <form onSubmit={submit} className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5">
       <fieldset disabled={busy} className="min-w-0 rounded-xl border bg-white p-4 space-y-4">
         <legend className="font-bold px-1">Complete subscription payment</legend>
+        {localProofs && (
+          <p role="note" className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+            Local testing: proofs and receipts stay in the local sandbox. They are not sent for live
+            payment verification.
+          </p>
+        )}
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="text-xs font-bold">
             Plan
@@ -135,7 +154,9 @@ export function PaymentProofForm({
           <p>Loading payment details…</p>
         ) : !accounts.length ? (
           <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">
-            Payment details have not been configured. Contact Afyadawa support before sending money.
+            Receiving details are not available. If you already paid, submit your reference or
+            receipt below for administrator review. Contact Afyadawa support before sending a new
+            payment.
           </p>
         ) : (
           <>
@@ -176,34 +197,57 @@ export function PaymentProofForm({
                 QR image unavailable. Use the payment number above.
               </p>
             )}
-            <label className="block text-xs font-bold">
-              Transaction reference
-              <input
-                className={inputCls}
-                maxLength={300}
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-              />
-            </label>
-            <label className="block text-xs font-bold">
-              Receipt (image or PDF, up to 10 MB)
-              <input
-                type="file"
-                aria-label="Payment receipt"
-                className="block mt-2 w-full text-xs"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-            </label>
           </>
         )}
+        {!accounts.length && !settings.isLoading && (
+          <label className="block text-xs font-bold">
+            Payment method used
+            <select
+              aria-label="Checkout payment method"
+              className={inputCls}
+              value={method}
+              onChange={(event) => setMethod(event.target.value)}
+            >
+              <option value="">Choose how you paid</option>
+              {PAYMENT_METHODS.map((item) => (
+                <option value={item.value} key={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="block text-xs font-bold">
+          Transaction reference
+          <input
+            className={inputCls}
+            maxLength={300}
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+          />
+        </label>
+        <label className="block text-xs font-bold">
+          Receipt (image or PDF, up to 10 MB)
+          <input
+            type="file"
+            aria-label="Payment receipt"
+            className="block mt-2 w-full text-xs"
+            accept="image/png,image/jpeg,image/webp,application/pdf"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
         <p className="text-xs text-slate-500">
-          Pay using the instructions above, then submit proof. Access changes after admin
+          Submit a reference and/or receipt for a payment you have made. Access changes after admin
           confirmation. This button does not charge your account.
         </p>
+        {formError && (
+          <p role="alert" className="text-sm text-rose-700">
+            {formError}
+          </p>
+        )}
         <button
           className={`${primaryBtn} w-full`}
-          disabled={busy || !selected || !q || quote.isFetching}
+          disabled={busy || !q || quote.isFetching || settings.isLoading}
         >
           {busy ? "Submitting…" : "Submit payment for verification"}
         </button>

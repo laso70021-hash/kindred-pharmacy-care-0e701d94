@@ -1,0 +1,84 @@
+import postgres from 'postgres';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+const sql=postgres({host:'127.0.0.1',port:55432,database:'postgres',username:'postgres',password:await readFile('.local-stock/password','utf8'),onnotice:()=>{}});
+let checks=0;
+const pass=message=>{checks++;console.log(`PASS ${message}`);};
+const actor=async(tx,id)=>{await tx`select set_config('request.jwt.claims',${JSON.stringify({sub:id,role:'authenticated'})},true)`;await tx.unsafe('set local role authenticated');};
+try {
+  await sql.begin(async tx=>{
+    const businesses=await tx`select id,owner_id,business_type from public.pharmacies order by id`;
+    const [buyer,source]=businesses.filter(b=>b.business_type==='pharmacy');
+    const supplier=businesses.find(b=>b.business_type==='supplier');
+    const [{user_id:admin}]=await tx`select user_id from public.user_roles where role='super_admin' limit 1`;
+    const [{id:branch}]=await tx`select id from public.branches where pharmacy_id=${buyer.id} and is_active limit 1`;
+    await actor(tx,buyer.owner_id);
+    const privateCatalogue=await tx`select * from public.stock_order_catalogue(${buyer.id},${branch})`;
+    assert(!privateCatalogue.some(row=>row.supplier_id===source.id));
+    pass('another pharmacy catalogue is private before source-owner authorization');
+    await actor(tx,source.owner_id);
+    await tx`select public.share_business_stock(${source.id},${buyer.id},true)`;
+    await actor(tx,buyer.owner_id);
+    const catalog=await tx`select * from public.stock_order_catalogue(${buyer.id},${branch})`;
+    const sourceProduct=catalog.find(p=>p.supplier_id===source.id&&Number(p.stock)>=3);
+    assert(sourceProduct,'A real source product is required');
+    const key=randomUUID(), items=[{product_id:sourceProduct.product_id,quantity:2,unit_price:Number(sourceProduct.unit_price)}];
+    const submit=(t,target=null,revision=null,k=key,rows=items)=>t`select public.submit_restock_order(${buyer.id},${source.id},${branch},${t.json(rows)},'Local verification',${target},${revision},${k}) result`;
+    const [{result:order}]=await submit(tx);
+    assert.equal((await submit(tx))[0].result,order); pass('pharmacy-to-pharmacy request retries return one order');
+    const [{revision}]=await tx`select revision from public.wholesale_orders where id=${order}`;
+    await submit(tx,order,revision,randomUUID(),[{...items[0],quantity:1}]);
+    assert.equal((await tx`select quantity from public.wholesale_order_items where order_id=${order}`)[0].quantity,3);
+    pass('adding requested products merges into an existing unquoted order');
+    await assert.rejects(tx.savepoint(t=>submit(t,order,revision,randomUUID())),/Order changed/);pass('stale order merge revisions are rejected');
+    await actor(tx,source.owner_id);
+    await tx`select public.send_wholesale_quote(${order},'[]'::jsonb,'Local quote',false)`;
+    await actor(tx,buyer.owner_id);
+    await tx`select public.respond_wholesale_quote(${order},true,'mpesa','LOCAL-TEST-NOT-A-PAYMENT',null)`;
+    await actor(tx,source.owner_id);
+    await tx`select public.review_wholesale_order(${order},'accept','Local stock allocation')`;
+    await tx.unsafe('reset role');
+    const [{quantity:allocated}]=await tx`select sum(quantity)::int quantity from public.wholesale_order_allocations where order_id=${order}`;
+    assert.equal(allocated,3);pass('source approval allocates complete unreserved stock transactionally');
+    await actor(tx,source.owner_id);
+    await tx`select public.advance_wholesale_order(${order},'preparing',null)`;
+    await tx`select public.advance_wholesale_order(${order},'dispatched',null)`;
+    await actor(tx,buyer.owner_id);
+    await tx`select public.report_order_receipt_discrepancy(${order},'Received parcel differs from dispatch')`;
+    await assert.rejects(tx.savepoint(t=>t`select public.receive_wholesale_order(${order},null)`),/on hold/);
+    pass('external order discrepancy blocks inventory receipt');
+    await actor(tx,source.owner_id);
+    await tx`select public.resolve_order_receipt_discrepancy(${order},'Independently checked full original dispatch and delivery')`;
+    await actor(tx,buyer.owner_id);
+    await tx`select public.receive_wholesale_order(${order},'Full delivery verified')`;
+    await tx`select public.receive_wholesale_order(${order},'Retry')`;
+    const [{count}]=await tx`select sum(quantity)::int count from public.stock_movements where reference_id=${order} and movement_type='stock_in'`;
+    assert.equal(count,3);pass('external receipt and retry add the manifest quantity exactly once');
+    await actor(tx,source.owner_id);
+    await tx`select public.share_business_stock(${source.id},${buyer.id},false)`;
+    await actor(tx,buyer.owner_id);
+    await assert.rejects(tx.savepoint(t=>submit(t,null,null,randomUUID())),/Source unavailable/);pass('revoked pharmacy catalogue access blocks new requests');
+    await actor(tx,admin);
+    // The connected supplier currently has no products. Clone one real product as an isolated
+    // SQL test fixture; it never appears in the running UI and this transaction is rolled back.
+    await tx.unsafe('reset role');
+    const [{id:fixtureProduct}]=await tx`insert into public.products(pharmacy_id,name,generic_name,dosage_form,strength,cost_price,selling_price,is_active,unit_of_measurement,packaging)
+      select ${supplier.id},name,generic_name,dosage_form,strength,cost_price,selling_price,true,unit_of_measurement,packaging from public.products where id=${sourceProduct.product_id} returning id`;
+    await actor(tx,admin);
+    const supplierCatalog=await tx`select * from public.stock_order_catalogue(${buyer.id},${branch}) where supplier_id=${supplier.id} and product_id=${fixtureProduct}`;
+    assert(supplierCatalog.length,'A registered supplier catalogue must be available');
+    const sp=supplierCatalog[0];
+    await tx`select public.submit_restock_order(${buyer.id},${supplier.id},${branch},${tx.json([{product_id:sp.product_id,quantity:1,unit_price:Number(sp.unit_price)}])},'Local supplier scenario',null,null,${randomUUID()})`;
+    pass('pharmacy-to-supplier requests retain the existing quote workflow');
+    // This branch exists only inside the rolled-back local transaction.
+    await tx.unsafe('reset role');
+    const [{id:subBranch}]=await tx`insert into public.branches(pharmacy_id,name,code,is_main,is_active) values(${supplier.id},'Local verification branch','LOCAL-VERIFY',false,true) returning id`;
+    const [{id:mainBranch}]=await tx`select id from public.branches where pharmacy_id=${supplier.id} and is_main limit 1`;
+    await actor(tx,admin);
+    await tx`select public.request_stock_transfer(${supplier.id},${subBranch},${mainBranch},${tx.json([{product_id:sp.product_id,quantity:1}])},'normal','Local supplier branch test',null)`;
+    pass('supplier main-to-sub-branch uses the same stock request workflow');
+    await tx.rollback();
+  });
+  console.log(`${checks} order checks passed locally; all operations rolled back.`);
+} finally {await sql.end();}

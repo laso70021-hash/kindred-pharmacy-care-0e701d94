@@ -40,6 +40,9 @@ vi.mock("@/lib/pharmacy-service", () => ({
     ],
   },
 }));
+vi.mock("@/components/workspace/DataMapBusinessCanvas", () => ({
+  DataMapBusinessCanvas: () => null,
+}));
 import SmartImport from "@/components/workspace/SmartImport";
 afterEach(() => {
   cleanup();
@@ -83,7 +86,7 @@ describe("Smart Import review flow", () => {
       mocks.parse.mockResolvedValue({
         id: "review1",
         revision: 2,
-        chunks: [{ index: 0, analysis: { rows: [row] } }],
+        chunks: [{ index: 0, analysis: { document_type: "inventory", rows: [row] } }],
       });
       mocks.autofill.mockImplementation(async ({ data }) => ({
         rows: data.rows.map((row: Record<string, string>) => ({
@@ -99,7 +102,7 @@ describe("Smart Import review flow", () => {
             source: "source",
           },
         ],
-        warnings: [],
+        warnings: ["Row 2: several TMDA records match; supplied values were preserved."],
         issues: [],
       }));
       mocks.validate.mockImplementation(async ({ data }) => ({
@@ -184,6 +187,8 @@ describe("Smart Import review flow", () => {
         "confirm your review",
       );
       fireEvent.click(screen.getByRole("checkbox", { name: /I verified the selected rows/ }));
+      expect(screen.getByText(/several TMDA records match/)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.getByRole("button", { name: "Import 1 selected products" })).toBeEnabled();
       mocks.validate.mockRejectedValueOnce(new Error("Validation connection interrupted"));
       fireEvent.click(screen.getByRole("button", { name: "Validate" }));
@@ -216,6 +221,9 @@ describe("Smart Import review flow", () => {
           }),
         }),
       );
+      await screen.findByText("1 records imported. 0 rows were excluded.");
+      expect(screen.queryByText(/several TMDA records match/)).toBeNull();
+      expect(screen.queryByText("File errors")).toBeNull();
     },
   );
   it("shows the actual filename and API failure instead of blaming an unreadable image", async () => {

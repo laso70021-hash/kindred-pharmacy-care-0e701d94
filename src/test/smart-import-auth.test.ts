@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ repo: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ repo: vi.fn(), rpc: vi.fn(), authorize: vi.fn() }));
+vi.mock("@/lib/document-permissions.server", () => ({ requireDocumentAction: mocks.authorize }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     let parse = (value: unknown) => value;
@@ -42,6 +43,7 @@ const data = {
 const context = { userId: "user1", supabase: { rpc: mocks.rpc } };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.authorize.mockResolvedValue({ allowed: true });
   mocks.repo.mockResolvedValue({
     products: [],
     references: {},
@@ -51,6 +53,12 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ data: { status: "completed", successful_count: 1 }, error: null });
 });
 describe("Smart Import commit boundary", () => {
+  it("rejects a missing document import permission before any inventory write", async () => {
+    mocks.authorize.mockRejectedValueOnce(new Error("Missing permission: documents.import"));
+    await expect(commit({ data, context })).rejects.toThrow("documents.import");
+    expect(mocks.repo).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("only omits receipts in explicitly selected catalogue mode and preserves source facts in notes", async () => {
     const source = { ...row, quantity: "5", batch_number: "REAL", expiry_date: "" };
     await expect(commit({ data: { ...data, rows: [source] }, context })).rejects.toThrow(

@@ -10,7 +10,7 @@ import { Clock, CheckCircle2, AlertTriangle, XCircle, LogOut, ShieldCheck, Build
 import { RegistrationWizard } from "@/components/registration/RegistrationWizard";
 import { PaymentProofForm } from "@/components/registration/PaymentProofForm";
 import { PharmacyService, WorkspaceService } from "@/lib/pharmacy-service";
-import { roleLabel } from "@/lib/workspace";
+import { roleLabel, landingWorkspace } from "@/lib/workspace";
 import { useAuth } from "@/hooks/useAuth";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { ProfileCard } from '@/components/account/ProfileCard';
@@ -43,7 +43,7 @@ const statusStyle: Record<AccountStatus, { box: string; Icon: typeof Clock }> = 
   rejected: { box: "bg-rose-50 border-rose-200 text-rose-900", Icon: XCircle },
 };
 
-function AccountPage() {
+export function AccountPage() {
   const { user, profile, isSuperAdmin, signOut } = useAuth();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -73,6 +73,7 @@ function AccountPage() {
     enabled: Boolean(userId),
   });
   const staffOf = workspaces.filter((w) => w.role !== "owner" && w.role !== "admin");
+  const dashboard = landingWorkspace(workspaces);
   const isStaff = staffOf.length > 0 || invitations.length > 0;
 
   return (
@@ -134,13 +135,13 @@ function AccountPage() {
           </div>
         ))}
 
-        {(staffOf.length > 0 || (business && business.business_type === "pharmacy" && business.effective_status !== "rejected")) && (
+        {dashboard && (
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
             <div className="text-sm font-bold text-emerald-900">
-              {staffOf.length > 0 && !business ? `You work at ${staffOf.map((w) => w.name).join(", ")}.` : "Manage branches, staff, stock and profit."}
+              {dashboard.role !== 'owner' ? `Open your assigned dashboard at ${dashboard.name}.` : dashboard.business_type === 'supplier' ? 'Manage warehouses, staff, stock, sales and buyer orders.' : "Manage branches, staff, stock and profit."}
             </div>
-            <Link to="/pharmacy" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">
-              Open Pharmacy Dashboard
+            <Link to="/pharmacy" search={{id:dashboard.id}} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">
+              {dashboard.business_type === 'supplier' ? 'Open Supplier Dashboard' : 'Open Pharmacy Dashboard'}
             </Link>
           </div>
         )}

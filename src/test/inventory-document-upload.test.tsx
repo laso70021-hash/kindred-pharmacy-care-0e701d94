@@ -5,6 +5,7 @@ import type { Workspace } from '@/lib/pharmacy-types';
 const mocks=vi.hoisted(()=>({read:vi.fn(),start:vi.fn(),analyze:vi.fn()}));
 vi.mock('@/lib/covlo-document-reader',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/covlo-document-reader')>(),readCovloDocument:mocks.read}));
 vi.mock('@/lib/covlo-document.functions',()=>({readCovloLegacyDoc:vi.fn(),startCovloDocument:mocks.start,analyzeCovloDocumentSection:mocks.analyze}));
+vi.mock('@/components/workspace/DataMapBusinessCanvas',()=>({DataMapBusinessCanvas:()=>null}));
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 describe('Bulk Imports PDF and image extraction',()=>{
  it('finishes every section before handing the inventory datasheet to validation',async()=>{
@@ -35,7 +36,9 @@ describe('Bulk Imports PDF and image extraction',()=>{
   mocks.analyze.mockResolvedValue({id:'review1',revision:2,chunks:[{index:0,analysis:{document_type:'sales_report',summary:'Monthly sales analysis only',rows:[]}}]});
   const prepared=vi.fn();render(<InventoryDocumentUpload ws={{id:'business1'} as Workspace} branchId="branch1" disabled={false} onPrepared={prepared} onBusy={vi.fn()}/>);
   fireEvent.change(screen.getByLabelText('Upload inventory PDF or image'),{target:{files:[new File(['x'],'sales.pdf',{type:'application/pdf'})]}});
-  expect(await screen.findByRole('alert')).toHaveTextContent('Monthly sales analysis only');
+  expect(await screen.findByText('Monthly sales analysis only')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button',{name:'Review and route in DataMap'})).toBeInTheDocument();
   expect(prepared).not.toHaveBeenCalled();
  });
 });
