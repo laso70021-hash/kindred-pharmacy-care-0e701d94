@@ -2751,6 +2751,36 @@ export type Database = {
           },
         ]
       }
+      restock_order_requests: {
+        Row: {
+          order_id: string
+          payload: NonNullable<Json>
+          request_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          order_id: string
+          payload: NonNullable<Json>
+          request_key: string
+          user_id: string
+        }
+        Update: {
+          order_id?: string
+          payload?: NonNullable<Json>
+          request_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restock_order_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "wholesale_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sale_items: {
         Row: {
           batch_id: string | null
@@ -3229,6 +3259,40 @@ export type Database = {
           },
         ]
       }
+      shift_push_subscriptions: {
+        Row: {
+          active: boolean
+          auth_secret: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          auth_secret: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          auth_secret?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       shift_reconciliation_audit: {
         Row: {
           action: string
@@ -3407,6 +3471,62 @@ export type Database = {
           },
           {
             foreignKeyName: "shift_report_deliveries_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "employee_shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_sales_reports: {
+        Row: {
+          branch_id: string | null
+          created_at: string
+          last_error: string | null
+          payload: NonNullable<Json>
+          pharmacy_id: string
+          revision: number
+          shift_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id?: string | null
+          created_at?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          pharmacy_id: string
+          revision: number
+          shift_id: string
+          status: string
+        }
+        Update: {
+          branch_id?: string | null
+          created_at?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          pharmacy_id?: string
+          revision?: number
+          shift_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_sales_reports_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_sales_reports_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_sales_reports_shift_id_fkey"
             columns: ["shift_id"]
             isOneToOne: false
             referencedRelation: "employee_shifts"
@@ -3834,6 +3954,60 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_start_deliveries: {
+        Row: {
+          attempts: number
+          channel: string
+          created_at: string
+          destination: string
+          id: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          reminder_id: string
+          sent_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          channel: string
+          created_at?: string
+          destination: string
+          id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          reminder_id: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          channel?: string
+          created_at?: string
+          destination?: string
+          id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          reminder_id?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_start_deliveries_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedule_reminders"
             referencedColumns: ["id"]
           },
         ]
@@ -4671,6 +4845,36 @@ export type Database = {
           },
         ]
       }
+      wholesale_order_reads: {
+        Row: {
+          order_id: string
+          revision: number
+          seen_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          order_id: string
+          revision: number
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          order_id?: string
+          revision?: number
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wholesale_order_reads_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "wholesale_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wholesale_orders: {
         Row: {
           branch_id: string | null
@@ -4688,6 +4892,7 @@ export type Database = {
           receipt_path: string | null
           reviewed_at: string | null
           reviewed_by: string | null
+          revision: number
           status: string
           supplier_id: string
           supplier_note: string | null
@@ -4710,6 +4915,7 @@ export type Database = {
           receipt_path?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          revision?: number
           status?: string
           supplier_id: string
           supplier_note?: string | null
@@ -4731,6 +4937,7 @@ export type Database = {
           receipt_path?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          revision?: number
           status?: string
           supplier_id?: string
           supplier_note?: string | null
@@ -4997,6 +5204,10 @@ export type Database = {
         Returns: undefined
       }
       claim_shift_reports: { Args: { _shift?: string }; Returns: Json[] }
+      claim_shift_start_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: Json[]
+      }
       close_shift:
         | {
             Args: {
@@ -5054,6 +5265,10 @@ export type Database = {
           _rows: Json
         }
         Returns: Json
+      }
+      configure_shift_start_delivery: {
+        Args: { _config: Json }
+        Returns: undefined
       }
       correct_batch_stock: {
         Args: {
@@ -5290,9 +5505,17 @@ export type Database = {
         Returns: undefined
       }
       delivery_workflow_status: { Args: { _status: string }; Returns: string }
+      dispatch_shift_start_tick: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       dispatch_stock_transfer: {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
+      }
+      end_shift_sales_report: {
+        Args: { _retry?: boolean; _shift: string }
+        Returns: Json
       }
       evaluate_business_hours: {
         Args: { _at: string; _configuration: Json }
@@ -5318,10 +5541,24 @@ export type Database = {
         }
         Returns: undefined
       }
+      finish_shift_start_delivery: {
+        Args: {
+          _error?: string
+          _expired?: boolean
+          _id: string
+          _sent: boolean
+          _token: string
+        }
+        Returns: undefined
+      }
       get_intelligence_report: { Args: { _id: string }; Returns: Json }
       get_intelligence_report_export: { Args: { _id: string }; Returns: Json }
       get_public_delivery_tracking: { Args: { _job: string }; Returns: Json }
       get_shift_reconciliation: { Args: { _shift: string }; Returns: Json }
+      get_shift_start_delivery_config: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_subscription_checkout_settings: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -5370,6 +5607,10 @@ export type Database = {
           product_id: string
           quantity: number
         }[]
+      }
+      inventory_stock_value: {
+        Args: { _branch?: string; _pharmacy: string; _search?: string }
+        Returns: Json
       }
       is_active_delivery_rider: {
         Args: { _pharmacy: string; _user: string }
@@ -5565,6 +5806,10 @@ export type Database = {
         Args: { _amount: number; _kind: string; _note: string }
         Returns: string
       }
+      remove_shift_push_subscription: {
+        Args: { _endpoint: string }
+        Returns: undefined
+      }
       report_feature_enabled: {
         Args: { _feature: string; _pharmacy: string }
         Returns: boolean
@@ -5718,6 +5963,10 @@ export type Database = {
         }
         Returns: string
       }
+      save_shift_push_subscription: {
+        Args: { _auth: string; _endpoint: string; _p256dh: string }
+        Returns: string
+      }
       save_shift_rules: {
         Args: { _pharmacy: string; _rules: Json }
         Returns: undefined
@@ -5806,6 +6055,10 @@ export type Database = {
       }
       shift_close_summary: { Args: { _shift: string }; Returns: Json }
       shift_heartbeat: { Args: { _pharmacy: string }; Returns: undefined }
+      shift_push_public_key: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       shift_reminders: { Args: Record<PropertyKey, never>; Returns: undefined }
       shift_report_activity: { Args: { _shift: string }; Returns: Json }
       shift_rules: { Args: { _pharmacy: string }; Returns: Json }
@@ -5850,6 +6103,10 @@ export type Database = {
       shift_snapshot: {
         Args: { _branch?: string; _pharmacy: string }
         Returns: Json
+      }
+      shift_start_delivery_is_current: {
+        Args: { _id: string; _token: string }
+        Returns: boolean
       }
       shift_summary: { Args: { _shift: string }; Returns: Json }
       shift_time_metrics: { Args: { _shift: string }; Returns: Json }
@@ -5898,6 +6155,19 @@ export type Database = {
         Returns: Json
       }
       submit_registration: { Args: { _payload: Json }; Returns: string }
+      submit_restock_order: {
+        Args: {
+          _branch: string
+          _buyer: string
+          _items: Json
+          _key: string
+          _note: string
+          _revision: number
+          _supplier: string
+          _target: string
+        }
+        Returns: string
+      }
       submit_subscription_checkout: {
         Args: {
           _expected_amount: number
@@ -5967,6 +6237,17 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_offline_operation_v2: {
+        Args: {
+          _branch: string
+          _captured_at: string
+          _id: string
+          _kind: string
+          _payload: Json
+          _pharmacy: string
+        }
+        Returns: Json
+      }
       sync_owned_provider_roles: { Args: { _user: string }; Returns: undefined }
       sync_shift_occurrence_reminder: {
         Args: { _occurrence: string }
@@ -5985,6 +6266,10 @@ export type Database = {
         Args: { pharmacy_uuid: string }
         Returns: boolean
       }
+      valid_shift_push_endpoint: {
+        Args: { _endpoint: string }
+        Returns: boolean
+      }
       validate_business_hours_draft: {
         Args: { _configuration: Json }
         Returns: undefined
@@ -5994,6 +6279,18 @@ export type Database = {
         Returns: undefined
       }
       validate_weekly_hours: { Args: { _week: Json }; Returns: boolean }
+      wholesale_order_export: { Args: { _order: string }; Returns: Json }
+      wholesale_order_readers: {
+        Args: { _mark?: boolean; _order: string }
+        Returns: Json
+      }
+      wholesale_product_profit_costs: {
+        Args: { _ends_at: string; _pharmacy: string; _starts_at: string }
+        Returns: {
+          item_id: string
+          total_cost: number
+        }[]
+      }
       workspace_batches: {
         Args: {
           _branches?: string[]
