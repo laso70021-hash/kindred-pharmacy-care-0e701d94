@@ -29,6 +29,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("durable offline outbox", () => {
+  it("keeps an API cache outage pending and retries the original transaction after recovery", async () => {
+    const item=operation(); await store.addOfflineOperation(item);
+    const send=vi.fn().mockRejectedValueOnce({code:'PGRST002',message:'Could not query the database for the schema cache. Retrying.'})
+      .mockResolvedValueOnce({id:'confirmed-after-recovery',synced_at:new Date().toISOString()});
+    const transport={currentUser:async()=>item.userId,send};
+    await sync.replayOfflineOperations(item.userId,transport);
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({id:item.id,status:'pending',confirmedRejected:false});
+    await sync.replayOfflineOperations(item.userId,transport);
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({id:item.id,status:'synced',serverId:'confirmed-after-recovery'});
+    expect(send.mock.calls.map(([value])=>value.id)).toEqual([item.id,item.id]);
+  });
+  it("does not treat permission, token or business-rule denials as backend outages", () => {
+    for(const code of ['PGRST000','PGRST001','PGRST002','PGRST003','08006','53300','57P01'])
+      expect(sync.isNetworkFailure({code,message:'Unavailable'})).toBe(true);
+    for(const code of ['42501','PGRST301','P0001','PST01'])
+      expect(sync.isNetworkFailure({code,message:'Denied'})).toBe(false);
+  });
   it("opts into the versioned rejection API rather than changing the deployed client's contract", async () => {
     const item=operation();await store.addOfflineOperation(item);
     const {supabase}=await import('@/integrations/supabase/client');

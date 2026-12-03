@@ -20,6 +20,7 @@
     "rolldown": "1.2.1"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
     "@hookform/resolvers": "^5.2.2",
     "@js-temporal/polyfill": "0.5.1",
     "@lovable.dev/ai-gateway": "^0.1.11",

@@ -18,6 +18,7 @@ import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedPharmacyRouteImport } from './routes/_authenticated/pharmacy'
 import { Route as TrackIdRouteImport } from './routes/track/$id'
+import { Route as ApiInternalCloudhikeMirrorRouteImport } from './routes/api/internal/cloudhike-mirror'
 import { Route as ApiPublicAiReportsRouteImport } from './routes/api/public/ai-reports'
 
 const IndexRoute = IndexRouteImport.update({
@@ -64,6 +65,12 @@ const TrackIdRoute = TrackIdRouteImport.update({
   path: '/track/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalCloudhikeMirrorRoute =
+  ApiInternalCloudhikeMirrorRouteImport.update({
+    id: '/api/internal/cloudhike-mirror',
+    path: '/api/internal/cloudhike-mirror',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicAiReportsRoute = ApiPublicAiReportsRouteImport.update({
   id: '/api/public/ai-reports',
   path: '/api/public/ai-reports',
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRoutesByTo {
@@ -90,6 +98,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRoutesById {
@@ -103,6 +112,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/pharmacy': typeof AuthenticatedPharmacyRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/internal/cloudhike-mirror': typeof ApiInternalCloudhikeMirrorRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRouteTypes {
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/pharmacy'
     | '/track/$id'
+    | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/pharmacy'
     | '/track/$id'
+    | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
   id:
     | '__root__'
@@ -139,6 +151,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/pharmacy'
     | '/track/$id'
+    | '/api/internal/cloudhike-mirror'
     | '/api/public/ai-reports'
   fileRoutesById: FileRoutesById
 }
@@ -149,6 +162,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SetPasswordRoute: typeof SetPasswordRoute
   TrackIdRoute: typeof TrackIdRoute
+  ApiInternalCloudhikeMirrorRoute: typeof ApiInternalCloudhikeMirrorRoute
   ApiPublicAiReportsRoute: typeof ApiPublicAiReportsRoute
 }
 
@@ -217,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TrackIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/cloudhike-mirror': {
+      id: '/api/internal/cloudhike-mirror'
+      path: '/api/internal/cloudhike-mirror'
+      fullPath: '/api/internal/cloudhike-mirror'
+      preLoaderRoute: typeof ApiInternalCloudhikeMirrorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ai-reports': {
       id: '/api/public/ai-reports'
       path: '/api/public/ai-reports'
@@ -249,6 +270,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SetPasswordRoute: SetPasswordRoute,
   TrackIdRoute: TrackIdRoute,
+  ApiInternalCloudhikeMirrorRoute: ApiInternalCloudhikeMirrorRoute,
   ApiPublicAiReportsRoute: ApiPublicAiReportsRoute,
 }
 export const routeTree = rootRouteImport

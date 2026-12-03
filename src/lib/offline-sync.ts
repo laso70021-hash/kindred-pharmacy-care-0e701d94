@@ -3,6 +3,10 @@ import { offlineOperations, patchOfflineOperation, type OfflineOperation } from 
 const running = new Map<string, Promise<void>>();
 export const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError ||
+  // API cache/pool failures and PostgreSQL disconnects are outages, not rejected sales.
+  /^(?:PGRST00[0-3]|08[0-9A-Z]{3}|53300|57P0[123])$/.test(
+    String((error as { code?: string } | null)?.code ?? ""),
+  ) ||
   /failed to fetch|network|load failed|fetch failed|connection/i.test(
     error instanceof Error ? error.message : String((error as { message?: string })?.message ?? ""),
   );
