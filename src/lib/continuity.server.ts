@@ -1,3 +1,4 @@
+import { retryPrimarySignIn } from "./primary-sign-in";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { compare } from "bcryptjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -288,23 +289,27 @@ export async function continuityLogin(email: string, password: string) {
   const auth = createClient(url, publicKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(7000) }),
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12000) }),
     },
   });
   let outage = false;
   try {
-    const result = await auth.auth.signInWithPassword({ email: normalized, password });
+    const result = await retryPrimarySignIn(() =>
+      auth.auth.signInWithPassword({ email: normalized, password }),
+    );
     if (!result.error) {
-      let token: string | undefined;
+      // Healthy sign-in must not wait for or create a standby session. Outage preparation
+      // is performed by the authenticated bootstrap after the normal session is installed.
       if (continuityConfigured())
         try {
-          await ensureContinuity();
-          token = await mintSession(result.data.user.id);
-          if (!(await sourceAvailable())) return { mode: "cloudhike", token };
+          if (!(await sourceAvailable())) {
+            await ensureContinuity();
+            return { mode: "cloudhike", token: await mintSession(result.data.user.id) };
+          }
         } catch {
-          /* Primary sign-in must not depend on the standby. */
+          /* A backup/configuration failure must not reject a valid primary session. */
         }
-      return { mode: "supabase", session: result.data.session, token };
+      return { mode: "supabase", session: result.data.session };
     }
     outage = authServiceUnavailable(result.error);
     if (!outage)
@@ -322,10 +327,23 @@ export async function continuityLogin(email: string, password: string) {
     throw new ContinuityError("Sign-in provider is temporarily unavailable.");
   await ensureContinuity();
   await loginRate(normalized);
-  const rows = await cloudhikePool().unsafe<
-    { user_id: string; envelope: IdentityEnvelope; captured_at: Date }[]
-  >(`SELECT * FROM ${SCHEMA}.identities WHERE email=$1`, [normalized]);
-  const row = rows[0];
+  const loadIdentity = () =>
+    cloudhikePool().unsafe<{ user_id: string; envelope: IdentityEnvelope; captured_at: Date }[]>(
+      `SELECT * FROM ${SCHEMA}.identities WHERE email=$1`,
+      [normalized],
+    );
+  let row = (await loadIdentity())[0];
+  // Auth and the Data API can fail independently. Refresh stale security records
+  // from the authoritative service-only export when available; never extend a
+  // stale snapshot's timestamp or remove its eligibility restrictions.
+  if (!row || !identitySnapshotFresh(row.captured_at.toISOString(), MAX_IDENTITY_AGE, Date.now())) {
+    try {
+      await seedIdentities(15000);
+    } catch {
+      /* Keep the last verified copy, which may still be unusable. */
+    }
+    row = (await loadIdentity())[0];
+  }
   const identity = row ? openIdentity(row.envelope, project(), row.user_id, key()) : null;
   // A fixed valid bcrypt verifier equalizes password work for unknown accounts.
   const dummy = "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
@@ -341,15 +359,15 @@ export async function continuityLogin(email: string, password: string) {
     !identitySnapshotFresh(row.captured_at.toISOString(), MAX_IDENTITY_AGE, Date.now())
   )
     throw new ContinuityError(
-      "Sign-in could not be verified. Check your credentials; this account may require the primary sign-in service.",
-      401,
-      "42501",
+      "The primary sign-in service is temporarily unavailable and backup sign-in could not be verified. Please try again shortly. Your account has not been changed.",
+      503,
+      "AUTH_PRIMARY_UNAVAILABLE",
     );
   return { mode: "cloudhike", token: await mintSession(row.user_id) };
 }
 
-async function seedIdentities() {
-  const snapshot = (await rpc("cloudhike_continuity_identities")) as {
+async function seedIdentities(timeoutMs = 8000) {
+  const snapshot = (await rpc("cloudhike_continuity_identities", {}, timeoutMs)) as {
     version: number;
     capturedAt: string;
     users: ContinuityIdentity[];
@@ -367,6 +385,12 @@ async function seedIdentities() {
       captured_at: snapshot.capturedAt,
     }));
   await cloudhikePool().begin(async (sql) => {
+    // Concurrent login/recovery exports must never overwrite a newer security snapshot.
+    const locked = await sql.unsafe<{ newer: boolean }[]>(
+      `SELECT identities_at IS NOT NULL AND identities_at >= $1::timestamptz AS newer FROM ${SCHEMA}.control WHERE singleton FOR UPDATE`,
+      [snapshot.capturedAt],
+    );
+    if (locked[0]?.newer) return;
     await sql.unsafe(`DELETE FROM ${SCHEMA}.identities WHERE NOT(user_id=ANY($1::uuid[]))`, [
       encrypted.map((u) => u.user_id),
     ]);

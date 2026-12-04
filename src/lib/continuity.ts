@@ -75,7 +75,15 @@ export async function continuityRequest<T>(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ action, ...input }),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(action === "login" ? 60_000 : 25_000),
+  }).catch((error: unknown) => {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
+      throw new Error(
+        action === "login"
+          ? "The sign-in service is taking longer than expected. Please try again shortly."
+          : "The connection timed out. Please try again.",
+      );
+    throw error;
   });
   const data = await response.json();
   if (!response.ok)

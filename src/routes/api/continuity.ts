@@ -41,7 +41,8 @@ export const Route = createFileRoute("/api/continuity")({
               String(body["email"] ?? ""),
               String(body["password"] ?? ""),
             );
-            if (token) headers.set("Set-Cookie", service.cookieHeader(token, request));
+            // A healthy primary login must clear a previous account's standby cookie.
+            headers.set("Set-Cookie", service.cookieHeader(token ?? "", request, !token));
             return Response.json(result, { headers });
           }
           if (body["action"] === "logout") {
