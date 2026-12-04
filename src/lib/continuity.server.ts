@@ -304,7 +304,11 @@ export async function continuityLogin(email: string, password: string) {
         try {
           if (!(await sourceAvailable())) {
             await ensureContinuity();
-            return { mode: "cloudhike", token: await mintSession(result.data.user.id) };
+            return {
+              mode: "cloudhike",
+              token: await mintSession(result.data.user.id),
+              session: result.data.session,
+            };
           }
         } catch {
           /* A backup/configuration failure must not reject a valid primary session. */
