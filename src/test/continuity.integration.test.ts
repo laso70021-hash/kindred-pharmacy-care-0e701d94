@@ -327,6 +327,7 @@ describe.skipIf(!enabled)("continuity service with isolated CloudHike SQL", () =
     const login = await continuityLogin(user.email, password);
     expect(login.mode).toBe("cloudhike");
     expect(login.token).toBeTruthy();
+    expect(login.session?.access_token).toBe("fixture-access");
   });
   it("keeps healthy sign-in on Supabase", async () => {
     mock.authDown = false;
@@ -336,19 +337,34 @@ describe.skipIf(!enabled)("continuity service with isolated CloudHike SQL", () =
     expect(login.session?.access_token).toBe("fixture-access");
     expect((await db.unsafe(`SELECT count(*)::int n FROM ${schema}.sessions`))[0]?.["n"]).toBe(0);
   });
-  it("refreshes a stale backup from authoritative data when only Auth is unavailable", async()=>{
-    mock.down=false;
-    await db.unsafe(`UPDATE ${schema}.identities SET captured_at=clock_timestamp()-interval '5 hours'`);
-    const result=await continuityLogin(user.email,password);
-    expect(result.mode).toBe('cloudhike');
+  it("refreshes a stale backup from authoritative data when only Auth is unavailable", async () => {
+    mock.down = false;
+    await db.unsafe(
+      `UPDATE ${schema}.identities SET captured_at=clock_timestamp()-interval '5 hours'`,
+    );
+    const result = await continuityLogin(user.email, password);
+    expect(result.mode).toBe("cloudhike");
     expect(result.token).toBeTruthy();
-    expect((await db.unsafe(`SELECT captured_at>clock_timestamp()-interval '1 minute' fresh FROM ${schema}.identities WHERE user_id=$1`,[user.id]))[0]?.['fresh']).toBe(true);
+    expect(
+      (
+        await db.unsafe(
+          `SELECT captured_at>clock_timestamp()-interval '1 minute' fresh FROM ${schema}.identities WHERE user_id=$1`,
+          [user.id],
+        )
+      )[0]?.["fresh"],
+    ).toBe(true);
   });
-  it("does not restore backup access when the authoritative account requires MFA",async()=>{
-    mock.down=false;mock.identity={...identity,mfa:true};
-    await db.unsafe(`UPDATE ${schema}.identities SET captured_at=clock_timestamp()-interval '5 hours'`);
-    await expect(continuityLogin(user.email,password)).rejects.toMatchObject({status:503,code:'AUTH_PRIMARY_UNAVAILABLE'});
-    expect((await db.unsafe(`SELECT count(*)::int n FROM ${schema}.sessions`))[0]?.['n']).toBe(0);
+  it("does not restore backup access when the authoritative account requires MFA", async () => {
+    mock.down = false;
+    mock.identity = { ...identity, mfa: true };
+    await db.unsafe(
+      `UPDATE ${schema}.identities SET captured_at=clock_timestamp()-interval '5 hours'`,
+    );
+    await expect(continuityLogin(user.email, password)).rejects.toMatchObject({
+      status: 503,
+      code: "AUTH_PRIMARY_UNAVAILABLE",
+    });
+    expect((await db.unsafe(`SELECT count(*)::int n FROM ${schema}.sessions`))[0]?.["n"]).toBe(0);
   });
   it("rejects wrong passwords and stale standby identities", async () => {
     await expect(continuityLogin(user.email, "wrong-password")).rejects.toMatchObject({
