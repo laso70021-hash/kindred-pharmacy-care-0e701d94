@@ -75,7 +75,7 @@ export async function continuityRequest<T>(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ action, ...input }),
-    signal: AbortSignal.timeout(action === "login" ? 60_000 : 25_000),
+    signal: AbortSignal.timeout(action === "login" ? 90_000 : 25_000),
   }).catch((error: unknown) => {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
       throw new Error(

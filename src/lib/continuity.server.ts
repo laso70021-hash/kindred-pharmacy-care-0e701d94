@@ -289,7 +289,7 @@ export async function continuityLogin(email: string, password: string) {
   const auth = createClient(url, publicKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12000) }),
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(20000) }),
     },
   });
   let outage = false;
