@@ -599,6 +599,46 @@ export type Database = {
           },
         ]
       }
+      business_stock_connections: {
+        Row: {
+          buyer_id: string
+          enabled: boolean
+          granted_by: string
+          source_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          buyer_id: string
+          enabled?: boolean
+          granted_by: string
+          source_id: string
+          updated_at?: string
+        }
+        Update: {
+          buyer_id?: string
+          enabled?: boolean
+          granted_by?: string
+          source_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_stock_connections_buyer_id_fkey"
+            columns: ["buyer_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_stock_connections_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -672,6 +712,9 @@ export type Database = {
       covlo_document_reviews: {
         Row: {
           branch_id: string
+          business_payload: Json | null
+          business_revision: number
+          business_status: string | null
           capture_adjustments: Json | null
           capture_id: string
           capture_mode: string
@@ -713,6 +756,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           branch_id: string
+          business_payload?: Json | null
+          business_revision?: number
+          business_status?: string | null
           capture_adjustments?: Json | null
           capture_id?: string
           capture_mode?: string
@@ -753,6 +799,9 @@ export type Database = {
         }
         Update: {
           branch_id?: string
+          business_payload?: Json | null
+          business_revision?: number
+          business_status?: string | null
           capture_adjustments?: Json | null
           capture_id?: string
           capture_mode?: string
@@ -1062,6 +1111,132 @@ export type Database = {
             columns: ["pharmacy_id"]
             isOneToOne: false
             referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_business_reports: {
+        Row: {
+          branch_id: string
+          created_at: string
+          created_by: string
+          destination: string
+          document_type: string
+          ends_on: string | null
+          file_name: string
+          fingerprint: string
+          id: string
+          original_path: string
+          payload: NonNullable<Json>
+          pharmacy_id: string
+          review_id: string
+          starts_on: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          created_at?: string
+          created_by: string
+          destination: string
+          document_type: string
+          ends_on?: string | null
+          file_name: string
+          fingerprint: string
+          id?: string
+          original_path: string
+          payload: NonNullable<Json>
+          pharmacy_id: string
+          review_id: string
+          starts_on?: string | null
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          destination?: string
+          document_type?: string
+          ends_on?: string | null
+          file_name?: string
+          fingerprint?: string
+          id?: string
+          original_path?: string
+          payload?: NonNullable<Json>
+          pharmacy_id?: string
+          review_id?: string
+          starts_on?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_business_reports_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_business_reports_branch_id_pharmacy_id_fkey"
+            columns: ["branch_id", "pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id", "pharmacy_id"]
+          },
+          {
+            foreignKeyName: "datamap_business_reports_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datamap_business_reports_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: true
+            referencedRelation: "covlo_document_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datamap_business_versions: {
+        Row: {
+          actor_id: string
+          after_value: NonNullable<Json>
+          before_value: Json | null
+          created_at: string
+          id: string
+          reason: string
+          review_id: string
+          revision: number
+          stage: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          after_value: NonNullable<Json>
+          before_value?: Json | null
+          created_at?: string
+          id?: string
+          reason: string
+          review_id: string
+          revision: number
+          stage: string
+        }
+        Update: {
+          actor_id?: string
+          after_value?: NonNullable<Json>
+          before_value?: Json | null
+          created_at?: string
+          id?: string
+          reason?: string
+          review_id?: string
+          revision?: number
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datamap_business_versions_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "covlo_document_reviews"
             referencedColumns: ["id"]
           },
         ]
@@ -2094,6 +2269,102 @@ export type Database = {
           },
         ]
       }
+      order_receipt_discrepancies: {
+        Row: {
+          accepted_by: string | null
+          item_issues: NonNullable<Json>
+          note: string
+          order_id: string
+          proposal_note: string | null
+          proposed_by: string | null
+          reported_at: string
+          reported_by: string
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          revision: number
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_by?: string | null
+          item_issues?: NonNullable<Json>
+          note: string
+          order_id: string
+          proposal_note?: string | null
+          proposed_by?: string | null
+          reported_at?: string
+          reported_by: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          revision?: number
+          state?: string
+        }
+        Update: {
+          accepted_by?: string | null
+          item_issues?: NonNullable<Json>
+          note?: string
+          order_id?: string
+          proposal_note?: string | null
+          proposed_by?: string | null
+          reported_at?: string
+          reported_by?: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          revision?: number
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_receipt_discrepancies_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "wholesale_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_resolution_events: {
+        Row: {
+          action: string
+          actor_id: string
+          created_at: string
+          id: string
+          items: NonNullable<Json>
+          note: string
+          order_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          created_at?: string
+          id?: string
+          items?: NonNullable<Json>
+          note: string
+          order_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          created_at?: string
+          id?: string
+          items?: NonNullable<Json>
+          note?: string
+          order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_resolution_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "wholesale_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pharmacies: {
         Row: {
           address: string | null
@@ -2498,6 +2769,366 @@ export type Database = {
             columns: ["sale_id"]
             isOneToOne: false
             referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_idempotency: {
+        Row: {
+          created_at: string
+          created_by: string
+          operation: string
+          pharmacy_id: string
+          request_key: string
+          result: NonNullable<Json>
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          operation: string
+          pharmacy_id: string
+          request_key: string
+          result: NonNullable<Json>
+          target_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          operation?: string
+          pharmacy_id?: string
+          request_key?: string
+          result?: NonNullable<Json>
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_idempotency_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_policies: {
+        Row: {
+          manager_approval_limit: number
+          pharmacy_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          manager_approval_limit?: number
+          pharmacy_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          manager_approval_limit?: number
+          pharmacy_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_policies_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: true
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_request_events: {
+        Row: {
+          action: string
+          actor_id: string
+          at: string
+          branch_id: string
+          id: string
+          note: string | null
+          pharmacy_id: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          at?: string
+          branch_id: string
+          id?: string
+          note?: string | null
+          pharmacy_id: string
+          request_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          at?: string
+          branch_id?: string
+          id?: string
+          note?: string | null
+          pharmacy_id?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_request_events_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_events_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_events_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "procurement_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_request_items: {
+        Row: {
+          branch_id: string
+          daily_rate: number
+          id: string
+          name: string
+          pharmacy_id: string
+          position: number
+          product_id: string | null
+          quantity: number
+          request_id: string
+          stock: number
+          strength: string | null
+          supplier_id: string
+          supplier_product_id: string
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          daily_rate?: number
+          id?: string
+          name: string
+          pharmacy_id: string
+          position?: number
+          product_id?: string | null
+          quantity: number
+          request_id: string
+          stock?: number
+          strength?: string | null
+          supplier_id: string
+          supplier_product_id: string
+          unit_cost: number
+        }
+        Update: {
+          branch_id?: string
+          daily_rate?: number
+          id?: string
+          name?: string
+          pharmacy_id?: string
+          position?: number
+          product_id?: string | null
+          quantity?: number
+          request_id?: string
+          stock?: number
+          strength?: string | null
+          supplier_id?: string
+          supplier_product_id?: string
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_request_items_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_items_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_items_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "procurement_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_items_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_items_supplier_product_id_fkey"
+            columns: ["supplier_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_request_orders: {
+        Row: {
+          branch_id: string
+          created_at: string
+          created_by: string
+          id: string
+          idempotency_key: string
+          order_id: string
+          pharmacy_id: string
+          request_id: string
+          supplier_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          idempotency_key: string
+          order_id: string
+          pharmacy_id: string
+          request_id: string
+          supplier_id: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          idempotency_key?: string
+          order_id?: string
+          pharmacy_id?: string
+          request_id?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_request_orders_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "wholesale_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_orders_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_orders_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "procurement_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_request_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      procurement_requests: {
+        Row: {
+          approver_id: string | null
+          branch_id: string
+          created_at: string
+          created_by: string
+          expected_delivery: string | null
+          id: string
+          note: string | null
+          number: string
+          payment_terms: string | null
+          pharmacy_id: string
+          revision: number
+          status: string
+          total: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approver_id?: string | null
+          branch_id: string
+          created_at?: string
+          created_by: string
+          expected_delivery?: string | null
+          id?: string
+          note?: string | null
+          number: string
+          payment_terms?: string | null
+          pharmacy_id: string
+          revision?: number
+          status?: string
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          approver_id?: string | null
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          expected_delivery?: string | null
+          id?: string
+          note?: string | null
+          number?: string
+          payment_terms?: string | null
+          pharmacy_id?: string
+          revision?: number
+          status?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procurement_requests_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "procurement_requests_pharmacy_id_fkey"
+            columns: ["pharmacy_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacies"
             referencedColumns: ["id"]
           },
         ]
@@ -4130,6 +4761,48 @@ export type Database = {
           },
         ]
       }
+      stock_receipt_discrepancies: {
+        Row: {
+          comments: NonNullable<Json>
+          note: string | null
+          reported_at: string
+          reported_by: string
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          transfer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comments: NonNullable<Json>
+          note?: string | null
+          reported_at?: string
+          reported_by: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          transfer_id: string
+        }
+        Update: {
+          comments?: NonNullable<Json>
+          note?: string | null
+          reported_at?: string
+          reported_by?: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          transfer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_receipt_discrepancies_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: true
+            referencedRelation: "stock_transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_transfer_batches: {
         Row: {
           batch_number: string
@@ -4288,6 +4961,7 @@ export type Database = {
           received_at: string | null
           received_by: string | null
           requested_by: string | null
+          required_delivery_date: string | null
           status: string
           to_branch_id: string
           transfer_number: string
@@ -4311,6 +4985,7 @@ export type Database = {
           received_at?: string | null
           received_by?: string | null
           requested_by?: string | null
+          required_delivery_date?: string | null
           status?: string
           to_branch_id: string
           transfer_number: string
@@ -4333,6 +5008,7 @@ export type Database = {
           received_at?: string | null
           received_by?: string | null
           requested_by?: string | null
+          required_delivery_date?: string | null
           status?: string
           to_branch_id?: string
           transfer_number?: string
@@ -4669,6 +5345,7 @@ export type Database = {
         Row: {
           body: string
           buyer_pharmacy_id: string
+          client_request: string | null
           created_at: string
           id: string
           sender_id: string
@@ -4680,6 +5357,7 @@ export type Database = {
         Insert: {
           body: string
           buyer_pharmacy_id: string
+          client_request?: string | null
           created_at?: string
           id?: string
           sender_id?: string
@@ -4690,6 +5368,7 @@ export type Database = {
         Update: {
           body?: string
           buyer_pharmacy_id?: string
+          client_request?: string | null
           created_at?: string
           id?: string
           sender_id?: string
@@ -4972,6 +5651,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _can_approve_procurement: {
+        Args: { _branch: string; _pharmacy: string; _total?: number }
+        Returns: boolean
+      }
+      _procurement_request_json: { Args: { _id: string }; Returns: Json }
       accept_delivery_offer: { Args: { _job: string }; Returns: undefined }
       accept_handover: {
         Args: {
@@ -4983,6 +5667,7 @@ export type Database = {
         Returns: string
       }
       accept_invitation: { Args: { _invite_id: string }; Returns: string }
+      ack_cloudhike_mirror: { Args: { _ids: string[] }; Returns: undefined }
       acquire_ai_report_lock: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -5096,12 +5781,50 @@ export type Database = {
         Args: { _job: string; _lat?: number; _lng?: number }
         Returns: undefined
       }
+      authorize_business_document_action: {
+        Args: { _action: string; _id: string }
+        Returns: Json
+      }
+      authorize_document_action: {
+        Args: {
+          _action: string
+          _branch: string
+          _pharmacy: string
+          _review?: string
+        }
+        Returns: Json
+      }
       blind_handover_candidates: { Args: { _shift: string }; Returns: Json }
       blind_shift_context: {
         Args: { _branch?: string; _pharmacy: string }
         Returns: Json
       }
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json }
+      business_chat_heartbeat: {
+        Args: { _active?: boolean; _client: string; _pharmacy: string }
+        Returns: undefined
+      }
+      business_chat_messages: {
+        Args: { _buyer: string; _side: string; _supplier: string }
+        Returns: {
+          body: string
+          buyer_pharmacy_id: string
+          client_request: string | null
+          created_at: string
+          id: string
+          sender_id: string
+          sender_name: string | null
+          sender_side: string
+          supplier_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "wholesale_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      business_conversations: { Args: { _pharmacy: string }; Returns: Json }
       business_day_summary: {
         Args: {
           _branch?: string
@@ -5116,6 +5839,10 @@ export type Database = {
         Returns: Json
       }
       business_hours_week: { Args: { _rules: Json }; Returns: Json }
+      business_partner_online: {
+        Args: { _buyer: string; _side: string; _supplier: string }
+        Returns: boolean
+      }
       business_permission_codes: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -5240,6 +5967,18 @@ export type Database = {
         }
         Returns: string
       }
+      cloudhike_continuity_identities: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      cloudhike_mirror_changes: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      cloudhike_mirror_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       commit_covlo_document_review: {
         Args: {
           _confirmed: boolean
@@ -5266,9 +6005,70 @@ export type Database = {
         }
         Returns: Json
       }
+      configure_cloudhike_mirror: {
+        Args: { _secret: string }
+        Returns: undefined
+      }
       configure_shift_start_delivery: {
         Args: { _config: Json }
         Returns: undefined
+      }
+      confirm_order_receipt: {
+        Args: { _note: string; _order: string; _review: Json }
+        Returns: undefined
+      }
+      continuity_close_certificates: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      continuity_close_context: {
+        Args: { _actor: string; _shift?: string }
+        Returns: Json
+      }
+      continuity_configure: { Args: { _enabled: boolean }; Returns: undefined }
+      continuity_health: { Args: Record<PropertyKey, never>; Returns: string }
+      continuity_pause_user: {
+        Args: { _branch: string; _paused: boolean; _user: string }
+        Returns: undefined
+      }
+      continuity_prepare: { Args: Record<PropertyKey, never>; Returns: Json }
+      continuity_prepare_delta: { Args: { _known: string[] }; Returns: Json }
+      continuity_release: {
+        Args: { _certificates: string[]; _id: string; _lines: Json }
+        Returns: undefined
+      }
+      continuity_reserved_by_batch: {
+        Args: { _branch: string; _pharmacy: string }
+        Returns: Json
+      }
+      continuity_settle: {
+        Args: {
+          _allocations: Json
+          _branch: string
+          _captured_at: string
+          _certificate: string
+          _id: string
+          _payload: Json
+          _pharmacy: string
+          _user: string
+        }
+        Returns: Json
+      }
+      continuity_source_catalogue: {
+        Args: { _branch: string; _pharmacy: string; _user: string }
+        Returns: Json
+      }
+      continuity_source_context: { Args: { _user: string }; Returns: Json }
+      continuity_source_sale: {
+        Args: {
+          _branch: string
+          _captured_at: string
+          _id: string
+          _payload: Json
+          _pharmacy: string
+          _user: string
+        }
+        Returns: Json
       }
       correct_batch_stock: {
         Args: {
@@ -5369,6 +6169,39 @@ export type Database = {
         }
         Returns: boolean
       }
+      datamap_archive_business_report: {
+        Args: { _confirmed: boolean; _expected: number; _review: string }
+        Returns: Json
+      }
+      datamap_begin_business_review: {
+        Args: { _mime: string; _review: string }
+        Returns: Json
+      }
+      datamap_business_schema: {
+        Args: { _branch: string; _pharmacy: string }
+        Returns: Json
+      }
+      datamap_business_status: {
+        Args: {
+          _expected: number
+          _message: string
+          _review: string
+          _status: string
+        }
+        Returns: undefined
+      }
+      datamap_create_business_review: {
+        Args: {
+          _branch: string
+          _chunks: number
+          _fingerprint: string
+          _mime: string
+          _name: string
+          _pharmacy: string
+          _sources: number
+        }
+        Returns: Json
+      }
       datamap_create_capture: {
         Args: {
           _fingerprint: string
@@ -5455,6 +6288,16 @@ export type Database = {
         }
         Returns: Json
       }
+      datamap_save_business_review: {
+        Args: {
+          _expected: number
+          _payload: Json
+          _reason: string
+          _review: string
+          _stage: string
+        }
+        Returns: Json
+      }
       datamap_separate_documents: {
         Args: { _expected: number; _parent: string }
         Returns: Json
@@ -5487,6 +6330,11 @@ export type Database = {
         }
         Returns: Json
       }
+      datamap_verify_business_original: {
+        Args: { _actor: string; _hash: string; _review: string }
+        Returns: undefined
+      }
+      delete_document_draft: { Args: { _review: string }; Returns: Json }
       delete_expense_record: {
         Args: { _confirmation: string; _id: string }
         Returns: string
@@ -5512,6 +6360,10 @@ export type Database = {
       dispatch_stock_transfer: {
         Args: { _note?: string; _transfer: string }
         Returns: undefined
+      }
+      document_action_access: {
+        Args: { _action: string; _branch: string; _pharmacy: string }
+        Returns: Json
       }
       end_shift_sales_report: {
         Args: { _retry?: boolean; _shift: string }
@@ -5727,6 +6579,29 @@ export type Database = {
         Returns: undefined
       }
       operational_settings: { Args: { _pharmacy: string }; Returns: Json }
+      order_fulfillment: {
+        Args: {
+          _branch?: string
+          _order?: string
+          _pharmacy: string
+          _side: string
+        }
+        Returns: Json
+      }
+      order_resolution_action: {
+        Args: {
+          _action: string
+          _expected: number
+          _note: string
+          _order: string
+        }
+        Returns: undefined
+      }
+      order_resolution_cases: {
+        Args: { _branch?: string; _pharmacy: string }
+        Returns: Json
+      }
+      order_resolution_details: { Args: { _order: string }; Returns: Json }
       pharmacy_has_plan_feature: {
         Args: { _feature: string; _pharmacy_id: string }
         Returns: boolean
@@ -5790,8 +6665,16 @@ export type Database = {
           your_stock: number
         }[]
       }
+      prepare_cloudhike_mirror: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       preview_business_hours: {
         Args: { _configuration: Json; _pharmacy: string }
+        Returns: Json
+      }
+      procurement_snapshot: {
+        Args: { _branch?: string; _pharmacy: string }
         Returns: Json
       }
       receive_stock_transfer: {
@@ -5813,6 +6696,18 @@ export type Database = {
       report_feature_enabled: {
         Args: { _feature: string; _pharmacy: string }
         Returns: boolean
+      }
+      report_order_item_issues: {
+        Args: { _items: Json; _note: string; _order: string }
+        Returns: undefined
+      }
+      report_order_receipt_discrepancy: {
+        Args: { _note: string; _order: string }
+        Returns: undefined
+      }
+      report_stock_receipt_discrepancy: {
+        Args: { _items: Json; _note?: string; _transfer: string }
+        Returns: string
       }
       reporting_context: {
         Args: { _branch?: string; _pharmacy: string }
@@ -5866,6 +6761,14 @@ export type Database = {
         Args: { _branch: string; _kind: string; _pharmacy: string }
         Returns: undefined
       }
+      resolve_order_receipt_discrepancy: {
+        Args: { _note: string; _order: string }
+        Returns: undefined
+      }
+      resolve_stock_receipt_discrepancy: {
+        Args: { _items: Json; _note: string; _transfer: string }
+        Returns: string
+      }
       respond_wholesale_quote: {
         Args: {
           _accept: boolean
@@ -5879,6 +6782,16 @@ export type Database = {
       review_prescription: {
         Args: { _decision: string; _id: string; _method: string; _note: string }
         Returns: string
+      }
+      review_procurement_request: {
+        Args: {
+          _decision: string
+          _expected_revision: number
+          _id: string
+          _note?: string
+          _request: string
+        }
+        Returns: Json
       }
       review_registration: {
         Args: { _decision: string; _note?: string; _pharmacy_id: string }
@@ -5950,6 +6863,17 @@ export type Database = {
         Args: { _configuration: Json; _pharmacy: string; _revision: number }
         Returns: undefined
       }
+      save_procurement_draft: {
+        Args: {
+          _branch: string
+          _expected_revision?: number
+          _id?: string
+          _payload?: Json
+          _pharmacy: string
+          _request?: string
+        }
+        Returns: Json
+      }
       save_report_preferences: {
         Args: { _layout: Json; _pharmacy: string; _theme: string }
         Returns: undefined
@@ -5998,6 +6922,20 @@ export type Database = {
         }[]
       }
       seed_business_access: { Args: { _pharmacy: string }; Returns: undefined }
+      send_business_message: {
+        Args: {
+          _body: string
+          _buyer: string
+          _request: string
+          _side: string
+          _supplier: string
+        }
+        Returns: string
+      }
+      send_procurement_supplier: {
+        Args: { _id: string; _request: string; _supplier: string }
+        Returns: string
+      }
       send_wholesale_quote: {
         Args: {
           _decline?: boolean
@@ -6040,6 +6978,10 @@ export type Database = {
           _note: string
           _order: string
         }
+        Returns: undefined
+      }
+      share_business_stock: {
+        Args: { _buyer: string; _enabled: boolean; _source: string }
         Returns: undefined
       }
       shift_action: {
@@ -6140,6 +7082,30 @@ export type Database = {
         }
         Returns: string
       }
+      stock_order_catalogue: {
+        Args: { _branch: string; _buyer: string }
+        Returns: {
+          buyer_stock: Json
+          dosage_form: string
+          generic_name: string
+          image_url: string
+          is_prescription_required: boolean
+          name: string
+          packaging: string
+          product_id: string
+          stock: number
+          strength: string
+          supplier_city: string
+          supplier_id: string
+          supplier_name: string
+          unit_of_measurement: string
+          unit_price: number
+        }[]
+      }
+      stock_request_catalogue: {
+        Args: { _from_branch?: string; _pharmacy: string; _to_branch: string }
+        Returns: Json
+      }
       submit_blind_shift_close: {
         Args: {
           _bank: number
@@ -6154,6 +7120,25 @@ export type Database = {
         }
         Returns: Json
       }
+      submit_marketplace_order: {
+        Args: {
+          _branch: string
+          _buyer: string
+          _contact: Json
+          _items: Json
+          _method: string
+          _mode: string
+          _receipt_path: string
+          _reference: string
+          _request: string
+          _supplier: string
+        }
+        Returns: string
+      }
+      submit_procurement_request: {
+        Args: { _expected_revision: number; _id: string; _request: string }
+        Returns: Json
+      }
       submit_registration: { Args: { _payload: Json }; Returns: string }
       submit_restock_order: {
         Args: {
@@ -6165,6 +7150,20 @@ export type Database = {
           _revision: number
           _supplier: string
           _target: string
+        }
+        Returns: string
+      }
+      submit_stock_request: {
+        Args: {
+          _from_branch: string
+          _items: Json
+          _key: string
+          _notes: string
+          _pharmacy: string
+          _priority: string
+          _reason: string
+          _required_by: string
+          _to_branch: string
         }
         Returns: string
       }
