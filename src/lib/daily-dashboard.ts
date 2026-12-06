@@ -73,13 +73,19 @@ export function dailyCapabilities(ws: Workspace, branch: string | null) {
   const at = supplier ? null : branch;
   const financialRole =
     supplier || ws.role === "owner" || ws.role === "admin" || ws.role === "manager";
-  const sales =
-    financialRole &&
-    ((hasPermission(ws, "sales.history", branch) && hasPermission(ws,"prices.selling",branch)) ||
-      (supplier && hasPermission(ws,"procurement.view",null) && hasPermission(ws,"prices.selling",null)));
+  const pos =
+    hasPermission(ws, "sales.history", branch) && hasPermission(ws, "prices.selling", branch);
+  const wholesale =
+    supplier &&
+    hasPermission(ws, "procurement.view", null) &&
+    hasPermission(ws, "prices.selling", null);
+  const sales = financialRole && (pos || wholesale);
   return {
     sales,
-    team: sales && hasPermission(ws, "reports.finance", at),
+    team:
+      sales &&
+      (!pos || hasPermission(ws, "reports.finance", branch)) &&
+      (!wholesale || hasPermission(ws, "reports.finance", null)),
     staff: hasPermission(ws, "staff.view", at),
     inventory: hasPermission(ws, "inventory.view", branch),
     prescriptions: !supplier && hasPermission(ws, "prescriptions.view", branch),
@@ -87,7 +93,7 @@ export function dailyCapabilities(ws: Workspace, branch: string | null) {
   };
 }
 export interface DailySale {
-  channel?: 'pos' | 'wholesale';
+  channel?: "pos" | "wholesale";
   id: string;
   number: string;
   total: number;
@@ -97,7 +103,14 @@ export interface DailySale {
   method: string;
   status: string;
   shiftId: string | null;
-  items: { productId: string; name?: string; amount: number; quantity: number; netAmount?: number; cost?: number | null }[];
+  items: {
+    productId: string;
+    name?: string;
+    amount: number;
+    quantity: number;
+    netAmount?: number;
+    cost?: number | null;
+  }[];
 }
 export interface DailyPayment {
   id: string;
@@ -113,6 +126,7 @@ export interface DailyDashboardData {
   payments: DailyPayment[];
   team: boolean;
   salesAllowed: boolean;
+  profitAllowed?: boolean;
   prescriptions: { pending: number; dispensed: number };
   deliveries: { id: string; label: string; status: string; createdAt: string; updatedAt: string }[];
 }
@@ -127,7 +141,8 @@ export function dailySalesByUser(sales: DailySale[], permittedUserIds: readonly 
     users.set(id, row);
   }
   for (const id of new Set(permittedUserIds)) {
-    if (id && id !== "unassigned" && !users.has(id)) users.set(id, { id, total: 0, transactions: 0 });
+    if (id && id !== "unassigned" && !users.has(id))
+      users.set(id, { id, total: 0, transactions: 0 });
   }
   return [...users.values()]
     .sort((a, b) => b.total - a.total)

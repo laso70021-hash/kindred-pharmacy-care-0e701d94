@@ -6,6 +6,7 @@ import {
   changePercent,
   dashboardProducts,
   dashboardProfit,
+  latestDashboardActivity,
 } from "@/lib/business-dashboard";
 import { allocateSaleNet } from "@/lib/sales-intelligence";
 import { procurementOnOrder, type ProcurementRequest } from "@/lib/procurement";
@@ -19,6 +20,13 @@ const clock = {
   reporting_history: [],
   server_time: "2026-12-05T02:00:00Z",
 } as unknown as BusinessHoursSnapshot;
+it("finds the latest authorized activity using the actual reporting cutoff", () => {
+  expect(latestDashboardActivity([{ at: "2026-12-04T02:00:00Z" } as DailySale], clock)).toBe(
+    "2026-12-03",
+  );
+  expect(latestDashboardActivity([], clock)).toBeNull();
+  expect(latestDashboardActivity([{ at: "invalid" } as DailySale], clock)).toBeNull();
+});
 it("uses business-day cutoffs for Monday weeks, full months and current 30-day demand", () => {
   const week = businessDashboardPeriods(clock, "2026-12-03", "week");
   expect(week.current.start).toBe("2026-11-30T03:00:00.000Z");

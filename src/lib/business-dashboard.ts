@@ -4,6 +4,17 @@ import type { BusinessHoursSnapshot } from "./business-hours-contract";
 import type { WsBatch, WsProduct } from "./pharmacy-types";
 
 export type DashboardSpan = "day" | "week" | "month";
+/** Latest activity is derived only from the already-authorized reporting rows. */
+export function latestDashboardActivity(
+  sales: DailySale[],
+  snapshot: BusinessHoursSnapshot,
+): string | null {
+  const latest = sales.reduce((max, sale) => {
+    const at = Date.parse(sale.at);
+    return Number.isFinite(at) ? Math.max(max, at) : max;
+  }, -Infinity);
+  return Number.isFinite(latest) ? dashboardPeriod(snapshot, null, latest).day : null;
+}
 /** Reporting boundaries always use the owner's historical timezone/cutoff configuration. */
 export function businessDashboardPeriods(
   snapshot: BusinessHoursSnapshot,

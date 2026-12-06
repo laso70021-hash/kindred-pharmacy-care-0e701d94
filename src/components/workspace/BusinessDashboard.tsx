@@ -28,6 +28,7 @@ import {
   dashboardProfit,
   dashboardReorders,
   expiryWindows,
+  latestDashboardActivity,
   type DashboardSpan,
 } from "@/lib/business-dashboard";
 import {
@@ -264,7 +265,11 @@ export function BusinessDashboard({
     procurementOnOrder(commitments.data?.requests ?? [], purchaseOrders.data ?? []),
   );
   const profitVisible =
-    actualSales && hasPermission(ws, "prices.buying", supplier ? null : scope.branch || null);
+    actualSales &&
+    (current.data?.profitAllowed ??
+      hasPermission(ws, "prices.buying", supplier ? null : scope.branch || null));
+  const latestActivity =
+    clock.data && demand.isSuccess ? latestDashboardActivity(demand.data.sales, clock.data) : null;
   const profitability = dashboardProfit(sales);
   const top = dashboardProducts(sales, products).slice(0, 10);
   const expiries = expiryWindows(scope.batches);
@@ -484,6 +489,20 @@ export function BusinessDashboard({
           The reporting clock could not refresh. Displayed records may be stale.
         </p>
       )}
+      {current.isSuccess && actualSales && sales.length === 0 && (
+        <p className="bd-sub" role="status">
+          No recorded sales in the selected period.
+          {latestActivity && (
+            <>
+              {" "}
+              Latest activity in the last 30 days: {latestActivity}.{" "}
+              <button type="button" className="bd-button" onClick={() => setDay(latestActivity)}>
+                View latest activity
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <div>
         <p className="bd-label">Sales & profitability</p>
         <div className="bd-kpis">
@@ -681,7 +700,9 @@ export function BusinessDashboard({
             <Panel
               title="Payment mix"
               subtitle={
-                supplier ? "POS payments and confirmed order payments" : "Money received in the selected period"
+                supplier
+                  ? "POS payments and confirmed order payments"
+                  : "Money received in the selected period"
               }
             >
               <div className="bd-payments">
@@ -1020,7 +1041,12 @@ export function BusinessDashboard({
                       <td>
                         <button
                           className="bd-link"
-                          onClick={() => (supplier && sales.find(s=>s.id===p.saleId)?.channel==='wholesale' ? go("orders") : setPayment(p))}
+                          onClick={() =>
+                            supplier &&
+                            sales.find((s) => s.id === p.saleId)?.channel === "wholesale"
+                              ? go("orders")
+                              : setPayment(p)
+                          }
                         >
                           View
                         </button>

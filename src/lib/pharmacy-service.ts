@@ -1319,7 +1319,7 @@ export class DailyDashboardService {
     if (auth.error || auth.data.user?.id !== userId) throw new Error('Your session changed; reload the dashboard');
     const policy = dailyCapabilities(ws, branch);
     const supplier = ws.business_type === 'supplier';
-    let salesAllowed = false, team = false, costAllowed = false, posAllowed = false, posCosts = false, wholesaleAllowed = false;
+    let salesAllowed = false, team = false, costAllowed = false, posAllowed = false, posCosts = false, wholesaleAllowed = false, wholesaleTeam = false;
     if (policy.sales) {
       const check = async (permission: string, at: string | null = supplier ? null : branch) => {
         const { data, error } = await cloudhike.rpc('has_business_permission', { _pharmacy: ws.id, _branch: at, _permission: permission, _write: false });
@@ -1330,7 +1330,9 @@ export class DailyDashboardService {
       wholesaleAllowed = supplier && read && price;
       const [posRead, posPrice, posFinance, posCost] = supplier ? await Promise.all([check('sales.history',branch),check('prices.selling',branch),check('reports.finance',branch),check('prices.buying',branch)]) : [read,price,finance,costs];
       posAllowed=posRead && posPrice; posCosts=posCost && options.includeCosts !== false;
-      salesAllowed = wholesaleAllowed || posAllowed; team = policy.team && (supplier ? finance && posFinance : finance);
+      wholesaleTeam = wholesaleAllowed && finance;
+      salesAllowed = wholesaleAllowed || posAllowed;
+      team = policy.team && (!wholesaleAllowed || wholesaleTeam) && (!posAllowed || posFinance);
     }
     const sales: DailySale[] = [], payments: DailyPayment[] = [];
     if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
@@ -1339,12 +1341,12 @@ export class DailyDashboardService {
         const result = await allRows((from, to) => {
           let query = cloudhike.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,quantity)')
             .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
-          if (!team) query = query.eq('reviewed_by', userId);
+          if (!wholesaleTeam) query = query.eq('reviewed_by', userId);
           return query.order('id').range(from, to);
         }, 50);
         fail(result.error);
         const costs = new Map<string, number>();
-        if (costAllowed && team) {
+        if (costAllowed && wholesaleTeam) {
           const {data,error}=await cloudhike.rpc('wholesale_product_profit_costs',{_pharmacy:ws.id,_starts_at:period.start,_ends_at:period.end});fail(error);
           for(const item of (data??[]) as {item_id:string;total_cost:number}[]) costs.set(item.item_id,Number(item.total_cost));
         }
@@ -1383,7 +1385,8 @@ export class DailyDashboardService {
       const result = await allRows((from,to) => cloudhike.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
       deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
     }
-    return { sales, payments, salesAllowed, team, prescriptions, deliveries };
+    const profitAllowed = salesAllowed && (!wholesaleAllowed || (costAllowed && wholesaleTeam)) && (!posAllowed || posCosts);
+    return { sales, payments, salesAllowed, profitAllowed, team, prescriptions, deliveries };
   }
 }
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}

@@ -141,3 +141,25 @@ binding cookie, followed by CloudHike's HTTP 302 redirect to Google).
 No email messages or paid model requests were sent during these checks. UI
 markup and design are unchanged. Later environment changes still require a
 fresh Vercel deployment.
+
+## Dashboard reconciliation — 6 December 2026
+
+Read-only production verification reconciled all three businesses, their POS
+records, confirmed supplier wholesale orders and platform totals (20 checks).
+The supplier has TZS 22,750 in POS sales and TZS 39,500 in confirmed wholesale
+orders on 3 December; these channels remain subject to their separate permission
+scopes. None of the three businesses has recorded sales on 6 December. A zero
+for that selected day must not be replaced with historical sales.
+
+Warehouse-scoped finance and buying-price access now controls warehouse POS
+profit visibility independently of organization-wide wholesale access. The
+service returns an authoritative profit permission; denied cost access stays
+restricted. Empty reporting periods offer a latest-activity action derived only
+from the already-authorized 30-day reporting rows, using the business timezone
+and historical day cutoff. Existing dashboard styling is retained.
+
+Verification passed 56 targeted UI/service regression tests, TypeScript and
+targeted lint. Seven production transaction suites passed with fixture writes
+rolled back, covering dashboard scope, prescription checkout, supplier POS,
+receiving, role refresh and procurement approval/handoff. No migration, role
+grant, source-record correction, email or model request was required.
