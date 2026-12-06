@@ -2,6 +2,7 @@ import { CloudhikeAuthError } from "./cloudhike-auth.server";
 import { primaryRuntime } from "./primary-runtime.server";
 import { NativeAccountError } from "./native-accounts.server";
 import { ZodError } from "zod";
+import { primaryAuthMessage } from "./primary-auth-messages";
 
 const SESSION = "afyadawa_primary_session",
   OAUTH = "afyadawa_google_binding";
@@ -45,17 +46,6 @@ export async function readBody(request: Request) {
     throw new CloudhikeAuthError(400, "INVALID_JSON");
   }
 }
-const messages: Record<string, string> = {
-  GOOGLE_NOT_CONFIGURED:
-    "Google sign-in needs its OAuth client configuration before it can be tested.",
-  GOOGLE_ACCOUNT_NOT_MIGRATED:
-    "This Google account is not linked to an imported Afyadawa account. Use your existing sign-in method.",
-  MIGRATION_NOT_ACTIVATED:
-    "CloudHike sign-in is not activated. Continue using the existing sign-in page.",
-  AUTH_RATE_LIMITED: "Too many sign-in attempts. Try again in 15 minutes.",
-  INVALID_SESSION: "Your session has ended. Sign in again.",
-  SESSION_REVOKED: "Your account changed. Sign in again.",
-};
 export async function handlePrimaryAuth(request: Request) {
   const headers = new Headers({
     "Cache-Control": "no-store",
@@ -116,16 +106,39 @@ export async function handlePrimaryAuth(request: Request) {
     const signedIn = async (identity: { id: string; version: string }) => {
       const result = await runtime.sessions.verifiedLink(identity.id, identity.version);
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
-      return Response.json({ user: result.user, csrf: result.csrf, method: "password",
-        bootstrap: await runtime.permissions.bootstrap({ ...result.user, version: identity.version, method: "password" }) }, { headers });
+      return Response.json(
+        {
+          user: result.user,
+          csrf: result.csrf,
+          method: "password",
+          bootstrap: await runtime.permissions.bootstrap({
+            ...result.user,
+            version: identity.version,
+            method: "password",
+          }),
+        },
+        { headers },
+      );
     };
-    if (body["action"] === "signup") return Response.json(await runtime.accounts.signUp({
-      email: String(body["email"] ?? ""), password: String(body["password"] ?? ""),
-      fullName: String(body["fullName"] ?? ""), registration: body["registration"],
-    }), { headers });
-    if (body["action"] === "request_reset") return Response.json(await runtime.accounts.requestReset(String(body["email"] ?? "")), { headers });
+    if (body["action"] === "signup")
+      return Response.json(
+        await runtime.accounts.signUp({
+          email: String(body["email"] ?? ""),
+          password: String(body["password"] ?? ""),
+          fullName: String(body["fullName"] ?? ""),
+          registration: body["registration"],
+        }),
+        { headers },
+      );
+    if (body["action"] === "request_reset")
+      return Response.json(await runtime.accounts.requestReset(String(body["email"] ?? "")), {
+        headers,
+      });
     if (body["action"] === "verify_email" || body["action"] === "reset_password") {
-      const identity = await runtime.accounts.redeem(String(body["token"] ?? ""), body["action"] === "reset_password" ? String(body["password"] ?? "") : undefined);
+      const identity = await runtime.accounts.redeem(
+        String(body["token"] ?? ""),
+        body["action"] === "reset_password" ? String(body["password"] ?? "") : undefined,
+      );
       return signedIn(identity);
     }
     if (body["action"] === "password") {
@@ -163,7 +176,10 @@ export async function handlePrimaryAuth(request: Request) {
     }
     const csrf = request.headers.get("x-afyadawa-csrf") ?? "";
     const actor = await runtime.sessions.authenticate(token, csrf);
-    if (body["action"] === "update_password") return signedIn(await runtime.accounts.updatePassword(actor, actor.id, String(body["password"] ?? "")));
+    if (body["action"] === "update_password")
+      return signedIn(
+        await runtime.accounts.updatePassword(actor, actor.id, String(body["password"] ?? "")),
+      );
     if (body["action"] === "logout") {
       await runtime.sessions.logout(token!, csrf, body["global"] === true);
       headers.append("Set-Cookie", cookie(SESSION, "", request, 0));
@@ -192,18 +208,24 @@ export async function handlePrimaryAuth(request: Request) {
     }
     throw new CloudhikeAuthError(400, "UNKNOWN_ACTION");
   } catch (error) {
-    if (error instanceof NativeAccountError || error instanceof ZodError) return Response.json({ code: "INVALID_ACCOUNT_REQUEST", error: error instanceof NativeAccountError ? error.message : "Enter a valid email and a password of 8–72 characters." }, { status: 400, headers });
+    if (error instanceof NativeAccountError || error instanceof ZodError)
+      return Response.json(
+        {
+          code: "INVALID_ACCOUNT_REQUEST",
+          error:
+            error instanceof NativeAccountError
+              ? error.message
+              : "Enter a valid email and a password of 8–72 characters.",
+        },
+        { status: 400, headers },
+      );
     const known = error instanceof CloudhikeAuthError;
     const status = known ? error.status : 503;
     const code = known ? error.code : "AUTH_UNAVAILABLE";
     return Response.json(
       {
         code,
-        error:
-          messages[code] ??
-          (status >= 500
-            ? "Sign-in is temporarily unavailable. Try again shortly."
-            : "Sign-in could not be verified. Check your account and try again."),
+        error: primaryAuthMessage(code, status),
       },
       { status, headers },
     );

@@ -6,6 +6,7 @@ import { createPrimaryPermissions } from "./primary-permissions.server";
 import { nativeStaffInvitations } from "./native-staff-invitations.server";
 import { sendAppEmail } from "./resend.server";
 import { nativeAccounts } from "./native-accounts.server";
+import { primaryConnectionParameters } from "./primary-database-options";
 
 // Vite reloads server modules while editing; retain bounded pools rather than
 // opening another set of database connections on every hot reload.
@@ -57,7 +58,7 @@ export function primaryRuntime(request: Request) {
       connect_timeout: 10,
       idle_timeout: 20,
       prepare: false,
-      connection: { application_name: "afyadawa-primary-auth", statement_timeout: 15000 },
+      connection: primaryConnectionParameters("afyadawa-primary-auth", development || preview),
     });
     pools.set(dbUrl, db);
   }
@@ -71,17 +72,26 @@ export function primaryRuntime(request: Request) {
       connect_timeout: 10,
       idle_timeout: 60,
       prepare: false,
-      connection: { application_name: "afyadawa-session-auth", statement_timeout: 15000 },
+      connection: primaryConnectionParameters("afyadawa-session-auth", development || preview),
     });
     pools.set("auth:" + dbUrl, authDb);
   }
   const database = authDb;
   const isActive = async () => {
-    const [gate] = development
-      ? await database`SELECT g.mode,g.source_project,w.runtime_environment,w.operational_ready
+    let gate;
+    try {
+      [gate] = development
+        ? await database`SELECT g.mode,g.source_project,w.runtime_environment,w.operational_ready
           FROM afyadawa_primary.migration_state g CROSS JOIN afyadawa_primary.workspace_state w
           WHERE g.singleton AND w.singleton`
-      : await database`SELECT mode,source_project FROM afyadawa_primary.migration_state WHERE singleton`;
+        : await database`SELECT mode,source_project FROM afyadawa_primary.migration_state WHERE singleton`;
+    } catch (error) {
+      // An uninitialized native schema is a deployment prerequisite, not a
+      // transient connection failure. Keep SQL details out of public responses.
+      if (["42P01", "3F000"].includes(String((error as { code?: unknown })?.code)))
+        throw new CloudhikeAuthError(503, "NATIVE_BACKEND_NOT_READY");
+      throw error;
+    }
     if (development) {
       if (gate?.["runtime_environment"] !== "development" || !gate["operational_ready"])
         return false;

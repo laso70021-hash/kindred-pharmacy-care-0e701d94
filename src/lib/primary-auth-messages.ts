@@ -1,0 +1,32 @@
+const messages: Record<string, string> = {
+  GOOGLE_NOT_CONFIGURED:
+    "Google sign-in needs its OAuth client configuration before it can be tested.",
+  GOOGLE_ACCOUNT_NOT_MIGRATED:
+    "This Google account is not linked to an imported Afyadawa account. Use your existing sign-in method.",
+  AUTH_ORIGIN_NOT_CONFIGURED:
+    "Sign-in is not configured for this website. Please contact your platform administrator.",
+  AMBIGUOUS_AUTH_ENVIRONMENT:
+    "Sign-in has conflicting environment settings. Please contact your platform administrator.",
+  AUTH_DATABASE_NOT_CONFIGURED:
+    "The sign-in database is not configured. Please contact your platform administrator.",
+  DEVELOPMENT_LOCALHOST_ONLY:
+    "This deployment is using local development settings. Please contact your platform administrator.",
+  LOCAL_PREVIEW_ONLY:
+    "This deployment is using local preview settings. Please contact your platform administrator.",
+  MIGRATION_NOT_ACTIVATED:
+    "Sign-in has not been activated for this deployment. Please contact your platform administrator.",
+  NATIVE_BACKEND_NOT_READY:
+    "The production sign-in service has not been set up yet. Please contact your platform administrator.",
+  AUTH_RATE_LIMITED: "Too many sign-in attempts. Try again in 15 minutes.",
+  INVALID_SESSION: "Your session has ended. Sign in again.",
+  SESSION_REVOKED: "Your account changed. Sign in again.",
+};
+
+export function primaryAuthMessage(code: string, status: number) {
+  return (
+    messages[code] ??
+    (status >= 500
+      ? "Sign-in is temporarily unavailable. Try again shortly."
+      : "Sign-in could not be verified. Check your account and try again.")
+  );
+}
