@@ -36,9 +36,9 @@ const labelClass = "block text-xs font-bold text-slate-700 uppercase mb-1";
 const STEPS = ["Account type", "Plan", "Details", "Review & submit"] as const;
 
 export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSubmit }: Props) {
-  const { data: plans = [], isLoading: plansLoading } = useQuery({
-    queryKey: ["subscription-plans"],
-    queryFn: () => PharmacyService.getPlans(),
+  const { data: plans = [], isLoading: plansLoading, isError: plansError, refetch: reloadPlans } = useQuery({
+    queryKey: ["public-subscription-plans"],
+    queryFn: () => PharmacyService.getPlans({ publicOnly: true }),
   });
 
   const [step, setStep] = useState(0);
@@ -63,6 +63,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
 
   const next = (e?: FormEvent) => {
     e?.preventDefault();
+    if (step === 1 && !plan) return;
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -142,7 +143,12 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
         <form onSubmit={next} className="space-y-4">
           <p className="text-sm text-slate-600">Choose your plan. Every plan begins with a free {TRIAL_DAYS}-day trial, then is paid yearly.</p>
           {plansLoading ? (
-            <div className="text-xs text-slate-500 p-6 text-center">Loading plans…</div>
+            <div role="status" className="text-xs text-slate-500 p-6 text-center">Loading plans…</div>
+          ) : plans.length === 0 ? (
+            <div role="alert" className="text-xs text-slate-500 p-6 text-center space-y-2">
+              <p>{plansError ? "Plans could not be loaded. Please try again." : "No plans are available right now. Please try again shortly."}</p>
+              <button type="button" onClick={() => void reloadPlans()} className="font-bold text-blue-600 hover:underline">Retry loading plans</button>
+            </div>
           ) : !pickPlan && plan ? (
             <div className="p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/60 flex items-center justify-between gap-3">
               <div className="min-w-0">

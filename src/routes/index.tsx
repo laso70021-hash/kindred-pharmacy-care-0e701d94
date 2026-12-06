@@ -30,8 +30,8 @@ function Home() {
   const navigate = useNavigate();
   const { user, isSuperAdmin } = useAuth();
   const { data: plans = [] } = useQuery({
-    queryKey: ["subscription-plans"],
-    queryFn: () => PharmacyService.getPlans(),
+    queryKey: ["public-subscription-plans"],
+    queryFn: () => PharmacyService.getPlans({ publicOnly: true }),
   });
 
   const openDashboard = () => {

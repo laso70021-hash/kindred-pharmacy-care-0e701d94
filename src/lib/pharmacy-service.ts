@@ -138,12 +138,19 @@ export class PharmacyService {
   // ==========================================
   // 1. PLANS & ENTITLEMENTS
   // ==========================================
-  static async getPlans(): Promise<SubscriptionPlan[]> {
+  static async getPlans(options?: { publicOnly?: boolean }): Promise<SubscriptionPlan[]> {
     try {
-      const { data, error } = await cloudhike
+      const { data, error } = options?.publicOnly ? await (async () => {
+        const response = await fetch('/api/public/plans', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        const result = await response.json();
+        if (!response.ok || result.error || !Array.isArray(result.data)) throw new Error('Plans could not be loaded. Please try again.');
+        return { data: result.data, error: null };
+      })() : await cloudhike
         .from('subscription_plans')
         .select('*')
         .order('display_order', { ascending: true });
+
+      if (error) throw new Error(error.message);
 
       if (!error && data && data.length > 0) {
         return data.map((d: any) => {
@@ -197,6 +204,7 @@ export class PharmacyService {
       }
     } catch (e) {
       console.warn('Failed to load plans from CloudHike:', e);
+      throw new Error('Plans could not be loaded. Please try again.');
     }
     return [];
   }

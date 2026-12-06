@@ -105,6 +105,14 @@ configured CloudHike session endpoint; administrator secrets remain unused.
 
 ## Verification and deployment limits
 
+Registration and the public homepage load published pricing through
+`GET /api/public/plans`. This endpoint uses an anonymous read-only transaction
+and a fixed projection of active subscription plans. It accepts no query-driven
+table, column or write operation. Private quota configuration and tenant data
+remain outside this response. Administrative callers keep the authenticated
+catalogue path. Registration displays loading, unavailable and retry states
+instead of an empty plan grid, and requires a loaded plan before continuing.
+
 The read-only production contract audit matched all 136 inherited tables,
 675 functions, 1,363 columns, 626 constraints, 94 triggers and 258 RLS policies,
 including the full application dispatch catalogue. The Vercel production build,
