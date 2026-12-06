@@ -170,9 +170,36 @@ export async function handlePrimaryAuth(request: Request) {
     }
     if (body["action"] === "google") {
       if (!(await runtime.isActive())) throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
-      const start = await runtime.google().start();
+      const start = await (
+        runtime.usesManagedGoogle ? runtime.managedGoogle() : runtime.google()
+      ).start();
       headers.append("Set-Cookie", cookie(OAUTH, start.binding, request, 600));
       return Response.json({ url: start.url }, { headers });
+    }
+    if (body["action"] === "cloudhike_google") {
+      const identity = await runtime
+        .managedGoogle()
+        .complete(
+          String(body["state"] ?? ""),
+          cookieValue(request, OAUTH),
+          String(body["token"] ?? ""),
+        );
+      const result = await runtime.sessions.google(identity.subject);
+      headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
+      headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));
+      return Response.json(
+        {
+          user: result.user,
+          csrf: result.csrf,
+          method: "google",
+          bootstrap: await runtime.permissions.bootstrap({
+            ...result.user,
+            version: "",
+            method: "google",
+          }),
+        },
+        { headers },
+      );
     }
     const csrf = request.headers.get("x-afyadawa-csrf") ?? "";
     const actor = await runtime.sessions.authenticate(token, csrf);

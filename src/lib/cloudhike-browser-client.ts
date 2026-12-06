@@ -1,6 +1,6 @@
-import { reportPerformance } from './performance-browser';
+import { reportPerformance } from "./performance-browser";
 import { createCloudhikeDataClient } from "./cloudhike-query-client";
-import { authStartupRead } from './auth-startup';
+import { authStartupRead } from "./auth-startup";
 import { startLoginTiming, loginTiming } from "./local-login-timing";
 import { setNativeBootstrap } from "./native-auth-bootstrap";
 // CloudHike native backend client.
@@ -43,6 +43,18 @@ function current(): Promise<Session | null> {
   return currentRequest;
 }
 async function loadCurrent() {
+  const callback = new URL(location.href);
+  if (callback.searchParams.has("native_google")) {
+    const state = callback.searchParams.get("native_google");
+    const token = new URLSearchParams(callback.hash.slice(1)).get("token");
+    callback.searchParams.delete("native_google");
+    callback.hash = "";
+    history.replaceState(null, "", callback.pathname + callback.search);
+    if (!token) throw new Error("Google sign-in was not completed. Please try again.");
+    const result = await authCall({ action: "cloudhike_google", state, token });
+    if (result.error) throw new Error(result.error.error);
+    return applySession(result.data);
+  }
   const verification = new URLSearchParams(location.hash.slice(1)).get("native_verify");
   if (verification) {
     const result = await authCall({ action: "verify_email", token: verification });
@@ -53,7 +65,14 @@ async function loadCurrent() {
   const r = await authCall();
   return applySession(r.data);
 }
-function applySession(data: any) {
+function applySession(
+  data: {
+    user: { id: string; email: string };
+    csrf: string;
+    method?: string;
+    bootstrap?: Parameters<typeof setNativeBootstrap>[1];
+  } | null,
+) {
   if (data) {
     csrf = data.csrf;
     setNativeBootstrap(data.user.id, data.bootstrap);
@@ -87,11 +106,13 @@ async function query(input: CloudQuery | Record<string, unknown>) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-afyadawa-csrf": csrf },
       body: JSON.stringify(input),
-      ...(input.kind === 'table' && input.operation === 'SELECT' ? {signal:AbortSignal.timeout(25000)} : {}),
+      ...(input.kind === "table" && input.operation === "SELECT"
+        ? { signal: AbortSignal.timeout(25000) }
+        : {}),
     });
     const result = await r.json();
-    reportPerformance('API',performance.now()-began);
-    reportPerformance('API_ERROR',result.error?1:0);
+    reportPerformance("API", performance.now() - began);
+    reportPerformance("API_ERROR", result.error ? 1 : 0);
     loginTiming("data", {
       operation: input.name ?? input.table ?? input.kind,
       durationMs: Math.round(performance.now() - began),
@@ -99,7 +120,7 @@ async function query(input: CloudQuery | Record<string, unknown>) {
     });
     return result;
   } catch (error) {
-    reportPerformance('API_ERROR',1);
+    reportPerformance("API_ERROR", 1);
     return {
       data: null,
       error: {
@@ -110,31 +131,55 @@ async function query(input: CloudQuery | Record<string, unknown>) {
   }
 }
 const dataClient = createCloudhikeDataClient(query);
-export const nativeChatPresence = (buyer: string, supplier: string, side: 'buyer'|'supplier', leave = false) => query({kind:'presence',buyer,supplier,side,leave});
+export const nativeChatPresence = (
+  buyer: string,
+  supplier: string,
+  side: "buyer" | "supplier",
+  leave = false,
+) => query({ kind: "presence", buyer, supplier, side, leave });
 
 export const nativeAuth = {
-  async signUp(values: { email: string; password: string; options?: { data?: Record<string, unknown> } }) {
+  async signUp(values: {
+    email: string;
+    password: string;
+    options?: { data?: Record<string, unknown> };
+  }) {
     try {
-      return await authCall({ action: "signup", email: values.email, password: values.password,
-        fullName: values.options?.data?.['full_name'], registration: values.options?.data?.['registration'] });
-    } catch (error) { return { data: { user: null, session: null }, error }; }
+      return await authCall({
+        action: "signup",
+        email: values.email,
+        password: values.password,
+        fullName: values.options?.data?.["full_name"],
+        registration: values.options?.data?.["registration"],
+      });
+    } catch (error) {
+      return { data: { user: null, session: null }, error };
+    }
   },
   async resetPasswordForEmail(email: string) {
-    try { return await authCall({ action: "request_reset", email }); }
-    catch (error) { return { data: null, error }; }
+    try {
+      return await authCall({ action: "request_reset", email });
+    } catch (error) {
+      return { data: null, error };
+    }
   },
   async updateUser(values: { password: string }) {
     try {
       const fragment = new URLSearchParams(location.hash.slice(1));
       const token = fragment.get("native_reset") ?? fragment.get("native_setup");
-      const result = await authCall(token ? { action: "reset_password", token, password: values.password }
-        : { action: "update_password", password: values.password });
+      const result = await authCall(
+        token
+          ? { action: "reset_password", token, password: values.password }
+          : { action: "update_password", password: values.password },
+      );
       if (result.error) return { data: { user: null }, error: result.error };
       applySession(result.data);
       if (token) history.replaceState(null, "", location.pathname + location.search);
-      listeners.forEach(fn => fn("SIGNED_IN", session));
+      listeners.forEach((fn) => fn("SIGNED_IN", session));
       return { data: { user: session?.user }, error: null };
-    } catch (error) { return { data: { user: null }, error }; }
+    } catch (error) {
+      return { data: { user: null }, error };
+    }
   },
   async getSession() {
     try {
@@ -154,7 +199,9 @@ export const nativeAuth = {
     listeners.add(callback);
     void current()
       .then((s) => callback("INITIAL_SESSION", s))
-      .catch(() => { /* A connection failure does not mean the session ended. The caller can retry. */ });
+      .catch(() => {
+        /* A connection failure does not mean the session ended. The caller can retry. */
+      });
     return {
       data: {
         subscription: {
@@ -240,7 +287,4 @@ export const cloudhike = {
       remove: (paths: string[]) => query({ kind: "storage", action: "remove", bucket, paths }),
     }),
   },
-
 } as unknown as CloudHikeClient<Database>;
-
-

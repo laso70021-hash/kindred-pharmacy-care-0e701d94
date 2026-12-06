@@ -1,5 +1,11 @@
 # Production sign-in readiness — 6 December 2026
 
+**Superseded preflight notes.** Native CloudHike production setup is now active;
+see [the completed production cutover and Vercel environment instructions](cloudhike-production-cutover.md).
+The observations below describe the earlier pre-cutover state, not the current
+production database. The public Vercel site still needs the final production
+environment imported and a redeployment.
+
 Verified site: `https://kindred-pharmacy-care-0e701d94.vercel.app`.
 
 The public native authentication endpoint returned HTTP 503 with code

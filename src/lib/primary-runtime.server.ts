@@ -7,6 +7,7 @@ import { nativeStaffInvitations } from "./native-staff-invitations.server";
 import { sendAppEmail } from "./resend.server";
 import { nativeAccounts } from "./native-accounts.server";
 import { primaryConnectionParameters } from "./primary-database-options";
+import { createCloudhikeGoogle } from "./cloudhike-google.server";
 
 // Vite reloads server modules while editing; retain bounded pools rather than
 // opening another set of database connections on every hot reload.
@@ -110,6 +111,17 @@ export function primaryRuntime(request: Request) {
     accounts: nativeAccounts({ db, project, identityKey, lookupKey, origin, send: sendAppEmail }),
     staffInvitations: () =>
       nativeStaffInvitations({ db, project, identityKey, lookupKey, origin, send: sendAppEmail }),
+    managedGoogle() {
+      return createCloudhikeGoogle({
+        db: database,
+        origin,
+        url: process.env["CLOUDHIKE_AUTH_URL"] ?? "",
+        publishableKey: process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"] ?? "",
+      });
+    },
+    usesManagedGoogle: Boolean(
+      process.env["CLOUDHIKE_AUTH_URL"] && process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"],
+    ),
     google() {
       return createPrimaryGoogle({
         db: database,

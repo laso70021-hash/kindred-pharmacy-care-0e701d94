@@ -1,0 +1,111 @@
+# CloudHike production setup — 6 December 2026
+
+The required CloudHike project is `8d809c8f-b170-4bad-a3e9-bdd6a330a550`.
+Its production native backend is active. Development remains a separate
+environment; no development database restore was applied to production.
+
+## Data preservation
+
+Production's existing provider account tables, replica and continuity schemas
+were preserved. The native schema was built separately in empty namespaces.
+An explicit record reconciliation retained production-only records and current
+operational changes, including the previously authorized demo-order removal.
+Existing passwords, business identities and Google subject mappings were retained.
+Development sessions, reset links and OAuth requests were not imported.
+
+Verified native records include 3 businesses, 16 accounts, 8 branches, 865 POS
+sales and payments, 2,394 products, 2,391 batches and 7 wholesale orders.
+Recorded POS sales total TZS 2,480,140. The deleted `WO-261203-DC20F` demo order
+was excluded. These are cutover verification totals, not permanent application
+constants.
+
+A checksum-verified private backup is retained both locally and in production
+storage. The backup checksum is
+`fc83f8db3eed65b33c173c8fd8790f721469dc6fbd5a33739ad7c4cecaa53dde`.
+All 36 private files were copied to a new versioned prefix and verified by
+read-back checksums. Existing objects were not overwritten or removed.
+Anonymous backup downloads returned HTTP 403.
+
+## Schema and migration lineage
+
+`cloudhike/migrations/production/0001_native_baseline.generated.sql` is generated
+by `scripts/generate-production-schema.mjs`. It contains schema definitions,
+not business data or credentials. Its checksum is
+`655001d417b1f3d78d48896aaaeb3809640a5b5eb2c25375a25fcd2d3b918fef`.
+Original migrations remain byte-preserved. Production's
+`afyadawa_primary.production_cutovers` ledger records the baseline, backup,
+verification evidence and inherited source migration lineage. Development-only
+historical migrations were not replayed by falsifying an environment marker.
+The applied generated baseline also preserves source function-body whitespace
+and line endings. Do not run a formatter on this applied migration.
+
+Reconciliation tools refuse a populated native destination, a changed source
+snapshot, mismatched checksums or an unverified private backup. Application
+activation follows a dry run, record read-back, constraint validation, storage
+verification and authorization/transaction tests. Business triggers are enabled
+and normal RLS remains enforced. The existing production mirror namespaces are
+retained as a frozen archive; the application dispatches to native tables.
+
+## Vercel environment
+
+The private upload file is `.env.vercel.production` in the repository directory.
+It is ignored by Git. Export it with:
+
+```powershell
+node --env-file=.env.local scripts/export-vercel-production-env.mjs
+```
+
+Application credentials are copied from `.env.local`. The managed Auth URL and
+publishable key come from this project's production CloudHike environment.
+The exporter verifies the separate production target and active migration gate.
+It excludes development connection strings and does not print secret values.
+
+Import this file into the Vercel project's **Production** environment and deploy
+the latest `main` commit again. The canonical application origin is
+`https://kindred-pharmacy-care-0e701d94.vercel.app`, without a trailing slash.
+Keep development and local-preview flags at `0`. Do not upload `.env.local` or
+the earlier `.env.vercel.production.draft`.
+
+## Google sign-in
+
+Google OAuth credentials remain managed in CloudHike's Auth Providers settings.
+Vercel uses `CLOUDHIKE_AUTH_URL` and `CLOUDHIKE_AUTH_PUBLISHABLE_KEY` server-side
+to connect to that configuration. It does not need the managed Google client
+secret or CloudHike's Auth admin secret.
+
+CloudHike must allow the production site's origin under **Sites users can
+return to**. The provider callback remains CloudHike's own `/callback/google`.
+The application receives the handoff at `/auth?native_google=…`, removes its
+short-lived token from the URL immediately and exchanges it for the existing
+HTTP-only native session. Single-use state and a separate HTTP-only binding
+cookie protect the exchange. The server verifies the CloudHike session and
+resolves its Google subject from provider-owned tables. Only the pre-existing
+native Google mapping can authorize an application account. Email matching
+does not grant an account or role.
+
+## Verification and deployment limits
+
+The read-only production contract audit matched all 136 inherited tables,
+675 functions, 1,363 columns, 626 constraints, 94 triggers and 258 RLS policies,
+including the full application dispatch catalogue. The Vercel production build,
+TypeScript and targeted lint passed. Production account/HTTP verification passed
+40 checks. The full UI/unit run passed 602 tests and skipped 41; one existing
+import-screen query-loading test timed out under local resource pressure and
+passed with all five tests in its isolated rerun (603 distinct tests passed
+across the run and retry).
+
+Production rollback suites cover dashboard tenant/branch/cost scope, optional
+prescription checkout, supplier POS/payment/FIFO, order receiving, role refresh,
+procurement approvals and retry/idempotency. Account checks cover signup,
+confirmation, recovery, passwords, sessions, CSRF, invitations and permission
+boundaries; email delivery is stubbed. Managed Google handoff tests stub the
+provider session response while exercising the real database and HTTP handler.
+The real CloudHike Google start endpoint was separately verified to redirect to
+Google. A complete interactive Google login requires the account owner.
+
+The production runtime was verified through its real connection pool: anonymous
+session reads return HTTP 401 `INVALID_SESSION`, rather than a configuration
+503. The public Vercel deployment still requires environment import and
+redeployment; a correct private environment file does not change Vercel settings
+automatically. No email messages or paid model requests were sent during these
+checks. UI markup and design are unchanged.

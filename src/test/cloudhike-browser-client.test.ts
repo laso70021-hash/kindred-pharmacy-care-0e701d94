@@ -38,8 +38,33 @@ it("sends scoped queries and private uploads through same-origin CloudHike sessi
   });
 });
 afterEach(() => {
+  history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
   vi.resetModules();
+});
+it("exchanges a managed Google callback once and clears the provider token before the request", async () => {
+  history.replaceState(null, "", "/auth?native_google=flow-state#token=provider-secret");
+  const fetch = vi.fn(async (_input: RequestInfo | URL, options?: RequestInit) => {
+    expect(location.hash).toBe("");
+    expect(location.search).toBe("");
+    expect(JSON.parse(String(options?.body))).toEqual({
+      action: "cloudhike_google",
+      state: "flow-state",
+      token: "provider-secret",
+    });
+    return Response.json({
+      user: { id: "existing-user", email: "owner@example.invalid" },
+      csrf: "native-csrf",
+      method: "google",
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const [a, b] = await Promise.all([cloudhike.auth.getSession(), cloudhike.auth.getSession()]);
+  expect(a.data.session?.user.id).toBe("existing-user");
+  expect(b.data.session?.user.id).toBe("existing-user");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem("token")).toBeNull();
 });
 it("shares concurrent session hydration without caching future authentication checks", async () => {
   let finish: () => void = () => {};
