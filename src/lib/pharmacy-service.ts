@@ -47,7 +47,8 @@ import {
   WsSale,
   WsExpense
 } from '@/lib/pharmacy-types';
-import type { WorkspaceRole, StaffRole } from './workspace';
+import type { StaffRole } from './workspace';
+import { resolveWorkspaceRole } from './workspace';
 import { formatDateDeterministic } from './utils';
 import { effectiveStatus, yearlyPrice } from './billing';
 import type { EntryModule, EntryRow, EntryReferences } from './entry-model';
@@ -1203,6 +1204,10 @@ export class EntryService {
     return { categories: categories ?? [], suppliers: suppliers ?? [], branches: branches ?? [], products: products ?? [] };
   }
   static async references(pid: string,module?:EntryModule): Promise<EntryReferences> {
+    if(module==='branches'){
+      const {data,error}=await cloudhike.rpc('branch_manager_choices',{_pharmacy:pid});fail(error);
+      return {manager_id:data??[]};
+    }
     if(module==='staff'){
       const branches=await WorkspaceService.getBranches(pid);
       return {branch_codes:branches.filter(b=>b.code).map(b=>({value:b.code,label:`${b.name} (${b.code})`}))};
@@ -1219,6 +1224,9 @@ export class EntryService {
     };
   }
   static async save(pid: string,module: EntryModule,row: EntryRow,id?: string): Promise<string> {
+    if(module==='branches'){
+      const {data,error}=await cloudhike.rpc('save_branch_details',{_pharmacy:pid,_row:row,_id:id??null});fail(error);return String(data);
+    }
     const { data,error } = await cloudhike.rpc('save_business_entry',{_pharmacy:pid,_module:module,_row:row,_id:id ?? null}); fail(error);
     if(!id&&row['email']&&(module==='staff'||module==='suppliers'))try{await sendRecordEmail({data:{kind:module==='staff'?'pharmacy_invites':'suppliers',id:String(data),invite:module==='staff'}});}catch(e){toast.error(e instanceof Error?e.message:'Record saved; email failed. Use Send email to retry.');}
     return String(data);
@@ -1433,10 +1441,7 @@ export class WorkspaceService {
 
     const workspaces = (rows || [])
       .map((d: any): Workspace | null => {
-        let role: WorkspaceRole | null = null;
-        if (d.owner_id === userId) role = 'owner';
-        else if (roleByPharmacy.has(d.id)) role = roleByPharmacy.get(d.id) as StaffRole;
-        else if (isAdmin) role = 'admin';
+        const role = resolveWorkspaceRole(userId,d.owner_id,isAdmin,roleByPharmacy.get(d.id) as StaffRole|undefined);
         if (!role) return null;
         const plan = d.subscription_plans || {};
         return {

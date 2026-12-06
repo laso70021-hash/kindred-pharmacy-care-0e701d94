@@ -191,8 +191,8 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
     }
   };
   const refsQuery = useQuery({
-    queryKey: ["entry-refs", ws.id],
-    queryFn: () => EntryService.references(ws.id),
+    queryKey: ["entry-refs", ws.id, module],
+    queryFn: () => EntryService.references(ws.id,module),
   });
   const existingQuery = useQuery({
     queryKey: ["entry", ws.id, module],

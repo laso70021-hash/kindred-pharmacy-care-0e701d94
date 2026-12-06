@@ -26,6 +26,7 @@ try {
     "cloudhike-supplier-pos.sql",
     "cloudhike-receiving-orders.sql",
     "cloudhike-role-refresh.sql",
+    "cloudhike-branch-manager.sql",
     "procurement-approval.sql",
     "procurement-order-handoff.sql",
   ];

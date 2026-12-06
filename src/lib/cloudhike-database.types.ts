@@ -4140,6 +4140,10 @@ export type Database = {
       authorize_order_document: { Args: { _order: string; _type: string }; Returns: Json };
       blind_handover_candidates: { Args: { _shift: string }; Returns: Json };
       blind_shift_context: { Args: { _pharmacy: string; _branch?: string }; Returns: Json };
+      branch_manager_choices: {
+        Args: { _pharmacy: string };
+        Returns: { value: string; label: string }[];
+      };
       bump_wholesale_revision: { Args: { [key: string]: never }; Returns: string };
       business_access_snapshot: { Args: { _pharmacy: string }; Returns: Json };
       business_chat_heartbeat: {
@@ -4998,6 +5002,10 @@ export type Database = {
       };
       save_access_profile: {
         Args: { _pharmacy: string; _name: string; _permissions: string[]; _id?: string };
+        Returns: string;
+      };
+      save_branch_details: {
+        Args: { _pharmacy: string; _row: Json; _id?: string };
         Returns: string;
       };
       save_business_entry: {

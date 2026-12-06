@@ -71,6 +71,7 @@ import type { RestockPrefill } from '@/lib/supplier-match';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
 import { hasPermission, hasCovloAccess } from '@/lib/access';
+import { accessibleWorkspaceTab } from '@/lib/workspace-navigation';
 
 const sub = () => () => {};
 
@@ -115,7 +116,6 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
     if(item.id==='rx-capture')return (ws.role==='owner'||ws.role==='admin')&&hasPermission(ws,'documents.view',ws.active_branch_id??null);
     if(item.id==='billing')return ws.role==='owner';
     if(item.id==='sales-reports')return dailyCapabilities(ws,ws.active_branch_id??null).sales;
-    if(ws.business_type==='pharmacy' && !['owner','admin','manager'].includes(ws.role) && ['reports','sales-reports','payments','expenses','ai-reports'].includes(item.id))return false;
     if(item.id==='covlo')return hasCovloAccess(ws);
     if(!ws.access)return item.show;
     const organization=['settings','expenses','ai-reports'].includes(item.id)||ws.business_type==='supplier'&&['orders','payments','reports','messages','invoices','demand'].includes(item.id);
@@ -177,6 +177,12 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
   ].filter(permittedModule);
   const nav = ws.business_type === 'supplier' ? supplierNav : pharmacyNav;
   const sidebarNav = nav;
+  // Custom profiles need not include the default dashboard. Reconcile the open
+  // module after branch or access changes without granting any new permission.
+  const accessibleTab = accessibleWorkspaceTab(tab, nav);
+  useEffect(() => {
+    if (scope.ready && accessibleTab && accessibleTab !== tab) setTabRaw(accessibleTab);
+  }, [scope.ready, accessibleTab, tab]);
 
   const navigation = (collapsed = false) => (
       <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">

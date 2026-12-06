@@ -6,6 +6,11 @@ import { hasPermission } from './access';
 
 export type StaffRole = 'manager' | 'pharmacist' | 'cashier' | 'accountant' | 'inventory_manager' | 'delivery_rider';
 export type WorkspaceRole = 'owner' | 'admin' | StaffRole;
+export function resolveWorkspaceRole(userId:string,ownerId:string|null,isAdmin:boolean,membershipRole:StaffRole|undefined):WorkspaceRole|null {
+  if(ownerId===userId)return 'owner';
+  if(isAdmin)return 'admin';
+  return membershipRole??null;
+}
 
 export const STAFF_ROLES: { value: StaffRole; label: string; description: string }[] = [
   { value: 'manager', label: 'Branch Manager', description: 'Runs branches, stock, sales and expenses' },

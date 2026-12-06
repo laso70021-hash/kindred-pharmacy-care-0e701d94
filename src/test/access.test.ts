@@ -66,6 +66,15 @@ describe("configured access", () => {
     const { access, ...missing } = ws;
     expect(hasPermission(missing, "inventory.view")).toBe(false);
   });
+  it('matches the pharmacy reconciliation gate and supports explicitly authorized finance roles',()=>{
+    const finance={...ws,role:'accountant' as const,access:{...ws.access!,permissions:['sales.history','prices.selling','reports.finance','reports.view']}};
+    expect(hasPermission(finance,'reports.view')).toBe(false);
+    expect(hasPermission(finance,'sales.history')).toBe(false);
+    const authorized={...finance,access:{...finance.access,permissions:[...finance.access.permissions,'shifts.finance']}};
+    expect(hasPermission(authorized,'reports.view')).toBe(true);
+    expect(hasPermission(authorized,'sales.history')).toBe(true);
+    expect(hasPermission({...authorized,assigned_branch_ids:[]},'sales.history')).toBe(false);
+  });
 });
 
 it("supplier sales follow assigned permissions and warehouse scope, while dispensing stays unavailable",()=>{

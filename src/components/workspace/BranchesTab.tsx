@@ -8,16 +8,22 @@ import { EntryForm } from './EntryForm';
 import { BrandingService, EntryService, WorkspaceService } from '@/lib/pharmacy-service';
 import type { Workspace, WsBranch } from '@/lib/pharmacy-types';
 import { can, limitLabel, limitReached } from '@/lib/workspace';
+import { hasAnyPermission, hasPermission } from '@/lib/access';
+import { isReadOnly } from '@/lib/workspace';
 import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
 
 export function BranchesTab({ ws }: { ws: Workspace }) {
   const pid = ws.id;
   const qc = useQueryClient();
-  const editable = can(ws, 'manageBranches', ws.status);
+  const editable = ws.access ? hasAnyPermission(ws,'branches.manage') && !isReadOnly(ws.status,ws.role) : can(ws, 'manageBranches', ws.status);
+  const canCreate = ws.access ? hasPermission(ws,'branches.create',null,true) : editable;
+  const organizationEditable = ws.access ? hasPermission(ws,'branches.manage',null,true) : editable;
   const { data: branches = [], isLoading } = useQuery({ queryKey: ['ws', pid, 'branches'], queryFn: () => WorkspaceService.getBranches(pid) });
   const { data: products = [] } = useQuery({ queryKey: ['ws', pid, 'products'], queryFn: () => WorkspaceService.getProducts(pid) });
-  const { data: entryRows = [] } = useQuery({ queryKey: ['entry', pid, 'branches'], queryFn: () => EntryService.list(pid, 'branches') });
-  const { data: refs = {} } = useQuery({ queryKey: ['entry-refs', pid], queryFn: () => EntryService.references(pid) });
+  const entriesQuery = useQuery({ queryKey: ['entry', pid, 'branches'], queryFn: () => EntryService.list(pid, 'branches'), enabled:editable||canCreate });
+  const entryRows = entriesQuery.data ?? [];
+  const refsQuery = useQuery({ queryKey: ['entry-refs', pid, 'branches', ws.access?.revision], queryFn: () => EntryService.references(pid,'branches'), enabled:editable||canCreate });
+  const refs = refsQuery.data ?? {manager_id:[]};
   const { data: logos } = useQuery({ queryKey: ['logos', pid], queryFn: () => BrandingService.getLogoUrls(pid) });
   const [editing, setEditing] = useState<Partial<WsBranch> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +52,7 @@ export function BranchesTab({ ws }: { ws: Workspace }) {
         title="Branches"
         subtitle={`Main shop and other branches · ${limitLabel(branches.length, ws.limits.max_branches)} on the ${ws.plan_name} plan`}
         action={
-          editable && (
+          canCreate && (
             <button className={primaryBtn} disabled={full} onClick={() => setEditing({})} title={full ? 'Upgrade your plan to add more branches' : undefined}>
               <Plus className="w-3.5 h-3.5" /> Add branch
             </button>
@@ -95,17 +101,17 @@ export function BranchesTab({ ws }: { ws: Workspace }) {
               <div className="text-xs font-bold text-slate-700 bg-slate-50 rounded-lg px-3 py-2 border border-slate-200/80">
                 {unitsAt(b.id).toLocaleString()} units in stock
               </div>
-              {editable && (
+              {can({...ws,active_branch_id:b.id},'manageBranches',ws.status) && (
                 <div className="flex flex-wrap gap-2">
                   <button className={ghostBtn} disabled={busy} onClick={() => setEditing(b)}>
                     <Pencil className="w-3 h-3" /> Edit
                   </button>
-                  {!b.is_main && b.is_active && (
+                  {organizationEditable && !b.is_main && b.is_active && (
                     <button className={ghostBtn} disabled={busy} onClick={() => void run(() => WorkspaceService.setMainBranch(pid, b.id), `${b.name} is now the main branch`)}>
                       <Star className="w-3 h-3" /> Make main
                     </button>
                   )}
-                  {!b.is_main && (
+                  {organizationEditable && !b.is_main && (
                     <button
                       className={ghostBtn}
                       disabled={busy}
@@ -121,7 +127,7 @@ export function BranchesTab({ ws }: { ws: Workspace }) {
         </div>
       )}
 
-      {editing && <EntryForm module="branches" initial={editing.id ? entryRows.find(r=>r.id===editing.id) : undefined} references={refs} existing={entryRows} onClose={()=>setEditing(null)} onSave={async row=>{await EntryService.save(pid,'branches',row,editing.id);refresh();void qc.invalidateQueries({queryKey:['entry',pid]});void qc.invalidateQueries({queryKey:['entry-refs',pid]});}} />}
+      {editing && (refsQuery.isError || entriesQuery.isError ? <Modal title="Branches" onClose={()=>setEditing(null)}><p role="alert">{errorText(refsQuery.error ?? entriesQuery.error)}</p><button className={ghostBtn} onClick={()=>{void refsQuery.refetch();void entriesQuery.refetch();}}>Try again</button></Modal> : refsQuery.isPending || entriesQuery.isPending ? <Modal title="Branches" onClose={()=>setEditing(null)}><p role="status">Loading branch details…</p></Modal> : <EntryForm module="branches" initial={editing.id ? entryRows.find(r=>r.id===editing.id) : undefined} references={refs} existing={entryRows} onClose={()=>setEditing(null)} onSave={async row=>{await EntryService.save(pid,'branches',row,editing.id);refresh();void qc.invalidateQueries({queryKey:['entry',pid]});void qc.invalidateQueries({queryKey:['entry-refs',pid]});}} />)}
 
     </div>
   );

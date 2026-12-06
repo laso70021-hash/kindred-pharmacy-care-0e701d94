@@ -71,15 +71,13 @@ export function dashboardPeriod(
 export function dailyCapabilities(ws: Workspace, branch: string | null) {
   const supplier = ws.business_type === "supplier";
   const at = supplier ? null : branch;
-  const financialRole =
-    supplier || ws.role === "owner" || ws.role === "admin" || ws.role === "manager";
   const pos =
     hasPermission(ws, "sales.history", branch) && hasPermission(ws, "prices.selling", branch);
   const wholesale =
     supplier &&
     hasPermission(ws, "procurement.view", null) &&
     hasPermission(ws, "prices.selling", null);
-  const sales = financialRole && (pos || wholesale);
+  const sales = pos || wholesale;
   return {
     sales,
     team:

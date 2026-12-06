@@ -103,6 +103,11 @@ it("hides recorded financial totals from cashiers and operational staff", () => 
   ).toMatchObject({ sales: false, team: false, rider: true });
   expect(dailyCapabilities({ ...base, role: "cashier" }, "other").sales).toBe(false);
 });
+it('uses assigned finance permissions for accountant dashboards instead of a role-name whitelist',()=>{
+ const ws={business_type:'pharmacy',status:'active',role:'accountant',assigned_branch_ids:['b'],access:{permissions:['sales.history','prices.selling','reports.finance','shifts.finance'],branch_permissions:{},organization_access:false}} as unknown as Workspace;
+ expect(dailyCapabilities(ws,'b')).toMatchObject({sales:true,team:true});
+ expect(dailyCapabilities(ws,'other')).toMatchObject({sales:false,team:false});
+});
 it("counts every order as one customer including repeat customers and anonymous walk-ins", () => {
   const sale = (id: string, userId: string, total: number, customerId: string | null) =>
     ({ id, userId, total, customerId }) as DailySale;

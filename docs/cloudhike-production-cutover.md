@@ -163,3 +163,31 @@ targeted lint. Seven production transaction suites passed with fixture writes
 rolled back, covering dashboard scope, prescription checkout, supplier POS,
 receiving, role refresh and procurement approval/handoff. No migration, role
 grant, source-record correction, email or model request was required.
+
+## Workspace access and branch managers — 6 December 2026
+
+Platform administration now takes precedence over a legacy staff membership in
+another business; owning a business still opens the owner workspace. A custom
+profile without dashboard access opens its first permitted module. Branch or
+profile changes reconcile the open module against the new permissions.
+
+The browser mirrors the existing pharmacy reconciliation gate for history and
+finance reports. Explicitly authorized finance staff can open Sales without a
+manager-only UI restriction. Tenant, branch, override and organization checks
+remain enforced by SQL; no user assignments or profile permissions were reset.
+
+Branch forms and branch imports load manager choices independently of inventory
+and the full staff directory. Choices contain only active business managers'
+IDs and names. The form waits for its lookups and existing values before editing,
+and failed lookups offer retry. Saving uses a scoped branch transaction; creation
+and changing the main branch remain organization operations. Role assignment
+still belongs to staff access management, not the manager dropdown.
+
+Forward migrations 0050–0053 were applied with their original bytes and ledger
+entries in development and production. Contracts were regenerated through
+`npm run types:cloudhike`. Read-only production verification compared 11,118
+permission decisions across 20 actor/business combinations and checked manager
+lookups. UI/unit coverage includes all six staff roles, owners and administrators.
+Eight production suites passed with fixture changes rolled back, including ten
+new manager-choice and branch-edit boundary checks. Business, user and transaction
+totals remained unchanged. No email messages or model calls were sent.
