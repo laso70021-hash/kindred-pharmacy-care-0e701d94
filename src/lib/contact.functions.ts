@@ -10,51 +10,49 @@ const schema = z.object({
 });
 
 const OWNER = "info@swahivo.com";
-const FROM = "Afyadawa <info@swahivo.com>";
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-async function sendResend(key: string, body: Record<string, unknown>) {
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    console.error(`Resend failed [${res.status}]: ${text}`);
-    throw new Error(`Email failed [${res.status}]: ${text}`);
-  }
-}
-
-/** Saves a homepage contact message, emails the Afyadawa team and confirms to the sender (Resend). */
+/** Saves a homepage contact message and uses the shared server email transport. */
 export const submitContact = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => schema.parse(input))
   .handler(async ({ data }) => {
-    const {getRequest}=await import('@tanstack/react-start/server');
-    const {primaryRuntime}=await import('./primary-runtime.server');
-    const runtime=primaryRuntime(getRequest());
-    if(!await runtime.isActive())throw new Error('Contact service is unavailable');
-    await runtime.db.begin(async tx=>{
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { primaryRuntime } = await import("./primary-runtime.server");
+    const runtime = primaryRuntime(getRequest());
+    if (!(await runtime.isActive())) throw new Error("Contact service is unavailable");
+    const contactId = crypto.randomUUID();
+    await runtime.db.begin(async (tx) => {
       await tx`select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claim.role','anon',true),set_config('afyadawa.rpc_definer','off',true)`;
-      await tx`insert into public.contact_submissions(full_name,email,message,phone,business_name) values(${data.full_name},${data.email},${data.message},${data.phone||null},${data.business_name||null})`;
+      await tx`insert into public.contact_submissions(id,full_name,email,message,phone,business_name) values(${contactId},${data.full_name},${data.email},${data.message},${data.phone || null},${data.business_name || null})`;
     });
 
-    const key = process.env['RESEND_API_KEY'];
-    if (!key) throw new Error("RESEND_API_KEY is not configured");
+    const { sendAppEmail } = await import("./resend.server");
     const n = esc(data.full_name);
     const rows = [
-      ["Name", data.full_name], ["Email", data.email], ["Phone", data.phone || "—"],
+      ["Name", data.full_name],
+      ["Email", data.email],
+      ["Phone", data.phone || "—"],
       ["Business", data.business_name || "—"],
-    ].map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${k}</td><td><b>${esc(v!)}</b></td></tr>`).join("");
-    await sendResend(key, {
-      from: FROM, to: [OWNER], reply_to: data.email,
-      subject: `New contact message from ${data.full_name}`,
-      html: `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">New website message</h2><table>${rows}</table><p style="white-space:pre-wrap;background:#f1f5f9;padding:12px;border-radius:8px">${esc(data.message)}</p></div>`,
-    });
-    await sendResend(key, {
-      from: FROM, to: [data.email], reply_to: OWNER,
-      subject: "We received your message — Afyadawa",
-      html: `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">Thank you, ${n}</h2><p>We received your message and our team will contact you soon.</p><p>Call us: 0771 888 881 · 0674 766 586<br/>Email: ${OWNER}</p></div>`,
-    });
+    ]
+      .map(
+        ([k, v]) =>
+          `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${k}</td><td><b>${esc(v!)}</b></td></tr>`,
+      )
+      .join("");
+    await sendAppEmail(
+      OWNER,
+      `New contact message from ${data.full_name}`,
+      data.message,
+      `contact-owner:${contactId}`,
+      `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">New website message</h2><table>${rows}</table><p style="white-space:pre-wrap;background:#f1f5f9;padding:12px;border-radius:8px">${esc(data.message)}</p></div>`,
+      { replyTo: data.email },
+    );
+    await sendAppEmail(
+      data.email,
+      "We received your message — Afyadawa",
+      "We received your message and our team will contact you soon.",
+      `contact-confirm:${contactId}`,
+      `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">Thank you, ${n}</h2><p>We received your message and our team will contact you soon.</p><p>Call us: 0771 888 881 · 0674 766 586<br/>Email: ${OWNER}</p></div>`,
+    );
     return { ok: true };
   });

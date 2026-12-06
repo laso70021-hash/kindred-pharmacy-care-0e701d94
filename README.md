@@ -34,4 +34,10 @@ See [the CloudHike migration and order verification notes](docs/cloudhike-local-
 
 Run `npm test` for application regressions and `npm run test:cloudhike` for live development-backend checks. The latter refuses production targets, uses rollback-only operational fixtures and sends no email or model requests. See [the native backend cleanup](docs/cloudhike-native-backend-refactor-2026-12-06.md) for the migration paths and verification limits.
 
+Transactional email uses the existing CloudHike Email service through server-only
+`EMAIL_API_URL` and `EMAIL_API_KEY`. The complete private Vercel export is generated
+by `node scripts/export-vercel-production-env.mjs`; import `.env.vercel.production`
+into Production and redeploy. Keep it out of Git. The previous email transport
+remains a temporary fallback until these settings are present.
+
 The branch isolation and configurable staff-access implementation is documented in [the access audit](docs/branch-access-audit.md). Its database regression suite is `cloudhike/tests/branch-access.sql`; it runs in a transaction and rolls back its isolated fixtures.

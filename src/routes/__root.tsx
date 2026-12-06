@@ -16,6 +16,7 @@ import appCss from "../styles.css?url";
 import { AuthProvider } from "../hooks/useAuth";
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { retryModule } from '../lib/module-recovery';
 import { cleanupDevWorker } from '../lib/dev-worker-cleanup';
 
 function NotFoundComponent() {
@@ -59,8 +60,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
-              router.invalidate();
-              reset();
+              retryModule(error,()=>{void router.invalidate();reset();},()=>window.location.reload());
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >

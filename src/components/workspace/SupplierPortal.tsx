@@ -196,20 +196,22 @@ export function SupplierNotifications({ ws }: { ws: Workspace }) {
 }
 
 export function SupplierMessages({ ws }: { ws: Workspace }) {
-  const { data = [], isLoading } = useQuery({ queryKey: ['supplier-convos', ws.id], queryFn: () => SupplierPortalService.conversations(ws.id), refetchInterval: 15000 });
-  const { data: orders = [] } = useOrders(ws);
+  const {user}=useAuth();
+  const { data = [], isLoading, error, refetch } = useQuery({ queryKey: ['supplier-convos', ws.id, user?.id, ws.role, ws.access?.revision], queryFn: () => SupplierPortalService.conversations(ws.id), refetchInterval: 15000, enabled:!!user });
+  const { data: orders = [], error:ordersError, refetch:refetchOrders } = useOrders(ws);
   const [q, setQ] = useState(''); const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
   const extra = [...new Map(orders.filter((o) => !data.some((c) => c.buyerId === o.buyer_pharmacy_id)).map((o) => [o.buyer_pharmacy_id, o.buyer_name])).entries()];
   const list = data.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()));
   return <div className="space-y-4">
     <Header title="Messages" sub="Chat in real time with the pharmacies that order from you." />
+    {(error||ordersError)&&<div role="alert" className={`${cardCls} p-3 text-sm`}>Could not load messages or customer orders. <button type="button" className="font-semibold text-blue-600" onClick={()=>{void refetch();void refetchOrders();}}>Try again</button></div>}
     <div className={`${cardCls} p-3 max-w-2xl`}>
       <input className={inputCls} placeholder="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="divide-y divide-slate-100 mt-2">
         {list.map((c) => <li key={c.buyerId}><button onClick={() => setOpen({ id: c.buyerId, name: c.name })} className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg flex justify-between gap-3"><span className="min-w-0"><span className="block font-bold">{c.name}</span><span className="block text-xs text-slate-500 truncate">{c.last}</span></span><span className="text-[11px] text-slate-400 whitespace-nowrap">{new Date(c.at).toLocaleString()}</span></button></li>)}
         {extra.map(([id, name]) => <li key={id}><button onClick={() => setOpen({ id, name })} className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg flex items-center gap-2"><MessageCircle className="w-4 h-4 text-blue-600" /><span className="font-bold">{name}</span><span className="text-xs text-slate-500">Start a chat (has ordered from you)</span></button></li>)}
       </ul>
-      {list.length + extra.length === 0 && <Empty text={isLoading ? 'Loading…' : 'No conversations yet. Pharmacies can message you from Restock.'} />}
+      {!error && !ordersError && list.length + extra.length === 0 && <Empty text={isLoading ? 'Loading…' : 'No conversations yet. Pharmacies can message you from Restock.'} />}
     </div>
     {open && <WholesaleChat buyerId={open.id} supplierId={ws.id} side="supplier" myName={ws.name} partnerName={open.name} onClose={() => setOpen(null)} />}
   </div>;

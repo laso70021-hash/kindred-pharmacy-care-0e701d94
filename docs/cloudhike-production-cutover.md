@@ -191,3 +191,36 @@ lookups. UI/unit coverage includes all six staff roles, owners and administrator
 Eight production suites passed with fixture changes rolled back, including ten
 new manager-choice and branch-edit boundary checks. Business, user and transaction
 totals remained unchanged. No email messages or model calls were sent.
+
+## Supplier modules and CloudHike Email
+
+Market Demand normalizes native bigint aggregate strings before rendering and
+shows query errors with retry. Messages also displays lookup failures instead
+of treating a failed request as an empty inbox. Their query keys follow the
+caller/access revision. A module boundary preserves the workspace navigation if
+a lazy module fails. Both module and route retry reload a failed dynamic import,
+because React caches its rejected promise; ordinary render errors can reset.
+Normal page markup and styles are retained.
+
+Production module assets and the native supplier demand/message responses were
+checked separately. The demand response contains bigint strings, and the
+conversion/rendering and malformed-response cases are covered by UI tests.
+An interactive reproduction of the reported browser exception was not captured;
+the import-recovery fix addresses a concrete defect in the existing retry path.
+
+CloudHike Email is ready in the existing production project. The shared
+server-only sender now prefers `EMAIL_API_URL` and `EMAIL_API_KEY` for account
+verification, recovery, invitations, reports and contact confirmations. The
+homepage contact handler also uses this shared transport. Rate limits and failed
+or uncertain acceptance responses do not trigger automatic mail retries.
+Existing production delivery remains available during environment cutover.
+
+`scripts/export-vercel-production-env.mjs` copies the two CloudHike Email settings
+from the private production service capture into the ignored, complete
+`.env.vercel.production` file. Import it into Vercel Production and redeploy to
+activate CloudHike Email there. No credential values belong in Git or browser
+variables. Without `EMAIL_FROM`, CloudHike uses its project sender and replies go
+to the existing support address; a custom sender requires a verified domain.
+The authenticated service rejected an empty recipient list as expected. This
+validated connectivity without sending mail; actual recipient delivery was not
+tested. Email request/status handling and templates use mocked transport tests.

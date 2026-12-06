@@ -23,6 +23,15 @@ export const covloRoleBrief = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLE
 export const covloPrompts = (role: string) => (COVLO_ROLES[role] ?? COVLO_ROLES['customer']!).prompts;
 
 export type DemandRow = { product: string; strength: string; units_90d: number; units_30d: number; units_prev_30d: number; pharmacies: number; your_stock: number };
+/** Native Postgres bigint aggregates arrive as decimal strings. */
+export function demandRows(value:unknown):DemandRow[]{
+ if(!Array.isArray(value))throw new Error('Market demand response is unavailable. Please retry.');
+ return value.map(row=>{
+  if(!row||typeof row!=='object'||typeof row.product!=='string')throw new Error('Market demand response is unavailable. Please retry.');
+  const number=(key:string)=>{const v=row[key];const n=typeof v==='number'||typeof v==='string'&&v.trim()!==''?Number(v):NaN;if(!Number.isSafeInteger(n)||n<0)throw new Error('Market demand totals are unavailable. Please retry.');return n;};
+  return {product:row.product,strength:typeof row.strength==='string'?row.strength:'',units_90d:number('units_90d'),units_30d:number('units_30d'),units_prev_30d:number('units_prev_30d'),pharmacies:number('pharmacies'),your_stock:number('your_stock')};
+ });
+}
 /** Trend % vs previous 30 days, and next-month batch = recent 30-day demand grown by the trend (capped ±50%), minus stock on hand. */
 export function demandPlan(r: DemandRow) {
   const trend = r.units_prev_30d > 0 ? Math.round(((r.units_30d - r.units_prev_30d) / r.units_prev_30d) * 100) : r.units_30d > 0 ? 100 : 0;

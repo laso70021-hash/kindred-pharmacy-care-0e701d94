@@ -72,6 +72,7 @@ import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { InventoryBranchSelect } from './InventoryBranchSelect';
 import { hasPermission, hasCovloAccess } from '@/lib/access';
 import { accessibleWorkspaceTab } from '@/lib/workspace-navigation';
+import { WorkspaceModuleBoundary } from './WorkspaceModuleBoundary';
 
 const sub = () => () => {};
 
@@ -254,7 +255,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
             </div>)}
           {checkoutOpen&&<WorkspaceSubscriptionCheckout ws={ws} userId={userId} onClose={()=>setCheckoutOpen(false)}/>}
           <WorkspaceAccessFrame expired={ws.status==='expired'&&readOnly&&tab!=='billing'}>
-          {!scope.ready ? <p className="text-sm text-slate-500">Checking branch access…</p> : !nav.some(item=>item.id===tab) ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Access denied. Your current workspace access does not include this module.</div> : <Suspense key={tab} fallback={<ModuleSkeleton/>}>
+          {!scope.ready ? <p className="text-sm text-slate-500">Checking branch access…</p> : !nav.some(item=>item.id===tab) ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Access denied. Your current workspace access does not include this module.</div> : <WorkspaceModuleBoundary key={`${ws.id}:${tab}:${ws.access?.revision??''}`}><Suspense key={tab} fallback={<ModuleSkeleton/>}>
           {tab === 'expenses' && (
             <div className="flex justify-end gap-2">{can(ws, 'viewFinance', 'active') && <ReportButton ws={ws} range={range} />}<DateRangeFilter value={range} onChange={setRange} /></div>)}
           {tab === 'overview' && (['owner','admin','manager','inventory_manager'].includes(ws.role) || ws.business_type==='supplier' && ws.role!=='delivery_rider' ? <BusinessDashboard key={`${ws.id}:${ws.role}:${ws.access?.revision??''}`} ws={ws} userId={userId} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)} onCreatePurchase={lines=>{setPurchaseSeed(lines);setTab('purchase-orders');}} /> : <DailyWorkspaceDashboard key={`${ws.id}:${ws.role}:${ws.access?.revision??''}`} ws={ws} userId={userId} onNavigate={setTab} allowedTabs={nav.map(n=>n.id)} />)}
@@ -287,7 +288,7 @@ export function PharmacyWorkspace({ ws: realWs, all, userId, onSwitch, onSignOut
           {tab === 'shifts' && <ShiftsTab ws={ws} userId={userId} />}
           {tab === 'transfers' && <TransfersTab ws={ws} userId={userId} />}
           {tab === 'expenses' && <ExpensesTab ws={ws} userId={userId} range={range} />}
-          </Suspense>}
+          </Suspense></WorkspaceModuleBoundary>}
           </WorkspaceAccessFrame>
         </main>
       </div>
