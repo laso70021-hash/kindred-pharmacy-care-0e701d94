@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useOnline } from "@/hooks/useOnline";
 import { useOffline } from "./OfflineProvider";
 import { loadOfflineRegistrar } from "@/lib/offline-registration";
+import { cacheWorkspaceShell } from "@/lib/offline-shell";
 
 /** Connection monitoring and data replay run in OfflineProvider without a global status banner. */
 export function PwaStatus() {
@@ -39,15 +40,18 @@ export function PwaStatus() {
           immediate: true,
           onRegisteredSW: (_url, registration) => {
             registered = Boolean(registration);
+            if (registered) void cacheWorkspaceShell(window.location.href).catch(() => {});
           },
           onRegisterError: () => {
             registered = false;
           },
           onNeedRefresh: () => {
-            if (!stopped)
+            if (!stopped) {
               setUpdate(() => () => {
                 void apply(true);
               });
+              setOpen(true);
+            }
           },
         });
       } catch {
@@ -65,6 +69,10 @@ export function PwaStatus() {
       window.removeEventListener("online", register);
     };
   }, []);
+  useEffect(() => {
+    if (user?.id && navigator.onLine && typeof caches !== "undefined")
+      void cacheWorkspaceShell(window.location.href).catch(() => {});
+  }, [pathname, user?.id]);
   const pending = operations.filter((o) => !["synced", "cancelled"].includes(o.status));
   if (!user || publicPage) return null;
   return (

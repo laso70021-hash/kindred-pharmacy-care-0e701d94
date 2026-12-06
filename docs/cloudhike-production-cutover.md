@@ -224,3 +224,24 @@ to the existing support address; a custom sender requires a verified domain.
 The authenticated service rejected an empty recipient list as expected. This
 validated connectivity without sending mail; actual recipient delivery was not
 tested. Email request/status handling and templates use mocked transport tests.
+
+## Stale dashboard cache recovery
+
+Opening `/auth?refresh=1` loaded Market Demand successfully for the affected user,
+confirming the old workspace document was involved. The generated worker had
+registered a cache-first navigation fallback before the intended NetworkFirst
+route, and the live Vercel `/sw.js` returned 404. Old installations could keep
+their earlier dashboard document and fail to receive a worker update.
+
+Workspace documents now use NetworkFirst without SSR-document precaching. The
+current HTML document is warmed separately for offline startup; authentication
+pages and API responses are excluded. Updates surface the existing device review
+panel, and its update action remains blocked while saved transactions await sync.
+IndexedDB transactions, sessions and held sales are not deleted.
+
+The Vercel postbuild step generates the worker from the final static directory,
+then verifies every precached URL has a published file. Native builds share the
+same Workbox policy. A real Vercel-preset local build passed with 184 verified
+precache files. Public deployment acceptance checks `/sw.js`, its imported worker
+library and supplier module assets, rather than assuming a successful build
+means the service-worker files were published.
