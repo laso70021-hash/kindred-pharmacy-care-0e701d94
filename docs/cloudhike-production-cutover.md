@@ -111,7 +111,11 @@ Google. A complete interactive Google login requires the account owner.
 
 The production runtime was verified through its real connection pool: anonymous
 session reads return HTTP 401 `INVALID_SESSION`, rather than a configuration
-503. The public Vercel deployment still requires environment import and
-redeployment; a correct private environment file does not change Vercel settings
-automatically. No email messages or paid model requests were sent during these
-checks. UI markup and design are unchanged.
+503. The Production environment import and redeployment have now been completed.
+Public checks on 6 December 2026 confirmed the same expected anonymous response,
+password-field validation (HTTP 400 `INVALID_LOGIN_FIELDS` without attempting a
+real account login), and Google initialization (HTTP 200 with a Secure/HttpOnly
+binding cookie, followed by CloudHike's HTTP 302 redirect to Google).
+No email messages or paid model requests were sent during these checks. UI
+markup and design are unchanged. Later environment changes still require a
+fresh Vercel deployment.

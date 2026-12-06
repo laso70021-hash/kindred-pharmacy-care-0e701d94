@@ -3,8 +3,8 @@
 **Superseded preflight notes.** Native CloudHike production setup is now active;
 see [the completed production cutover and Vercel environment instructions](cloudhike-production-cutover.md).
 The observations below describe the earlier pre-cutover state, not the current
-production database. The public Vercel site still needs the final production
-environment imported and a redeployment.
+production database. The public Vercel Production environment has now been
+imported and redeployed; anonymous authentication and Google redirect checks pass.
 
 Verified site: `https://kindred-pharmacy-care-0e701d94.vercel.app`.
 
