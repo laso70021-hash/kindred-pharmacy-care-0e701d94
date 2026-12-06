@@ -61,8 +61,15 @@ export function createCloudhikeGoogle(config: {
       } catch {
         throw new CloudhikeAuthError(503, "GOOGLE_UNAVAILABLE");
       }
+      if (response.status === 429) throw new CloudhikeAuthError(429, "GOOGLE_RATE_LIMITED");
+      if (response.status >= 500) throw new CloudhikeAuthError(503, "GOOGLE_UNAVAILABLE");
       if (!response.ok) throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED");
-      const result = await response.json();
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new CloudhikeAuthError(503, "GOOGLE_UNAVAILABLE");
+      }
       const user = result?.user,
         session = result?.session;
       if (

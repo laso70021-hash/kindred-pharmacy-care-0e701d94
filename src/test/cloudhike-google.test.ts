@@ -100,3 +100,23 @@ it.each([{ verified: false }, { expired: true }, { status: 401 }, { subject: nul
     });
   },
 );
+it.each([
+  { status: 503, code: "GOOGLE_UNAVAILABLE", expected: 503 },
+  { status: 429, code: "GOOGLE_RATE_LIMITED", expected: 429 },
+])(
+  "distinguishes provider service failures from an invalid identity: %j",
+  async ({ status, code, expected }) => {
+    await expect(fixture({ status }).google.complete(state, binding, token)).rejects.toMatchObject({
+      status: expected,
+      code,
+    });
+  },
+);
+it("treats malformed upstream JSON as a provider failure without returning its content", async () => {
+  const { google, transport } = fixture();
+  transport.mockResolvedValueOnce(new Response("private upstream details", { status: 200 }));
+  await expect(google.complete(state, binding, token)).rejects.toMatchObject({
+    status: 503,
+    code: "GOOGLE_UNAVAILABLE",
+  });
+});

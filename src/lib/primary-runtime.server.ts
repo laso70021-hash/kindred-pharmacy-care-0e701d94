@@ -63,6 +63,9 @@ export function primaryRuntime(request: Request) {
     pools.set(dbUrl, db);
   }
   const project = process.env["CLOUDHIKE_SOURCE_PROJECT_ID"] ?? "";
+  const managedAuthUrl = process.env["CLOUDHIKE_AUTH_URL"] ?? process.env["AUTH_URL"] ?? "";
+  const managedAuthKey =
+    process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"] ?? process.env["AUTH_PUBLISHABLE_KEY"] ?? "";
   const identityKey = process.env["CLOUDHIKE_PRIMARY_IDENTITY_KEY"] ?? "";
   const lookupKey = process.env["CLOUDHIKE_PRIMARY_LOOKUP_KEY"] ?? "";
   let authDb = pools.get("auth:" + dbUrl);
@@ -114,13 +117,11 @@ export function primaryRuntime(request: Request) {
       return createCloudhikeGoogle({
         db: database,
         origin,
-        url: process.env["CLOUDHIKE_AUTH_URL"] ?? "",
-        publishableKey: process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"] ?? "",
+        url: managedAuthUrl,
+        publishableKey: managedAuthKey,
       });
     },
-    usesManagedGoogle: Boolean(
-      process.env["CLOUDHIKE_AUTH_URL"] && process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"],
-    ),
+    usesManagedGoogle: Boolean(managedAuthUrl && managedAuthKey),
     google() {
       return createPrimaryGoogle({
         db: database,

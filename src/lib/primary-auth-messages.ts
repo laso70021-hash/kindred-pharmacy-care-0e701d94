@@ -3,6 +3,7 @@ const messages: Record<string, string> = {
     "Google sign-in needs its OAuth client configuration before it can be tested.",
   GOOGLE_ACCOUNT_NOT_MIGRATED:
     "This Google account is not linked to an imported Afyadawa account. Use your existing sign-in method.",
+  GOOGLE_RATE_LIMITED: "Google sign-in is temporarily rate limited. Please try again shortly.",
   AUTH_ORIGIN_NOT_CONFIGURED:
     "Sign-in is not configured for this website. Please contact your platform administrator.",
   AUTH_ORIGIN_INVALID:

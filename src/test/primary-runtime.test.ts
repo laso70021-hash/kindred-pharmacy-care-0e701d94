@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { primaryConnectionParameters } from "@/lib/primary-database-options";
 import { primaryAuthMessage } from "@/lib/primary-auth-messages";
 
-const mocks = vi.hoisted(() => ({ postgres: vi.fn(), query: vi.fn() }));
+const mocks = vi.hoisted(() => ({ postgres: vi.fn(), query: vi.fn(), managedGoogle: vi.fn() }));
+vi.mock("@/lib/cloudhike-google.server", () => ({ createCloudhikeGoogle: mocks.managedGoogle }));
 vi.mock("postgres", () => ({ default: mocks.postgres }));
 vi.mock("@/lib/primary-session.server", () => ({ createPrimarySessions: vi.fn() }));
 vi.mock("@/lib/primary-google.server", () => ({ createPrimaryGoogle: vi.fn() }));
@@ -31,6 +32,35 @@ afterEach(() => {
 });
 
 describe("native deployment authentication", () => {
+  it("accepts CloudHike's documented AUTH_URL and AUTH_PUBLISHABLE_KEY names", async () => {
+    vi.stubEnv("CLOUDHIKE_AUTH_URL", undefined);
+    vi.stubEnv("CLOUDHIKE_AUTH_PUBLISHABLE_KEY", undefined);
+    vi.stubEnv("AUTH_URL", "https://auth.example.invalid/api/auth-service/project");
+    vi.stubEnv("AUTH_PUBLISHABLE_KEY", "documented-public-key");
+    const runtime = primaryRuntime(new Request("https://app.example.invalid/api/cloudhike-auth"));
+    expect(runtime.usesManagedGoogle).toBe(true);
+    runtime.managedGoogle();
+    expect(mocks.managedGoogle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://auth.example.invalid/api/auth-service/project",
+        publishableKey: "documented-public-key",
+      }),
+    );
+  });
+  it("keeps explicitly configured project-prefixed settings ahead of generic auth variables", async () => {
+    vi.stubEnv("CLOUDHIKE_AUTH_URL", "https://selected.example.invalid");
+    vi.stubEnv("CLOUDHIKE_AUTH_PUBLISHABLE_KEY", "selected-public-key");
+    vi.stubEnv("AUTH_URL", "https://other.example.invalid");
+    vi.stubEnv("AUTH_PUBLISHABLE_KEY", "other-public-key");
+    const runtime = primaryRuntime(new Request("https://app.example.invalid/api/cloudhike-auth"));
+    runtime.managedGoogle();
+    expect(mocks.managedGoogle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://selected.example.invalid",
+        publishableKey: "selected-public-key",
+      }),
+    );
+  });
   it("omits unsupported startup GUCs on production pools", () => {
     primaryRuntime(new Request("https://app.example.invalid/api/cloudhike-auth"));
     expect(mocks.postgres).toHaveBeenCalledTimes(2);

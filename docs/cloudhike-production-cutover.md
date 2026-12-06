@@ -78,6 +78,10 @@ Google OAuth credentials remain managed in CloudHike's Auth Providers settings.
 Vercel uses `CLOUDHIKE_AUTH_URL` and `CLOUDHIKE_AUTH_PUBLISHABLE_KEY` server-side
 to connect to that configuration. It does not need the managed Google client
 secret or CloudHike's Auth admin secret.
+The documented `AUTH_URL` and `AUTH_PUBLISHABLE_KEY` names are also accepted;
+explicit project-prefixed settings take precedence. Existing migrated password
+accounts continue through the CloudHike-backed application session service, with
+their original credentials, account IDs, confirmation state and role checks.
 
 CloudHike must allow the production site's origin under **Sites users can
 return to**. The provider callback remains CloudHike's own `/callback/google`.
@@ -88,6 +92,16 @@ cookie protect the exchange. The server verifies the CloudHike session and
 resolves its Google subject from provider-owned tables. Only the pre-existing
 native Google mapping can authorize an application account. Email matching
 does not grant an account or role.
+
+The integration was reviewed against CloudHike's [quick start](https://cloudhike.dev/docs/quick-start),
+[Auth](https://cloudhike.dev/docs/auth) and [environment](https://cloudhike.dev/docs/environment)
+documentation. Provider cancellation/error fragments are cleared before reading
+the existing cookie session, so cancelling Google does not cause a workspace
+startup error or log out an existing session. Rejected password responses retain
+their message and code as an Error for the existing sign-in form. Provider
+outages, rate limits and malformed responses are distinguished from invalid
+identities. The bearer token and project publishable key are sent only to the
+configured CloudHike session endpoint; administrator secrets remain unused.
 
 ## Verification and deployment limits
 

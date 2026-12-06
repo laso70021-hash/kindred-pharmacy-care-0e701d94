@@ -90,6 +90,63 @@ it("shares concurrent session hydration without caching future authentication ch
   await cloudhike.auth.getSession();
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+it("returns to the existing cookie session after a provider cancellation without exchanging a token", async () => {
+  history.replaceState(
+    null,
+    "",
+    "/auth?native_google=cancelled#token=do-not-exchange&error=access_denied",
+  );
+  const fetch = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+    expect(options?.method).not.toBe("POST");
+    expect(location.hash).toBe("");
+    expect(location.search).toBe("");
+    return Response.json({
+      user: { id: "existing", email: "existing@example.invalid" },
+      csrf: "existing-csrf",
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const result = await cloudhike.auth.getSession();
+  expect(result.error).toBeNull();
+  expect(result.data.session?.user.id).toBe("existing");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it("keeps a cancelled Google login on the sign-in screen instead of reporting a startup outage", async () => {
+  history.replaceState(null, "", "/auth?native_google=cancelled#error=access_denied");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ code: "INVALID_SESSION", error: "Signed out" }, { status: 401 }),
+    ),
+  );
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const result = await cloudhike.auth.getSession();
+  expect(result.error).toBeNull();
+  expect(result.data.session).toBeNull();
+  expect(location.hash).toBe("");
+  expect(location.search).toBe("");
+});
+it.each([
+  { error: "Check your account and try again." },
+  { message: "Check your account and try again." },
+])("preserves rejected password messages as errors for the sign-in form: %j", async (payload) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ code: "AUTH_REJECTED", ...payload }, { status: 401 })),
+  );
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const result = await cloudhike.auth.signInWithPassword({
+    email: "user@example.invalid",
+    password: "test-only",
+  });
+  expect(result.error).toBeInstanceOf(Error);
+  expect(result.error).toMatchObject({
+    message: "Check your account and try again.",
+    code: "AUTH_REJECTED",
+  });
+  expect(result.data.session).toBeNull();
+});
 it("uses the verified login response without a second session or scope request", async () => {
   const fetch = vi.fn(async (_input: RequestInfo | URL, _options?: RequestInit) =>
     Response.json({

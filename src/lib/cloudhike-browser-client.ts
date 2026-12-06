@@ -25,8 +25,17 @@ async function authCall(action?: Record<string, unknown>) {
     );
     const value = await response.json();
     if (!response.ok) {
-      if (response.status === 401) return { data: null, error: value };
-      throw new Error(value.error);
+      const message =
+        typeof value?.error === "string"
+          ? value.error
+          : typeof value?.message === "string"
+            ? value.message
+            : "Sign-in could not be verified.";
+      const error = Object.assign(new Error(message), {
+        code: typeof value?.code === "string" ? value.code : "AUTH_REJECTED",
+      });
+      if (response.status === 401) return { data: null, error };
+      throw error;
     }
     return { data: value, error: null };
   };
@@ -46,19 +55,25 @@ async function loadCurrent() {
   const callback = new URL(location.href);
   if (callback.searchParams.has("native_google")) {
     const state = callback.searchParams.get("native_google");
-    const token = new URLSearchParams(callback.hash.slice(1)).get("token");
+    const fragment = new URLSearchParams(callback.hash.slice(1));
+    const token = fragment.get("token");
     callback.searchParams.delete("native_google");
     callback.hash = "";
     history.replaceState(null, "", callback.pathname + callback.search);
-    if (!token) throw new Error("Google sign-in was not completed. Please try again.");
+    if (!token || fragment.has("error")) {
+      // CloudHike returns provider cancellations/errors in the fragment. Restore
+      // the cookie session instead of treating this as a workspace outage.
+      const existing = await authCall();
+      return applySession(existing.data);
+    }
     const result = await authCall({ action: "cloudhike_google", state, token });
-    if (result.error) throw new Error(result.error.error);
+    if (result.error) throw result.error;
     return applySession(result.data);
   }
   const verification = new URLSearchParams(location.hash.slice(1)).get("native_verify");
   if (verification) {
     const result = await authCall({ action: "verify_email", token: verification });
-    if (result.error) throw new Error(result.error.error);
+    if (result.error) throw result.error;
     history.replaceState(null, "", location.pathname + location.search);
     return applySession(result.data);
   }
