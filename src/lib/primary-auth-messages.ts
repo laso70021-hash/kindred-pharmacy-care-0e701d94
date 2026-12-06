@@ -5,6 +5,10 @@ const messages: Record<string, string> = {
     "This Google account is not linked to an imported Afyadawa account. Use your existing sign-in method.",
   AUTH_ORIGIN_NOT_CONFIGURED:
     "Sign-in is not configured for this website. Please contact your platform administrator.",
+  AUTH_ORIGIN_INVALID:
+    "The sign-in website address is invalid in the deployment settings. Please contact your platform administrator.",
+  AUTH_ORIGIN_MISMATCH:
+    "Sign-in is configured for a different website address. Please contact your platform administrator.",
   AMBIGUOUS_AUTH_ENVIRONMENT:
     "Sign-in has conflicting environment settings. Please contact your platform administrator.",
   AUTH_DATABASE_NOT_CONFIGURED:

@@ -8,6 +8,7 @@ import { sendAppEmail } from "./resend.server";
 import { nativeAccounts } from "./native-accounts.server";
 import { primaryConnectionParameters } from "./primary-database-options";
 import { createCloudhikeGoogle } from "./cloudhike-google.server";
+import { configuredAuthOrigin } from "./auth-origin.server";
 
 // Vite reloads server modules while editing; retain bounded pools rather than
 // opening another set of database connections on every hot reload.
@@ -18,12 +19,10 @@ const pools = (runtimeGlobal.__afyadawaPrimaryPools ??= new Map<string, postgres
 export function primaryRuntime(request: Request) {
   const preview = process.env["CLOUDHIKE_AUTH_LOCAL_PREVIEW"] === "1";
   const development = process.env["CLOUDHIKE_AUTH_DEVELOPMENT"] === "1";
-  const origin = process.env["CLOUDHIKE_AUTH_ORIGIN"];
   const requestUrl = new URL(request.url);
   // A Host header alone cannot select preview. Both the configured database and
   // origin must be loopback, and the preview database has a fixed isolated name.
-  if (!origin || requestUrl.origin !== origin)
-    throw new CloudhikeAuthError(503, "AUTH_ORIGIN_NOT_CONFIGURED");
+  const origin = configuredAuthOrigin(process.env["CLOUDHIKE_AUTH_ORIGIN"], requestUrl);
   if (preview && development) throw new CloudhikeAuthError(503, "AMBIGUOUS_AUTH_ENVIRONMENT");
   const dbUrl = development
     ? process.env["CLOUDHIKE_DEVELOPMENT_DATABASE_URL"]

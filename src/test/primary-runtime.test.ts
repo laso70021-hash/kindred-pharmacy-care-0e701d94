@@ -43,7 +43,7 @@ describe("native deployment authentication", () => {
   it("refuses a mismatched site origin before opening any database pool", () => {
     expect(() =>
       primaryRuntime(new Request("https://other.example.invalid/api/cloudhike-auth")),
-    ).toThrow(expect.objectContaining({ code: "AUTH_ORIGIN_NOT_CONFIGURED" }));
+    ).toThrow(expect.objectContaining({ code: "AUTH_ORIGIN_MISMATCH" }));
     expect(mocks.postgres).not.toHaveBeenCalled();
   });
   it("does not allow deployment to use localhost-only development settings", () => {

@@ -3,6 +3,7 @@ import { primaryRuntime } from "./primary-runtime.server";
 import { NativeAccountError } from "./native-accounts.server";
 import { ZodError } from "zod";
 import { primaryAuthMessage } from "./primary-auth-messages";
+import { AuthOriginError } from "./auth-origin.server";
 
 const SESSION = "afyadawa_primary_session",
   OAUTH = "afyadawa_google_binding";
@@ -253,6 +254,7 @@ export async function handlePrimaryAuth(request: Request) {
       {
         code,
         error: primaryAuthMessage(code, status),
+        ...(error instanceof AuthOriginError && error.website ? { website: error.website } : {}),
       },
       { status, headers },
     );

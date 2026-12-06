@@ -66,6 +66,12 @@ the latest `main` commit again. The canonical application origin is
 Keep development and local-preview flags at `0`. Do not upload `.env.local` or
 the earlier `.env.vercel.production.draft`.
 
+The origin check normalizes whitespace, host casing, the default port and a root
+trailing slash. Missing, malformed and mismatched settings have distinct error
+codes. Mismatch responses include only configured and received website origins;
+they omit paths, queries and credentials. Request headers never select a trusted
+origin or bypass authentication.
+
 ## Google sign-in
 
 Google OAuth credentials remain managed in CloudHike's Auth Providers settings.
