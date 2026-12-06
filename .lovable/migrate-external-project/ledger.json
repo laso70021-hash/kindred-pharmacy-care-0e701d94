@@ -18,13 +18,13 @@
     {
       "capability": "code: data service layer",
       "source": "lib/pharmacy-service.ts",
-      "outcome": "migrate to Lovable Cloud client",
+      "outcome": "Historical import; runtime now uses native CloudHike clients",
       "status": "pending",
       "next_action": "verify reads/writes once the owner account signs in"
     },
     {
       "capability": "schema",
-      "source": "supabase/migrations/20261109000000_swahivo_schema.sql + supabase/01_required_migrations.sql",
+      "source": "external-source/migrations/20261109000000_swahivo_schema.sql + external-source/01_required_migrations.sql",
       "outcome": "migrate (merged, roles moved to user_roles, anon full-access policy removed)",
       "status": "verified",
       "next_action": "none"
@@ -45,7 +45,7 @@
     },
     {
       "capability": "synthetic test data",
-      "source": "supabase/02_synthetic_test_data.sql",
+      "source": "external-source/02_synthetic_test_data.sql",
       "outcome": "not imported (marked as test data by source)",
       "status": "accepted",
       "next_action": "none unless user asks"

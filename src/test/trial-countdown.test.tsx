@@ -35,3 +35,24 @@ it("only gives authorized billing roles a payment link and hides trial badges fo
   view.rerender(<TrialCountdownBadge ws={{ ...ws, status: "active" }} userId="actor" />);
   expect(screen.queryByText(/In Trial/)).toBeNull();
 });
+
+it("opens payment in place without navigating away from the dashboard", () => {
+  const open = vi.fn();
+  render(
+    <TrialCountdownBadge
+      ws={
+        {
+          id: "supplier",
+          role: "owner",
+          status: "trial",
+          trial_ends_at: "2026-11-30T13:01:01Z",
+        } as Workspace
+      }
+      userId="owner"
+      onCompletePayment={open}
+    />,
+  );
+  screen.getByRole("button", { name: "Complete payment" }).click();
+  expect(open).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("link", { name: "Complete payment" })).toBeNull();
+});

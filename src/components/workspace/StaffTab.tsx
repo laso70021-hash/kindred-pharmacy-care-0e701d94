@@ -93,7 +93,7 @@ export function StaffTab({ ws, roleFilter }: { ws: Workspace; roleFilter?: Staff
         action={
           canInvite && (
             <div className="flex gap-2">
-              <button className={primaryBtn} disabled={full} onClick={() => setCreating(true)}>
+              <button className={primaryBtn} disabled={full} onClick={() => setInviting(true)}>
                 <UserPlus className="w-3.5 h-3.5" /> Create account
               </button>
               <button className={ghostBtn} disabled={full} onClick={() => setInviting(true)}>

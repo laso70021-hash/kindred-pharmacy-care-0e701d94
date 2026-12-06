@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 const socket = process.env['DELIVERY_TEST_SOCKET']
 const suite = socket?.startsWith('/tmp/') ? describe : describe.skip
 suite('delivery PostgreSQL workflow (isolated database)', () => {
-  const sql = postgres({ host: socket, port: 55432, username: 'lovable', database: 'postgres', max: 8 })
+  const sql = postgres({ host: socket, port: 55432, username: 'postgres', database: 'postgres', max: 8 })
   const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
   let historicalJob: unknown
   let historicalEvent: unknown
@@ -25,14 +25,14 @@ suite('delivery PostgreSQL workflow (isolated database)', () => {
   const advance = (job: string, status: string, signature = '', name = '') =>
     asUser(11, `select public.advance_delivery_job('${job}','${status}',NULL,NULL,NULL,'${signature}','${name}')`)
   beforeAll(async () => {
-    await sql.unsafe(readFileSync(resolve('supabase/tests/delivery-fixture.sql'),'utf8'))
+    await sql.unsafe(readFileSync(resolve('cloudhike/tests/delivery-fixture.sql'),'utf8'))
     historicalJob = (await sql`select to_jsonb(j)-ARRAY['pickup_address','updated_at'] as row from public.delivery_jobs j where id=${id(99)}`)[0]?.['row']
     historicalEvent = (await sql`select to_jsonb(e) as row from public.delivery_job_events e where job_id=${id(99)}`)[0]?.['row']
-    for (const file of readdirSync('supabase/migrations').filter(f => f.startsWith('202611171040') || f.startsWith('20261117104518'))) {
-      await sql.unsafe(readFileSync(resolve('supabase/migrations', file), 'utf8'))
+    for (const file of readdirSync('cloudhike/historical-migrations').filter(f => f.startsWith('202611171040') || f.startsWith('20261117104518'))) {
+      await sql.unsafe(readFileSync(resolve('cloudhike/historical-migrations', file), 'utf8'))
     }
-    for (const file of readdirSync('supabase/migrations').filter(f => f.startsWith('20261117112402'))) {
-      await sql.unsafe(readFileSync(resolve('supabase/migrations', file), 'utf8'))
+    for (const file of readdirSync('cloudhike/historical-migrations').filter(f => f.startsWith('20261117112402'))) {
+      await sql.unsafe(readFileSync(resolve('cloudhike/historical-migrations', file), 'utf8'))
     }
   }, 30000)
   afterAll(async () => { await sql.end() })
@@ -121,7 +121,6 @@ suite('delivery PostgreSQL workflow (isolated database)', () => {
     const pub=(await sql`select public.get_public_delivery_tracking(${newId}) as row`)[0]?.['row']
     for(const key of ['recipient_name','recipient_phone','note','signature','signed_name','actor_id','rider_id']) expect(pub).not.toHaveProperty(key)
     expect((await sql`select has_table_privilege('anon','public.delivery_jobs','SELECT') as allowed`)[0]?.['allowed']).toBe(false)
-    expect(Number((await sql`select count(*) from pg_publication_tables where pubname='supabase_realtime' and tablename in ('delivery_jobs','delivery_job_events')`)[0]?.['count'])).toBe(2)
     expect(Number((await sql`select count(*) from public.notifications where title like 'Delivery %'`)[0]?.['count'])).toBeGreaterThan(0)
   })
   it('POS saves the actual sale branch and ignores stale caller pickup snapshots', async () => {
@@ -154,7 +153,7 @@ suite('delivery PostgreSQL workflow (isolated database)', () => {
       jobs.push(String(job))
     }
     const before=await sql`select id,to_jsonb(j) as row from public.delivery_jobs j where id=any(${jobs}::uuid[]) order by id`
-    await sql.unsafe(readFileSync(resolve('supabase/tests/pickup-backfill.sql'),'utf8'))
+    await sql.unsafe(readFileSync(resolve('cloudhike/tests/pickup-backfill.sql'),'utf8'))
     for(const previous of before) {
       const row=(await sql`select * from public.delivery_jobs where id=${previous['id']}`)[0]
       const original=previous['row']

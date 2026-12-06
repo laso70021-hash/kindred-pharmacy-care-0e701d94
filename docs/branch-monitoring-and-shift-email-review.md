@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Shift emails, live branches and owner-controlled working hours
 
 ## Delivered scope
@@ -11,13 +15,13 @@ This increment addresses the directly requested email presentation, report link,
 
 ## Database
 
-Applied through the existing Supabase connection:
+Applied through the existing the retired backend connection:
 
 `20261128141425_enforce_owner_configured_employee_shift_hours`
 
 Review source: `docs/owner-configured-shift-hours.sql`. Existing pharmacy settings store durations. Insert/update triggers enforce owner durations and validate tenant-scoped employee overrides. Start/handover event minutes reflect the actual inserted duration. No new table, browser-callable privileged RPC, RLS policy or storage bucket was introduced. Both trigger functions deny direct execution to anonymous/authenticated clients; the internal legacy start function remains unavailable to authenticated clients.
 
-Security advisors were reviewed. Existing project advisories remain, including authenticated SECURITY DEFINER endpoints and an anonymous endpoint; the new trigger helpers are not exposed. See [Supabase's function-exposure guidance](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+Security advisors were reviewed. Existing project advisories remain, including authenticated SECURITY DEFINER endpoints and an anonymous endpoint; the new trigger helpers are not exposed. See the archived provider advisory (historical only).
 
 ## Verification
 

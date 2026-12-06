@@ -1,4 +1,4 @@
-import { supabase as typed } from '@/integrations/supabase/client';
+import { cloudhike as typed } from '@/lib/cloudhike-browser-client';
 import { z } from 'zod';
 import { summarizeShiftActivity, type Shift, type ShiftActivity, type ShiftSummary } from './shifts';
 import type { ShiftSnapshot, ShiftRules } from './shift-management';

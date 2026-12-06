@@ -1,15 +1,15 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireCloudHikeAuth } from '@/lib/cloudhike-auth-middleware';
 import { prescriptionResultSchema, prescriptionStock, validatePrescriptionMatches } from './prescription-assistant';
 
 const input = z.object({ pharmacyId: z.string().uuid(), branchId: z.string().uuid(), text: z.string().trim().max(12000), image: z.string().max(5600000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional() }).refine(v => v.text.length > 0 || v.image, 'Type or upload a prescription.');
 
 export const analyzePrescription = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((v: unknown) => input.parse(v))
   .handler(async ({ data, context }) => {
-    const sb = context.supabase;
+    const sb = context.cloudhike;
     const { data: allowed, error: permissionError } = await (sb.rpc as any)('has_business_permission', { _pharmacy: data.pharmacyId, _branch:data.branchId, _permission:'prescriptions.view',_write:true });
     if (permissionError || !allowed) throw new Error('Prescription assistance requires an active account and a prescription staff role.');
     const { data: business } = await sb.from('pharmacies').select('business_type,plan_id').eq('id', data.pharmacyId).single();

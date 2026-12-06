@@ -1,3 +1,4 @@
+import { SupplierOperationsTab } from './SupplierOperationsTab';
 import { hasPermission } from '@/lib/access';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +7,8 @@ import { FileText, Check, X, MessageCircle, Phone, MapPin } from 'lucide-react';
 import { WholesaleChat } from './WholesaleChat';
 import { QuoteReply, PayQuote } from './QuoteActions';
 import { OrderDocument } from './OrderDocument';
+import { OrderReceiptReview } from './OrderReceiptReview';
+import { NewSupplierOrder } from './NewSupplierOrder';
 import { availableOrderDocs, ORDER_DOC_LABEL, type OrderDocType } from '@/lib/order-documents';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { WholesaleService, type WholesaleOrder } from '@/lib/pharmacy-service';
@@ -30,8 +33,8 @@ const STATUS: Record<WholesaleOrder['status'], { l: string; c: string }> = {
   rejected: { l: 'Rejected', c: 'bg-rose-50 text-rose-700' },
 };
 
-export function OrdersTab({ ws }: { ws: Workspace }) {
-  const side = ws.business_type === 'supplier' ? 'supplier' : 'buyer';
+export function OrdersTab({ ws, initialSide }: { ws: Workspace; initialSide?: 'supplier' | 'buyer' }) {
+  const [side, setSide] = useState<'supplier' | 'buyer'>(initialSide ?? (ws.business_type === 'supplier' ? 'supplier' : 'buyer'));
   const qc = useQueryClient();
   const { data: orders = [], isLoading } = useQuery({ queryKey: ['wholesale', 'orders', ws.id, side, ws.access?.revision, ws.active_branch_id], queryFn: () => WholesaleService.orders(ws.id, side, ws.active_branch_id) });
   const [busy, setBusy] = useState<string | null>(null);
@@ -39,6 +42,9 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
   const readOnly = isReadOnly(ws.status, ws.role) || !!ws.access&&!hasPermission(ws,'procurement.manage',side==='supplier'?null:ws.active_branch_id??null,true);
   const [chat, setChat] = useState<WholesaleOrder | null>(null);
   const [doc, setDoc] = useState<{ o: WholesaleOrder; t: OrderDocType } | null>(null);
+  const [receiving, setReceiving] = useState<WholesaleOrder | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [fulfillment, setFulfillment] = useState(false);
   const ids = orders.map((o) => o.id);
   const { data: events = [] } = useQuery({ queryKey: ['wholesale', 'timeline', ids], queryFn: () => WholesaleService.timeline(ids), enabled: ids.length > 0 });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['wholesale'] }); void qc.invalidateQueries({ queryKey: ['ws', ws.id] }); };
@@ -62,7 +68,11 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
 
   return (
     <div className="space-y-4">
+      {ws.business_type === 'supplier' && <button className={ghostBtn} onClick={() => setFulfillment(v => !v)}>{fulfillment ? 'Hide fulfillment & quality' : 'Fulfillment, quality & dispatch'}</button>}
+      {ws.business_type === 'supplier' && fulfillment && <SupplierOperationsTab ws={ws} />}
+      {ws.business_type === 'supplier' && <div className="flex gap-2"><button className={side === 'supplier' ? primaryBtn : ghostBtn} onClick={() => setSide('supplier')}>Customer orders</button><button className={side === 'buyer' ? primaryBtn : ghostBtn} onClick={() => setSide('buyer')}>My purchases</button></div>}
       <SectionHeader title={side === 'supplier' ? 'Wholesale orders' : 'My supplier orders'}
+        action={side === 'supplier' ? <button className={primaryBtn} disabled={readOnly} onClick={() => setCreating(true)}>Create customer order</button> : undefined}
         subtitle={side === 'supplier' ? 'Check the payment, confirm, then move each order through preparing, dispatch and delivery.' : 'Track each order to your door. Stock is added when you confirm you received it.'} />
       {isLoading ? <Empty>Loading orders…</Empty> : orders.length === 0 ? <Empty>No orders yet.</Empty> : orders.map((o) => (
         <div key={o.id} className={`${cardCls} p-4 space-y-3`}>
@@ -71,7 +81,7 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
               <div className="font-black text-sm">{o.order_number} · {side === 'supplier' ? o.buyer_name : o.supplier_name}</div>
               <div className="text-[11px] text-slate-500">{formatDateDeterministic(o.created_at)} · deliver to {o.branch_name}</div>
             </div>
-            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${STATUS[o.status].c}`}>{STATUS[o.status].l}</span>
+            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${STATUS[o.status].c}`}>{o.order_origin === 'supplier' && o.status === 'quoted' ? 'Awaiting customer approval' : STATUS[o.status].l}</span>
           </div>
           {ORDER_FLOW.includes(o.status as never) && (() => {
             const at = ORDER_FLOW.indexOf(o.status as never);
@@ -106,6 +116,7 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
             {availableOrderDocs(o.status).map((t) => <button key={t} className={ghostBtn} onClick={() => setDoc({ o, t })}><FileText className="w-3.5 h-3.5" /> {ORDER_DOC_LABEL[t]}</button>)}
           </div>
           {o.supplier_note && <p className="text-xs text-slate-600">Supplier note: {o.supplier_note}</p>}
+          {o.order_origin === 'supplier' && o.status === 'quoted' && <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">Created by the supplier. The customer must approve and submit payment proof before supplier confirmation and fulfillment can begin.</p>}
           {side === 'supplier' && o.status === 'payment_submitted' && (
             <div className="flex flex-col sm:flex-row gap-2">
               <input className={inputCls} placeholder="Note to pharmacy (optional)" value={notes[o.id] || ''} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} />
@@ -124,13 +135,15 @@ export function OrdersTab({ ws }: { ws: Workspace }) {
           {side === 'buyer' && canReceive(o.status) && (
             <div className="flex flex-col sm:flex-row gap-2">
               <input className={inputCls} placeholder="Receiving note (optional)" value={notes[o.id] || ''} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} />
-              <button className={primaryBtn} disabled={busy === o.id || readOnly} onClick={() => step(o, () => WholesaleService.receive(o.id, notes[o.id] || ''), `Received — stock added to ${o.branch_name}.`)}>
-                <Check className="w-3.5 h-3.5" /> Confirm received & add stock</button>
+              <button className={primaryBtn} disabled={busy === o.id || isReadOnly(ws.status, ws.role) || !hasPermission(ws, 'procurement.receive', o.branch_id, true)} onClick={() => setReceiving(o)}>
+                <Check className="w-3.5 h-3.5" /> Review delivery & receive</button>
             </div>)}
         </div>))}
       {chat && <WholesaleChat buyerId={chat.buyer_pharmacy_id} supplierId={chat.supplier_id} side={side} myName={ws.name}
         partnerName={side === 'supplier' ? chat.buyer_name : chat.supplier_name} orderRef={chat.order_number} onClose={() => setChat(null)} />}
       {doc && <OrderDocument order={doc.o} type={doc.t} onClose={() => setDoc(null)} />}
+      {receiving && <OrderReceiptReview order={receiving} onClose={() => setReceiving(null)} onDone={refresh} />}
+      {creating && <NewSupplierOrder ws={ws} onClose={() => setCreating(false)} onDone={refresh} />}
     </div>
   );
 }

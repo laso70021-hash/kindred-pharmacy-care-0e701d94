@@ -1,6 +1,10 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Blind shift closing
 
-Implemented directly in Supabase under the user's explicit 30 November 2026 override of the Lovable-only database rule. The uploaded weekly roster supplies scheduling context; blind reconciliation is an additional user requirement.
+Implemented directly in the retired backend on 30 November 2026. This repository is independently maintained and can be developed with any coding platform. The uploaded weekly roster supplies scheduling context; blind reconciliation is an additional user requirement.
 
 Employees declare cash, mobile money, card and bank amounts independently. The form never calls financial summary APIs. All four fields are required, zero is valid, notes are optional, and submission uses a stable request UUID for safe retry. Pending local sales must synchronize or be resolved first. Transfers collect an independently declared physical handover amount; incoming employees count their receipt without an expected-amount hint.
 
@@ -16,4 +20,4 @@ Offline query caches use a new policy generation; obsolete query snapshots and s
 
 Verification: focused UI/service regression tests; authenticated-role SQL access tests; rollback-only synthetic end-to-end close/retry/review tests with real RLS, source records, float/drop calculations and immutability; visual inspection of actual cashier/management React components using isolated fixture data. No customer's real shift was closed or reviewed and no test report email was sent. Scripts in scripts/verify-blind-*.sql are transactional and finish with ROLLBACK. Production cashier browser sessions were not impersonated.
 
-New SECURITY DEFINER RPCs intentionally allow authenticated execution and perform explicit authorization. Private helpers exclude PUBLIC/anon/authenticated. Security-advisor reports for existing public tracking, password protection and other pre-existing RPCs are outside this change. Refer to Supabase's authenticated-function advisory guidance: https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable
+New SECURITY DEFINER RPCs intentionally allow authenticated execution and perform explicit authorization. Private helpers exclude PUBLIC/anon/authenticated. Security-advisor reports for existing public tracking, password protection and other pre-existing RPCs are outside this change. Refer to the retired backend's authenticated-function advisory guidance: the archived provider advisory (historical only)

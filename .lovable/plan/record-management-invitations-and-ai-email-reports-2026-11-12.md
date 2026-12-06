@@ -1,3 +1,5 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
 # Record management, invitations and AI email reports
 
 ## 1. Edit and delete controls
@@ -11,7 +13,7 @@
 - Support both confirmation-only contacts and an explicit **Invite to create an account** choice for customers and supplier contacts. Adding a contact will not silently grant staff, supplier or administrator permissions.
 - Repair team invitations so they actually send through the existing Resend integration. Cover invitation creation through the staff form and imports, with duplicate-send protection.
 - New account invitations open a secure email-verification/password-setup page before the first normal sign-in. Existing users retain their passwords and receive an invitation to accept the new association.
-- Continue using Supabase for sign-up confirmation, login links and password recovery; verify the available sender configuration rather than assuming custom SMTP is active.
+- Continue using CloudHike for sign-up confirmation, login links and password recovery; verify the available sender configuration rather than assuming custom SMTP is active.
 - Keep authentication email confirmation separate from business registration approval and team invitation acceptance.
 
 ## 3. Customized AI reports
@@ -22,16 +24,16 @@
 - Include delivery history and clear paused/failed states, with owner-controlled resume after credit or permission failures.
 
 ## Technical approach
-- Keep application data mapping in the existing service layer. Use authenticated TanStack server functions for record management and email actions; verify permissions server-side before privileged Supabase operations.
-- Extend Supabase through migrations with explicit grants and RLS. Store account associations, report preferences and durable AI-run progress as needed; never store credentials in tables or add an email queue.
+- Keep application data mapping in the existing service layer. Use authenticated TanStack server functions for record management and email actions; verify permissions server-side before privileged CloudHike operations.
+- Extend CloudHike through migrations with explicit grants and RLS. Store account associations, report preferences and durable AI-run progress as needed; never store credentials in tables or add an email queue.
 - Reuse the existing Resend configuration and sender identity. Validate and escape email content, derive recipients from authorized records and use event-based idempotency keys.
 - Use a verified invitation token and server-controlled onboarding state for first-password setup; do not trust a browser flag or user-editable metadata to grant access.
 - Preserve existing AI model selections; new report generation uses the workspace default through AI Gateway with validated output.
 - Scheduled AI work uses bounded batches, a database lease, durable progress, recipient/period deduplication and persisted pause guards at every entry point. Do not automatically replay an unknown generation outcome.
-- External Supabase cannot use managed scheduled HTTP callbacks here. Use an authenticated external scheduler, with a Vercel-compatible scheduling configuration if the deployment supports it; never install hand-written database HTTP cron jobs. Scheduling activation requires the deployed origin and scheduler credentials to be available.
+- External CloudHike cannot use managed scheduled HTTP callbacks here. Use an authenticated external scheduler, with a Vercel-compatible scheduling configuration if the deployment supports it; never install hand-written database HTTP cron jobs. Scheduling activation requires the deployed origin and scheduler credentials to be available.
 
 ## Verification and delivery
 - Add and run focused tests for permissions, administrator protections, linked-record deletion, contact-versus-login invitations, first-password setup, report periods, recipient scope and duplicate prevention.
-- Test public password-setup states and email integration responses. Authenticated end-to-end checks remain unavailable for this external Supabase connection; clearly identify checks not performed.
+- Test public password-setup states and email integration responses. Authenticated end-to-end checks remain unavailable for this external CloudHike connection; clearly identify checks not performed.
 - Verify email provider acceptance separately from inbox arrival. Confirm scheduled execution after deployment before claiming automatic reports are active.
 - Deliver the controls and reporting settings together, with any remaining deployment or external-service steps named explicitly.

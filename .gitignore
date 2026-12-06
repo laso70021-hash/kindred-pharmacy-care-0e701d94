@@ -37,7 +37,14 @@ dist-ssr
 .env
 .env.*
 !.env.example
-supabase/.temp/
+cloudhike/.temp/
+
+# Local verification output, migration backups and device-side working data.
+tmp/
+.local-stock/
+*.tsbuildinfo
+.cloudhike/
+.codex-report-audit*.json
 
 # PWA development service worker output
 dev-dist/

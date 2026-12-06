@@ -1,18 +1,18 @@
 import { createServerFn } from '@tanstack/react-start';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireCloudHikeAuth } from '@/lib/cloudhike-auth-middleware';
 import { categorySuggestionInput, checkedCategorySuggestion, referenceResolveInput, checkedReferenceResolution, columnMapInput, checkedColumnMap } from './import-suggestions';
 
 export const suggestImportCategory=createServerFn({method:'POST'})
- .middleware([requireSupabaseAuth])
+ .middleware([requireCloudHikeAuth])
  .inputValidator((input:unknown)=>categorySuggestionInput.parse(input))
  .handler(async({data,context})=>{
-  const {data:allowed,error:accessError}=await context.supabase.rpc('can_write_pharmacy',{
+  const {data:allowed,error:accessError}=await context.cloudhike.rpc('can_write_pharmacy',{
    _pharmacy_id:data.pharmacyId,_roles:['manager','pharmacist','inventory_manager'],
   });
   if(accessError||!allowed)throw new Error('You do not have permission to import products for this workspace.');
   const {requirePlanFeature}=await import('./plan-access.server');
-  await requirePlanFeature(context.supabase,data.pharmacyId,'import_ai');
-  const {data:categories,error}=await context.supabase.from('categories').select('id,name,description').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).order('name').limit(501);
+  await requirePlanFeature(context.cloudhike,data.pharmacyId,'import_ai');
+  const {data:categories,error}=await context.cloudhike.from('categories').select('id,name,description').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).order('name').limit(501);
   if(error)throw new Error('Could not load workspace categories.');
   if(!categories?.length)return {category:null,reason:'No active categories are available.',error:null};
   if(categories.length>500)return {category:null,reason:'',error:'Too many categories to review in one request. Choose a category manually.'};
@@ -38,16 +38,16 @@ export const suggestImportCategory=createServerFn({method:'POST'})
   }
  });
 export const resolveImportReferences=createServerFn({method:'POST'})
- .middleware([requireSupabaseAuth])
+ .middleware([requireCloudHikeAuth])
  .inputValidator((input:unknown)=>referenceResolveInput.parse(input))
  .handler(async({data,context})=>{
-  const {data:allowed,error:accessError}=await context.supabase.rpc('can_write_pharmacy',{_pharmacy_id:data.pharmacyId,_roles:['manager','pharmacist','inventory_manager']});
+  const {data:allowed,error:accessError}=await context.cloudhike.rpc('can_write_pharmacy',{_pharmacy_id:data.pharmacyId,_roles:['manager','pharmacist','inventory_manager']});
   if(accessError||!allowed)throw new Error('You do not have permission to import products for this workspace.');
   const {requirePlanFeature}=await import('./plan-access.server');
-  await requirePlanFeature(context.supabase,data.pharmacyId,'import_ai');
+  await requirePlanFeature(context.cloudhike,data.pharmacyId,'import_ai');
   const [cats,sups]=await Promise.all([
-   context.supabase.from('categories').select('name').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).limit(500),
-   context.supabase.from('suppliers').select('name').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).limit(500),
+   context.cloudhike.from('categories').select('name').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).limit(500),
+   context.cloudhike.from('suppliers').select('name').eq('pharmacy_id',data.pharmacyId).eq('is_active',true).limit(500),
   ]);
   const existing={category_name:(cats.data??[]).map(c=>c.name as string),supplier_name:(sups.data??[]).map(s=>s.name as string)};
   const {generateResponse,GatewayError}=await import('./openrouter.server');
@@ -68,13 +68,13 @@ export const resolveImportReferences=createServerFn({method:'POST'})
   }
  });
 export const aiMapImportColumns=createServerFn({method:'POST'})
- .middleware([requireSupabaseAuth])
+ .middleware([requireCloudHikeAuth])
  .inputValidator((input:unknown)=>columnMapInput.parse(input))
  .handler(async({data,context})=>{
-  const {data:allowed,error:accessError}=await context.supabase.rpc('can_write_pharmacy',{_pharmacy_id:data.pharmacyId,_roles:['manager','pharmacist','inventory_manager']});
+  const {data:allowed,error:accessError}=await context.cloudhike.rpc('can_write_pharmacy',{_pharmacy_id:data.pharmacyId,_roles:['manager','pharmacist','inventory_manager']});
   if(accessError||!allowed)throw new Error('You do not have permission to import for this workspace.');
   const {requirePlanFeature}=await import('./plan-access.server');
-  await requirePlanFeature(context.supabase,data.pharmacyId,'import_ai');
+  await requirePlanFeature(context.cloudhike,data.pharmacyId,'import_ai');
   const {generateResponse,GatewayError}=await import('./openrouter.server');
   try{
    const response=await generateResponse({

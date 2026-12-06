@@ -4,24 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useRealtimeNotifications } from "@/hooks/useRealtimeNotifications";
 import { cleanupDevWorker } from "@/lib/dev-worker-cleanup";
-const mocks = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: mocks }));
-afterEach(() => vi.clearAllMocks());
-describe("recipient notification subscription", () => {
-  it("refreshes on events and reconnect; cleans up on account change and unmount", async () => {
-    let event: () => void = () => {},
-      status: (s: string) => void = () => {};
-    const channel = {
-      on: vi.fn((_kind, _filter, cb) => {
-        event = cb;
-        return channel;
-      }),
-      subscribe: vi.fn((cb) => {
-        status = cb;
-        return channel;
-      }),
-    };
-    mocks.channel.mockReturnValue(channel);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+describe("CloudHike recipient notification refresh", () => {
+  it("refreshes on polling, focus and reconnect; removes prior account listeners", () => {
+    vi.useFakeTimers();
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -31,32 +20,37 @@ describe("recipient notification subscription", () => {
       wrapper,
       initialProps: { id: "alice" },
     });
-    expect(channel.on.mock.calls[0]?.[1]).toMatchObject({
-      filter: "user_id=eq.alice",
-      table: "notifications",
-    });
     act(() => {
-      event();
-      status("SUBSCRIBED");
+      vi.advanceTimersByTime(15000);
+      window.dispatchEvent(new Event("focus"));
       window.dispatchEvent(new Event("online"));
     });
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3));
-    const staleEvent = event;
-    rerender({ id: "bob" });
-    expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
-    act(() => staleEvent());
     expect(invalidate).toHaveBeenCalledTimes(3);
-    act(() => event());
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["notifications", "alice"] });
+    rerender({ id: "bob" });
+    act(() => vi.advanceTimersByTime(15000));
+    expect(invalidate).toHaveBeenCalledTimes(4);
     expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["notifications", "bob"] });
     unmount();
-    expect(mocks.removeChannel).toHaveBeenCalledTimes(2);
+    act(() => {
+      vi.advanceTimersByTime(30000);
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
-  it("does not subscribe while signed out", () => {
+  it("does not refresh while signed out", () => {
+    vi.useFakeTimers();
     const qc = new QueryClient();
-    renderHook(() => useRealtimeNotifications(undefined), {
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const { unmount } = renderHook(() => useRealtimeNotifications(undefined), {
       wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
     });
-    expect(mocks.channel).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(30000);
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    unmount();
   });
 });
 it("development recovery removes only worker caches and preserves transaction data", async () => {

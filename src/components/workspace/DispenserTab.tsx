@@ -11,17 +11,19 @@ import { PrescriptionAssistant } from './PrescriptionAssistant';
 import { PlanFeatureGate } from './PlanFeatureGate';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 import { hasPermission } from '@/lib/access';
+import { CovloDocumentReview } from './CovloDocumentReview';
 
 const STATUS = { pending: 'bg-amber-50 text-amber-700', dispensed: 'bg-emerald-50 text-emerald-700', rejected: 'bg-rose-50 text-rose-700' } as const;
 const LABEL = { pending: 'Waiting', dispensed: 'Dispensed', rejected: 'Rejected' } as const;
 
-export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) {
+export function DispenserTab({ ws, userId, initialItems = null, onClearInitial }: { ws: Workspace; userId: string; initialItems?: RxItem[] | null; onClearInitial?: () => void }) {
   const pid = ws.id;
   const qc = useQueryClient();
   const { products, branches, branch, key, queryIds, ready } = useInventoryScope(ws);
   const { data: list = [], isLoading } = useQuery({ queryKey: key('rx',branch), queryFn: () => PrescriptionService.list(pid,queryIds), enabled: ready });
   const [filter, setFilter] = useState<'pending' | 'all'>('pending');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(!!initialItems?.length);
+  const [documentReview,setDocumentReview]=useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [method, setMethod] = useState<Record<string, string>>({});
   const readOnly = isReadOnly(ws.status, ws.role);
@@ -43,6 +45,7 @@ export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) 
     <div className="space-y-4">
       <SectionHeader title="Prescription queue" subtitle="Log prescriptions as patients arrive; a pharmacist checks and dispenses — stock and sales update automatically."
         action={<div className="flex gap-2">
+          {hasPermission(ws,'prescriptions.create',branch||null,true)&&<button className={ghostBtn} disabled={readOnly||!branch} onClick={()=>setDocumentReview(true)}><FileText className="size-4"/>Extract prescription</button>}
           <button className={ghostBtn} onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}>{filter === 'pending' ? 'Show all' : 'Waiting only'}</button>
           <button className={primaryBtn} disabled={readOnly || !can(ws, 'sell', ws.status)} onClick={() => setAdding(true)}><Plus className="w-3.5 h-3.5" /> New prescription</button>
         </div>} />
@@ -71,21 +74,24 @@ export function DispenserTab({ ws, userId }: { ws: Workspace; userId: string }) 
               </div>)}
           </div>);
       })}
+      {documentReview&&<CovloDocumentReview key={`${ws.id}:${branch}`} ws={{...ws,active_branch_id:branch||null}} initialKind="prescription" onClose={()=>setDocumentReview(false)}/>}
       {adding && <NewRx ws={ws} pharmacyId={pid} products={products.filter((p) => p.is_active)} branches={branches.filter((b) => b.is_active)}
-        onClose={() => setAdding(false)}
-        onSave={async (input) => { await PrescriptionService.add(pid, userId, input); toast.success('Added to the queue'); setAdding(false); void qc.invalidateQueries({ queryKey: ['ws', pid, 'rx'] }); }} />}
+        initialItems={initialItems} initialBranch={ws.active_branch_id??''}
+        onClose={() => {setAdding(false);onClearInitial?.();}}
+        onSave={async (input) => { await PrescriptionService.add(pid, userId, input); toast.success('Added to the queue'); setAdding(false); onClearInitial?.(); void qc.invalidateQueries({ queryKey: ['ws', pid, 'rx'] }); }} />}
     </div>
   );
 }
 
-function NewRx({ ws, pharmacyId, products, branches, onClose, onSave }: {
+function NewRx({ ws, pharmacyId, products, branches, onClose, onSave, initialItems, initialBranch }: {
   ws: Workspace;
   pharmacyId: string;
+  initialItems: RxItem[] | null; initialBranch: string;
   products: { id: string; name: string; strength: string; is_prescription_required: boolean }[]; branches: { id: string; name: string; is_main: boolean }[];
   onClose: () => void; onSave: (i: { branch_id: string; patient_name: string; patient_phone: string; prescriber: string; notes: string; items: RxItem[] }) => Promise<void>;
 }) {
-  const [f, setF] = useState({ branch_id: branches.find((b) => b.is_main)?.id || branches[0]?.id || '', patient_name: '', patient_phone: '', prescriber: '', notes: '' });
-  const [items, setItems] = useState<RxItem[]>([{ product_id: '', name: '', quantity: 1, instructions: '' }]);
+  const [f, setF] = useState({ branch_id: initialBranch || branches.find((b) => b.is_main)?.id || branches[0]?.id || '', patient_name: '', patient_phone: '', prescriber: '', notes: '' });
+  const [items, setItems] = useState<RxItem[]>(initialItems?.length ? initialItems : [{ product_id: '', name: '', quantity: 1, instructions: '' }]);
   const [busy, setBusy] = useState(false);
   const setItem = (k: number, patch: Partial<RxItem>) => setItems(items.map((it, i) => (i === k ? { ...it, ...patch } : it)));
   const submit = async (e: FormEvent) => {

@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Business Hours foundation phase
 
 Applied migration: `20261128163658_central_business_hours_service_with_breaks_and_inheritance`. Review source: `business-hours-central-service.sql`. No existing customer schedule was changed by deployment. Database fixtures roll back.
@@ -14,7 +18,7 @@ The browser service validates responses and drafts with shared schemas. Existing
 - Preflight regression fixtures: weekly/reporting 18, business profile 19, shift management 38 checks passed.
 - Focused application tests: 16 passed across five files.
 - TypeScript and production build passed; targeted semantic lint passed.
-- Security advisor change: three intentionally authenticated, guarded SECURITY DEFINER RPCs (97 to 100); anonymous exposure and other existing findings unchanged. See [Supabase function advisor](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+- Security advisor change: three intentionally authenticated, guarded SECURITY DEFINER RPCs (97 to 100); anonymous exposure and other existing findings unchanged. See the archived provider advisory (historical only).
 
 ## Deployment gate and remaining phases
 

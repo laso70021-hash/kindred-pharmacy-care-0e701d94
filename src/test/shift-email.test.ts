@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { processShiftReports } from '@/lib/shift-email.server';
 const mocks=vi.hoisted(()=>({rpc:vi.fn(),update:vi.fn(),send:vi.fn(),from:vi.fn()}));
-vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:mocks.rpc,from:mocks.from}}));
+vi.mock('@/lib/cloudhike-server-client.server',()=>({cloudhikeAdmin:{rpc:mocks.rpc,from:mocks.from}}));
 vi.mock('@/lib/resend.server',()=>({sendAppEmail:mocks.send}));
 const delivery={id:'delivery',shift_id:'s',revision:1,recipient:'fixture@example.test',business:'Fixture',employee:'Fixture employee',branch:'HQ',payload:{administrative:false,shift:{id:'s',pharmacy_id:'business',started_at:'2026-11-28T05:00:00Z',ended_at:'2026-11-28T13:00:00Z',break_seconds:0,break_started_at:null,scheduled_minutes:480,extended_minutes:0},summary:{sales_count:1,gross:100,net:90,cash:90,mobile:0,card:0,bank:0,other:0,refunds:0,paid_outs:0,drops:0,opening_cash:0,expected_cash:90,discounts:10}}};
 afterEach(()=>vi.resetAllMocks());

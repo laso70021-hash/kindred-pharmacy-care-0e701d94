@@ -1,3 +1,4 @@
+import { observeRequest } from './lib/performance.server';
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
@@ -49,6 +50,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    return observeRequest(request, async () => {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
@@ -60,5 +62,6 @@ export default {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+    });
   },
 };

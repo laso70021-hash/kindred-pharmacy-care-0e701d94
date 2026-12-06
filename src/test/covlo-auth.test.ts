@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-start", () => ({
     return chain;
   },
 }));
-vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
+vi.mock("@/lib/cloudhike-auth-middleware", () => ({ requireCloudHikeAuth: {} }));
 vi.mock("@/lib/plan-access.server", () => ({
   requirePlanFeature: async () => ({ has_ai_insights: true }),
 }));
@@ -28,9 +28,9 @@ beforeEach(() => {
 function context() {
   return {
     userId: "user-a",
-    supabase: {
+    cloudhike: {
       rpc: async (name: string) => ({
-        data: name === "has_business_permission" ? state.allowed : false,
+        data: name === "can_access_covlo_scope" ? state.allowed : false,
         error: null,
       }),
       from: (table: string) => {

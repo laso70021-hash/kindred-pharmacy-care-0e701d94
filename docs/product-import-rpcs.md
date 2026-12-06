@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Transactional product images and opening stock
 
 Applied forward migration: `20261119084233_085b5191-3036-44d6-8163-d4d177cea8b1.sql`. Historical migrations are unchanged.
@@ -13,6 +17,6 @@ The existing `save_business_entry` and `import_business_rows` signatures, author
 
 ## Verification
 
-`PRODUCT_IMPORT_TEST_SOCKET=/tmp/<disposable-socket> bun run test src/lib/product-import-database.test.ts` runs isolated PostgreSQL tests on port 55433 as `lovable`; otherwise tests skip. Never apply `supabase/tests/product-import-fixture.sql` to the hosted database. Tests cover creation with stock, images, branch/batch errors, zero quantity, edits, rollback, permissions and fingerprints.
+`PRODUCT_IMPORT_TEST_SOCKET=/tmp/<disposable-socket> bun run test src/lib/product-import-database.test.ts` runs isolated PostgreSQL tests on port 55433 as `postgres`; otherwise tests skip. Never apply `cloudhike/tests/product-import-fixture.sql` to the hosted database. Tests cover creation with stock, images, branch/batch errors, zero quantity, edits, rollback, permissions and fingerprints.
 
-Hosted definitions, unchanged RPC grants, nullable images and the private bucket were read back. Authenticated browser imports were not verified on external Supabase. The migration reported 67 pre-existing security findings and introduced none.
+Hosted definitions, unchanged RPC grants, nullable images and the private bucket were read back. Authenticated browser imports were not verified on external the retired backend. The migration reported 67 pre-existing security findings and introduced none.

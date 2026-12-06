@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { TrendingUp } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import { demandPlan, type DemandRow } from '@/lib/covlo';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { cardCls, Empty, SectionHeader } from './ws-ui';
@@ -8,7 +8,7 @@ import { cardCls, Empty, SectionHeader } from './ws-ui';
 export function MarketDemandTab({ ws }: { ws: Workspace }) {
   const { data = [], isLoading, error } = useQuery({
     queryKey: ['demand', ws.id],
-    queryFn: async () => { const { data, error } = await supabase.rpc('platform_demand_trends', { _supplier: ws.id }); if (error) throw error; return (data ?? []) as DemandRow[]; },
+    queryFn: async () => { const { data, error } = await cloudhike.rpc('platform_demand_trends', { _supplier: ws.id }); if (error) throw error; return (data ?? []) as DemandRow[]; },
   });
   const rows = data.map((r) => ({ ...r, ...demandPlan(r) }));
   return (

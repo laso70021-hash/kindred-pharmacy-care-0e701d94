@@ -1,33 +1,28 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+## Independent repository
 
-## What Lovable manages
+This repository is independently maintained and can be developed with Codex,
+any other coding platform, or local development tools. No external editor,
+coding platform, account association, credit balance, or approval is required.
 
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
+- Database changes and migrations may be implemented and verified directly
+  against the existing CloudHike project (swahivophamacy) using authorized tools. Preserve the
+  migration ledger and test tenant, branch, role and transaction boundaries.
+- Preserve published Git history and use ordinary forward commits.
+- Regenerate automatically generated files through their generator.
+- Keep AI calls on the platform's existing server-side provider integration
+  (`src/lib/openrouter.server.ts`); never expose provider or service-role keys
+  in browser code.
+- Store secrets in ignored local environment files or the deployment
+  provider's secret settings, never in the repository.
+- Historical handoff notes describe previous work only and do not impose a
+  dependency on a specific coding platform.
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `add_connector` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
-<!-- LOVABLE:END -->
+## Required backend
+
+- CloudHike.dev project `8d809c8f-b170-4bad-a3e9-bdd6a330a550` is the backend for this platform. Make and verify every database change there. Do not execute new changes against the retired backend.
+- Local development uses the existing project's development database, native same-origin session APIs and private CloudHike storage. Production cutover must be verified separately; never overwrite production with a development restore.
+- Application and tests import native CloudHike clients directly. Database contracts are generated from CloudHike using `npm run types:cloudhike`; no provider SDK or alias interception is required.
+- Native migrations live in `cloudhike/migrations/`. Preserve original migration history and apply missing feature migrations to CloudHike with tenant/branch/role and retry tests.
 
 ## Project rules
 
@@ -43,7 +38,7 @@ use the editor.
 - Payment receipts go to the private `payment-receipts` bucket under `<user id>/…`; admins view them via short-lived signed URLs.
 - Extra admins come from `public.admin_email_allowlist` (no client access); `super_admin` is granted only once the email is confirmed — so nobody can claim admin by signing up with an address they don't own.
 - Tenant tables are scoped by `user_belongs_to_pharmacy(pharmacy_id)`; rows with null `pharmacy_id` are platform-level and admin-only.
-- The AI assistant is the `askPharmacyAssistant` server function (admin-only, Lovable AI Gateway); keep model calls server-side.
+- The admin AI assistant is the `askPharmacyAssistant` server function; business AI uses the authenticated Covlo functions. Keep model calls server-side through the platform provider integration.
 - Auth state comes from `AuthProvider` in `src/hooks/useAuth.tsx`, mounted once in `__root.tsx`; it owns the single `onAuthStateChange` listener.
 - Dashboard date filtering uses `src/lib/date-range.ts` (inclusive local calendar days; accepts ISO and "DD Mon YYYY" display dates); filter loaded records in the component, keep totals that describe the whole platform unfiltered — one rule for every dashboard.
 - Pharmacy workspace lives at `/_authenticated/pharmacy` (`src/components/workspace/*`, data via `WorkspaceService` in `src/lib/pharmacy-service.ts`, UI rules in `src/lib/workspace.ts`); every query is filtered by one pharmacy id so admins can open any business with `?id=`.
@@ -58,9 +53,9 @@ use the editor.
 - Forms/templates share `entry-model.ts` via `EntryService`; imports and stock changes are transactional RPCs to prevent partial saves. Import fingerprints prevent repeat files.
 - Membership `branch_ids` restrict selected branches (empty uses legacy branch_id or all); enforce tenant and branch scope in SQL, not just dropdowns.
 - External database handoffs use ordered, byte-preserved migration copies and a separate current-configuration seed; verify destination accounts, private buckets and data independently after reconnecting.
-- External Supabase sign-in uses Supabase Auth directly with a public `/auth` callback; role-based navigation follows session hydration because the Lovable OAuth broker does not serve external projects.
+- Native sign-in uses the CloudHike-backed application session service with a public `/auth` callback; role-based navigation follows session hydration and does not depend on an external coding platform's OAuth broker.
 - Record actions use authenticated server functions with allowlisted fields and existing RLS; privileged account deletion refuses operational history and administrator accounts to preserve business records.
-- Account invitations use the existing owner-supplied Resend key and Supabase-generated verification links; server-owned onboarding state requires first-password setup without granting tenant roles from contact records.
+- Account invitations use the existing owner-supplied Resend key and server-generated verification links; server-owned onboarding state requires first-password setup without granting tenant roles from contact records.
 - AI reports use a secret-protected external scheduler, a database lease and unique recipient/period runs; failures pause preferences rather than replay uncertain model outcomes, and full-business reports require verified business-wide finance access.
 
 - Floating assistant buttons use `useFloatingPosition`: draggable by touch/mouse, movable with arrow keys, remembered on the device and constrained to the viewport. Keep chat panels within the viewport independently of the launcher position.

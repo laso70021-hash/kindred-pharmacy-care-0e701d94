@@ -1,5 +1,8 @@
+import { ModuleSkeleton } from '@/components/common/ModuleSkeleton';
+import { adminListNeeds, shareAdminRead, type AdminList } from '@/lib/admin-list-needs';
 import { AdminSubscriptions } from './AdminSubscriptions';
 import { AdminOverview } from './AdminOverview';
+import { AdminBusinessRegistryState } from './AdminBusinessRegistryState';
 import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
 import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
 import {useOffline} from '@/components/pwa/OfflineProvider';
@@ -11,7 +14,7 @@ import { RecordActions } from '@/components/common/RecordActions';
 import { toast } from 'sonner';
 import { BRAND } from '@/lib/brand';
 import { NotificationBell } from '@/components/common/NotificationBell';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { subscriptionRevenue, recordedAIRequests } from '@/lib/admin-dashboard-metrics';
 import { useServerFn } from '@tanstack/react-start';
@@ -117,8 +120,11 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
 
   const recommendationCounts = useQuery({ queryKey: ['admin-pending-recommendations'], queryFn: () => PharmacyService.getPendingRecommendationCounts(), retry: false });
 
-  // Core Data States (Direct from Supabase)
-  const [allPharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+  // Core records loaded through the platform data service.
+  const businessQueryKey = ['admin-business-registry',user?.id] as const;
+  const businessRecords = useQuery({queryKey:businessQueryKey,queryFn:()=>PharmacyService.getPharmacies(),enabled:!!user?.id&&isSuperAdmin,staleTime:30000,retry:2,retryDelay:attempt=>Math.min(1000*2**attempt,5000),refetchInterval:activeNav==='businesses'?30000:false});
+  const allPharmacies=businessRecords.data??[];
+  const setPharmacies:React.Dispatch<React.SetStateAction<Pharmacy[]>>=update=>{overviewQueries.setQueryData<Pharmacy[]>(businessQueryKey,previous=>typeof update==='function'?update(previous??[]):update);void overviewQueries.invalidateQueries({queryKey:['admin-overview-records']});};
   const [branches, setBranches] = useState<Branch[]>([]);
   const [allCustomers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
@@ -134,6 +140,10 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [allAuditLogs, setAuditLogs] = useState<ActivityLogItem[]>([]);
   const [allTickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadedSection,setLoadedSection]=useState<string|null>(null);
+  const [sectionError,setSectionError]=useState(false);
+  const sectionKey=`${user?.id??''}:${activeNav}`;
+  const sectionPending=activeNav!=='dashboard'&&adminListNeeds(activeNav).length>0&&loadedSection!==sectionKey;
 
   // Date Range filter — set after mount so server and browser agree on "today"
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
@@ -168,6 +178,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [filterOption, setFilterOption] = useState('all');
+  const visibleBusinesses=pharmacies.filter(p=>`${p.name} ${p.city} ${p.owner_email}`.toLowerCase().includes(searchQuery.trim().toLowerCase()));
 
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState<
@@ -196,133 +207,49 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [formCategory, setFormCategory] = useState('');
   const [formDescription, setFormDescription] = useState('');
 
-  // Load All Live Supabase Data
+  const pendingLists=useRef(new Map<string,Promise<unknown>>());
+  const listActor=useRef(user?.id);listActor.current=user?.id;
+  // Fetch only the visible section; its own summary RPC owns overview totals.
+  const loadPlatformLists = useCallback(async (isCurrent:()=>boolean = () => true) => {
+    const actor=user?.id??'';
+    if(!actor)return;
+    const publish=<T,>(name:AdminList,read:()=>Promise<T>,save:(rows:T)=>void)=>shareAdminRead(pendingLists.current,actor,name,read).then(rows=>{if(isCurrent()&&listActor.current===actor)save(rows);});
+    const loads={
+      branches:()=>publish('branches',()=>PharmacyService.getBranches(),setBranches),
+      customers:()=>publish('customers',()=>PharmacyService.getCustomers(),setCustomers),
+      products:()=>publish('products',()=>PharmacyService.getProducts(),setProducts),
+      batches:()=>publish('batches',()=>PharmacyService.getInventoryBatches(),setBatches),
+      sales:()=>publish('sales',()=>PharmacyService.getSales(),setSales),
+      purchases:()=>publish('purchases',()=>PharmacyService.getPurchases(),setPurchases),
+      suppliers:()=>publish('suppliers',()=>PharmacyService.getSuppliers(),setSuppliers),
+      expenses:()=>publish('expenses',()=>PharmacyService.getExpenses(),setExpenses),
+      users:()=>publish('users',()=>PharmacyService.getUsers(),setUsers),
+      features:()=>publish('features',()=>PharmacyService.getAIFeatures(),setAiFeatures),
+      recommendations:()=>publish('recommendations',()=>PharmacyService.getRecommendations(),setRecommendations),
+      activity:()=>publish('activity',()=>PharmacyService.getAuditLogs(),setAuditLogs),
+      tickets:()=>publish('tickets',()=>PharmacyService.getSupportTickets(),setTickets),
+    };
+    const results=await Promise.allSettled(adminListNeeds(activeNav).map(name=>loads[name]()));
+    if(isCurrent()&&listActor.current===actor)setSectionError(results.some(result=>result.status==='rejected'));
+    for (const result of results) if (result.status === 'rejected') console.warn('Platform list could not load:',result.reason);
+  },[activeNav,user?.id]);
   const loadAllData = async () => {
     setLoading(true);
+    void businessRecords.refetch();
     void revenueRecords.refetch();
     void aiRequestRecords.refetch();
     void recommendationCounts.refetch();
+    void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-records'] });
     void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-health'] });
     void overviewQueries.invalidateQueries({ queryKey: ['admin-overview-product-sales'] });
-    try {
-      const [
-        phData,
-        brData,
-        cuData,
-        prData,
-        baData,
-        saData,
-        poData,
-        suData,
-        exData,
-        usData,
-        aiData,
-        reData,
-        auData,
-        tiData
-      ] = await Promise.all([
-        PharmacyService.getPharmacies(),
-        PharmacyService.getBranches(),
-        PharmacyService.getCustomers(),
-        PharmacyService.getProducts(),
-        PharmacyService.getInventoryBatches(),
-        PharmacyService.getSales(),
-        PharmacyService.getPurchases(),
-        PharmacyService.getSuppliers(),
-        PharmacyService.getExpenses(),
-        PharmacyService.getUsers(),
-        PharmacyService.getAIFeatures(),
-        PharmacyService.getRecommendations(),
-        PharmacyService.getAuditLogs(),
-        PharmacyService.getSupportTickets()
-      ]);
-
-      setPharmacies(phData);
-      setBranches(brData);
-      setCustomers(cuData);
-      setProducts(prData);
-      setBatches(baData);
-      setSales(saData);
-      setPurchases(poData);
-      setSuppliers(suData);
-      setExpenses(exData);
-      setUsers(usData);
-      setAiFeatures(aiData);
-      setRecommendations(reData);
-      setAuditLogs(auData);
-      setTickets(tiData);
-    } catch (err) {
-      console.warn('Data load error:', err);
-    } finally {
-      setLoading(false);
-    }
+    try { await loadPlatformLists(); } finally { setLoading(false); }
   };
-
   useEffect(() => {
-    let isSubscribed = true;
-    async function initFetch() {
-      try {
-        const [
-          phData,
-          brData,
-          cuData,
-          prData,
-          baData,
-          saData,
-          poData,
-          suData,
-          exData,
-          usData,
-          aiData,
-          reData,
-            auData,
-          tiData
-        ] = await Promise.all([
-          PharmacyService.getPharmacies(),
-          PharmacyService.getBranches(),
-          PharmacyService.getCustomers(),
-          PharmacyService.getProducts(),
-          PharmacyService.getInventoryBatches(),
-          PharmacyService.getSales(),
-          PharmacyService.getPurchases(),
-          PharmacyService.getSuppliers(),
-          PharmacyService.getExpenses(),
-          PharmacyService.getUsers(),
-          PharmacyService.getAIFeatures(),
-          PharmacyService.getRecommendations(),
-            PharmacyService.getAuditLogs(),
-          PharmacyService.getSupportTickets()
-        ]);
-
-        if (isSubscribed) {
-          setPharmacies(phData);
-          setBranches(brData);
-          setCustomers(cuData);
-          setProducts(prData);
-          setBatches(baData);
-          setSales(saData);
-          setPurchases(poData);
-          setSuppliers(suData);
-          setExpenses(exData);
-          setUsers(usData);
-          setAiFeatures(aiData);
-          setRecommendations(reData);
-              setAuditLogs(auData);
-          setTickets(tiData);
-        }
-      } catch (err) {
-        console.warn('Initial fetch error:', err);
-      } finally {
-        if (isSubscribed) {
-          setLoading(false);
-        }
-      }
-    }
-    void initFetch();
-    return () => {
-      isSubscribed = false;
-    };
-  }, []);
+    let active = true;
+    setLoading(true);
+    void loadPlatformLists(() => active).finally(() => { if (active) {setLoading(false);setLoadedSection(sectionKey);} });
+    return () => { active = false; };
+  }, [loadPlatformLists,sectionKey]);
 
   // KPI calculations from recorded data; missing telemetry stays unavailable
   const totalPharmaciesCount = allPharmacies.length;
@@ -797,6 +724,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           {/* ========================================================
               MODULE 1: DASHBOARD OVERVIEW
              ======================================================== */}
+          {sectionPending ? <ModuleSkeleton/> : sectionError&&activeNav!=='dashboard'&&adminListNeeds(activeNav).length>0 ? <div role="alert" className="rounded-xl border border-slate-200 bg-white p-5 text-sm">This section could not load. Use Refresh to try again.</div> : <>
           {activeNav === 'dashboard' && (
             <>
               {pendingRegistrations > 0 && (
@@ -815,6 +743,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               )}
 
               <AdminOverview
+                userId={user?.id}
                 pharmacies={allPharmacies} users={allUsers} sales={sales} purchases={purchases}
                 stockAlerts={stockAlertsCount} payments={revenueRecords.data ?? []} dateRange={dateRange}
                 metrics={{ revenue: totalPlatformRevenue, revenueError: revenueRecords.isError, requests: covloRequestCount, requestsError: aiRequestRecords.isError, safety: recommendationCounts.data?.safety ?? null, restock: recommendationCounts.data?.restock ?? null, recommendationError: recommendationCounts.isError }}
@@ -836,7 +765,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 <div>
                   <h2 className="text-lg font-black text-slate-900">Registered Pharmacies</h2>
                   <p className="text-xs text-slate-500">
-                    Live multi-tenant pharmacy registry (`pharmacies`).
+                    Registered pharmacy and supplier businesses.
                   </p>
                 </div>
                 <button
@@ -873,9 +802,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {pharmacies
-                      .filter((p) => p.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                      .map((ph) => (
+                    {visibleBusinesses.map((ph) => (
                         <tr key={ph.id} className="hover:bg-slate-50">
                           <td className="py-3 font-bold text-slate-900 flex items-center gap-2">
                             <Building2 className="w-4 h-4 text-blue-600" />
@@ -899,7 +826,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           </td>
                           <td className="py-3 text-slate-500">{ph.registered_at}</td>
                           <td className="py-3 text-right whitespace-nowrap">
-                            <RecordActions kind="pharmacies" record={{...ph,email:ph.owner_email}} onChanged={()=>void PharmacyService.getPharmacies().then(setPharmacies)} />
+                            <RecordActions kind="pharmacies" record={{...ph,email:ph.owner_email}} onChanged={()=>void businessRecords.refetch()} />
                             <Link
                               to="/pharmacy"
                               search={{ id: ph.id }}
@@ -927,11 +854,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                       ))}
                   </tbody>
                 </table>
-                {pharmacies.length === 0 && (
-                  <div className="p-8 text-center text-slate-500 text-xs">
-                    No pharmacies registered yet. Click &quot;Register New Pharmacy&quot;.
-                  </div>
-                )}
+                <AdminBusinessRegistryState loading={businessRecords.isPending} error={businessRecords.error} total={allPharmacies.length} inPeriod={pharmacies.length} visible={visibleBusinesses.length} onRetry={()=>void businessRecords.refetch()} onShowAll={()=>setDateRange(presetRange('all'))}/>
               </div>
             </div>
           )}
@@ -1783,6 +1706,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               </div>
             </div>
           )}
+          </>}
         </main>
       </div>
 

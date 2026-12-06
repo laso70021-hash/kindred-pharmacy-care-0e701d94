@@ -1,3 +1,4 @@
+import type { ImgHTMLAttributes } from 'react';
 import { PricingSection } from './PricingSection';
 import { AccountMenu } from '@/components/account/AccountMenu';
 import ContactSection from './ContactSection';
@@ -10,9 +11,12 @@ import managerImg from '@/assets/brand-roles/manager.webp';
 import accountantImg from '@/assets/brand-roles/accountant.webp';
 import supplierImg from '@/assets/brand-roles/supplier.webp';
 import deliveryriderImg from '@/assets/brand-roles/delivery_rider.webp';
-const herosectionphotoImg = '/brand/hero-pharmacist.png';
-const aboutsectionImg = '/brand/storefront.png';
-const laptopdashboardImg = '/brand/laptop_dashboard.png';
+function LandingPhoto({src,...props}:ImgHTMLAttributes<HTMLImageElement>&{src:string}) {
+  return <picture className="contents"><source srcSet={src.replace(/\.webp$/,'.avif')} type="image/avif"/><img src={src} {...props}/></picture>;
+}
+const herosectionphotoImg = '/brand/hero-pharmacist.webp';
+const aboutsectionImg = '/brand/storefront.webp';
+const laptopdashboardImg = '/brand/laptop_dashboard.webp';
 import {
   Sparkles,
   CheckCircle2,
@@ -219,8 +223,8 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
       <section id="home" className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-blue-50/40">
         {/* Full-bleed pharmacist photo on the right */}
         <div className="absolute inset-y-0 right-0 w-[58%] hidden xl:block">
-          <img
-            src={herosectionphotoImg}
+          <LandingPhoto
+            width={1122} height={1402} src={herosectionphotoImg}
             alt="Afyadawa Pharmacist"
             className="absolute inset-0 w-full h-full object-cover object-top"
             referrerPolicy="no-referrer"
@@ -282,7 +286,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
 
             {/* Right: photo is the section background; AI card floats top-right */}
             <div className="md:col-span-6 relative min-w-0 xl:min-h-[420px]">
-              <img src={herosectionphotoImg} alt="Afyadawa Pharmacist" className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/3]" referrerPolicy="no-referrer" />
+              <LandingPhoto width={1122} height={1402} src={herosectionphotoImg} alt="Afyadawa Pharmacist" className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/3]" referrerPolicy="no-referrer" />
               <div>
                 {/* Floating AI Assistant Card */}
                 <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-xl border border-white w-[270px] max-w-[calc(100%-2rem)] z-10 animate-fade-in">
@@ -379,8 +383,8 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             {/* Left Photo of Modern Pharmacy */}
             <div className="lg:col-span-6">
               <div className="relative rounded-3xl overflow-hidden shadow-xl border-4 border-white aspect-[4/3]">
-                <img
-                  src={aboutsectionImg}
+                <LandingPhoto
+                  width={1447} height={1087} loading="lazy" decoding="async" src={aboutsectionImg}
                   alt="Modern Afyadawa Pharmacy"
                   className="absolute inset-0 w-full h-full object-cover"
                   referrerPolicy="no-referrer"
@@ -550,11 +554,11 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             {/* Right Laptop Display Image */}
             <div className="lg:col-span-7">
               <div className="relative mx-auto rounded-2xl overflow-hidden shadow-2xl border-4 border-slate-700/60 bg-slate-800">
-                <img
-                  src={laptopdashboardImg}
+                <LandingPhoto
+                  loading="lazy" decoding="async" src={laptopdashboardImg}
                   alt="Afyadawa Dashboard in Laptop"
-                  width={900}
-                  height={560}
+                  width={1446}
+                  height={1087}
                   className="w-full h-auto object-cover"
                   referrerPolicy="no-referrer"
                 />

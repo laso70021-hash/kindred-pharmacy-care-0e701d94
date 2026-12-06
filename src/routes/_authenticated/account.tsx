@@ -12,6 +12,7 @@ import { PaymentProofForm } from "@/components/registration/PaymentProofForm";
 import { PharmacyService, WorkspaceService } from "@/lib/pharmacy-service";
 import { roleLabel } from "@/lib/workspace";
 import { useAuth } from "@/hooks/useAuth";
+import {AccountWorkspaceLinks} from "@/components/account/AccountWorkspaceLinks";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { ProfileCard } from '@/components/account/ProfileCard';
 import { SubscriptionBanner } from '@/components/account/SubscriptionBanner';
@@ -134,16 +135,7 @@ function AccountPage() {
           </div>
         ))}
 
-        {(staffOf.length > 0 || (business && business.business_type === "pharmacy" && business.effective_status !== "rejected")) && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
-            <div className="text-sm font-bold text-emerald-900">
-              {staffOf.length > 0 && !business ? `You work at ${staffOf.map((w) => w.name).join(", ")}.` : "Manage branches, staff, stock and profit."}
-            </div>
-            <Link to="/pharmacy" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">
-              Open Pharmacy Dashboard
-            </Link>
-          </div>
-        )}
+        <AccountWorkspaceLinks workspaces={workspaces}/>
 
         {isLoading ? (
           <div className="text-sm text-slate-500 text-center py-16">Loading your account…</div>

@@ -1,11 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/integrations/supabase/types';
+import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
+import type { Database } from '@/lib/cloudhike-database.types';
 import { effectiveStatus } from './billing';
 import { canUsePlanFeature, PLAN_FEATURES, type PlanFeature } from './plan-features';
 
 /** Called only inside authenticated handlers, with the caller's RLS client. */
-export async function requirePlanFeature(sb: SupabaseClient<Database>, pharmacyId: string, feature: PlanFeature) {
-  if(feature!=='delivery'){
+export async function requirePlanFeature(sb: CloudHikeClient<Database>, pharmacyId: string, feature: PlanFeature) {
+  if(feature!=='delivery' && feature!=='covlo'){
     const {data:allowed,error}=await (sb.rpc as any)('has_any_business_permission',{_pharmacy:pharmacyId,_permission:'ai.use',_write:true});
     if(error||!allowed)throw new Error('AI assistance is not included in your assigned permissions.');
   }

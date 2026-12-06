@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { User } from "@/lib/cloudhike-client.types";
 import type { UserProfile } from "./pharmacy-types";
 import { readOfflineCache, writeOfflineCache, removeOfflineCache } from "./offline-store";
 export interface OfflineIdentity {
@@ -12,7 +12,7 @@ export async function readOfflineIdentity() {
   return identity && Date.now() - identity.verifiedAt < 30 * 86400000 ? identity : null;
 }
 export async function saveOfflineIdentity(user: User, profile: UserProfile, isSuperAdmin: boolean) {
-  // Credentials remain exclusively in the existing Supabase Auth client storage.
+  // Credentials stay in HTTP-only CloudHike application cookies, never IndexedDB.
   const safeUser = {
     id: user.id,
     aud: user.aud,

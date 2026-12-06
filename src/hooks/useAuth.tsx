@@ -1,10 +1,13 @@
+import { nativeBootstrap } from '@/lib/native-auth-bootstrap';
+import { authStartupRead } from '@/lib/auth-startup';
+import { onRoleChange, ROLE_REFRESH_INTERVAL_MS } from '@/lib/role-refresh';
 import { clearOfflineIdentity, readOfflineIdentity, saveOfflineIdentity } from "@/lib/offline-auth";
 import { isNetworkFailure } from "@/lib/offline-sync";
 import { createContext, useCallback, useContext, useEffect, useState, useRef, lazy, Suspense, type ReactNode } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import type { Session, User } from "@/lib/cloudhike-client.types";
+import { cloudhike } from "@/lib/cloudhike-browser-client";
 import { preferredDashboardAfterChange, type DashboardRoleStamp } from '@/lib/dashboard-roles';
 import { ShiftService } from "@/lib/shift-service";
 const ShiftSignOutPrompt = lazy(() => import("@/components/workspace/ShiftSignOutPrompt").then(m => ({default:m.ShiftSignOutPrompt})));
@@ -18,6 +21,8 @@ interface AuthContextType {
   profile: UserProfile | null;
   isSuperAdmin: boolean;
   isLoading: boolean;
+  authError: string | null;
+  retryAuth: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -28,6 +33,8 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   isSuperAdmin: false,
   isLoading: true,
+  authError: null,
+  retryAuth: async () => {},
   signOut: async () => {},
   refreshProfile: async () => {},
 });
@@ -41,6 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const retryRef = useRef<() => Promise<void>>(async () => {});
+  const retryAuth = useCallback(() => retryRef.current(), []);
   // Which user the loaded profile/roles belong to; until it matches, roles are still loading.
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const isLoading = initialLoading || (user !== null && profileUserId !== user.id);
@@ -53,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!navigator.onLine) {
-      const saved = await readOfflineIdentity().catch(() => null);
+      const saved = await authStartupRead(readOfflineIdentity(), 6000).catch(() => null);
       if (saved?.user.id === currentUser.id) {
         setProfile(saved.profile);
         setIsSuperAdmin(saved.isSuperAdmin);
@@ -61,13 +71,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileUserId(currentUser.id);
       return;
     }
-    const [{ data: row, error: profileError }, { data: roleRows, error: roleError }] =
-      await Promise.all([
-        supabase.from("profiles").select("*").eq("id", currentUser.id).maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", currentUser.id),
-      ]);
+    const bootstrap = nativeBootstrap(currentUser.id);
+    const [{ data: row, error: profileError }, { data: roleRows, error: roleError }] = bootstrap
+      ? [{ data: bootstrap.profile, error: null }, { data: bootstrap.roles.map(role => ({ role })), error: null }]
+      : await authStartupRead(Promise.all([
+        cloudhike.from("profiles").select("*").eq("id", currentUser.id).maybeSingle(),
+        cloudhike.from("user_roles").select("role").eq("user_id", currentUser.id),
+      ]));
     if (isNetworkFailure(profileError) || isNetworkFailure(roleError)) {
-      const saved = await readOfflineIdentity().catch(() => null);
+      const saved = await authStartupRead(readOfflineIdentity(), 6000).catch(() => null);
       if (saved?.user.id === currentUser.id) {
         setProfile(saved.profile);
         setIsSuperAdmin(saved.isSuperAdmin);
@@ -75,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
     }
+    if (profileError || roleError) throw new Error('Your account permissions could not be verified. Try again.');
     const roles = (roleRows ?? []).map((r) => r.role as UserRole);
     const admin = roles.includes("super_admin");
     setIsSuperAdmin(admin);
@@ -99,9 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let hydrationRevision = 0;
     let knownUserId: string | undefined;
-    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
+    const { data: sub } = cloudhike.auth.onAuthStateChange((event, nextSession) => {
       if (!active || (!navigator.onLine && event !== "SIGNED_OUT")) return;
+      const eventRevision = ++hydrationRevision;
       if (event === "SIGNED_OUT") {
         void clearOfflineIdentity(knownUserId).catch(() => {});
         knownUserId = undefined;
@@ -112,51 +127,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (
+        event === "INITIAL_SESSION" ||
         event === "SIGNED_IN" ||
         event === "SIGNED_OUT" ||
         event === "USER_UPDATED" ||
         event === "TOKEN_REFRESHED"
       ) {
-        // Defer Supabase calls out of the auth callback.
+        // Defer CloudHike calls out of the auth callback.
         setTimeout(() => {
-          void loadProfile(nextSession?.user ?? null);
+          if (!active) return;
+          void loadProfile(nextSession?.user ?? null).then(() => {
+            if (active && eventRevision === hydrationRevision) { setAuthError(null); setInitialLoading(false); }
+          }).catch(() => {
+            if (active && eventRevision === hydrationRevision) { setAuthError('Your sign-in and account permissions could not be verified. Try again.'); setInitialLoading(false); }
+          });
           void router.invalidate();
           if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
         }, 0);
       }
     });
 
-    const initialise = async () => {
-      try {
-        if (!navigator.onLine) {
-          const saved = await readOfflineIdentity().catch(() => null);
-          if (active && saved) {
-            knownUserId = saved.user.id;
-            setUser(saved.user);
-            setProfile(saved.profile);
-            setIsSuperAdmin(saved.isSuperAdmin);
-            setProfileUserId(saved.user.id);
+    let initialising: Promise<void> | null = null;
+    const initialise = (): Promise<void> => {
+      if (initialising) return initialising;
+      setAuthError(null);
+      setInitialLoading(true);
+      const revision = hydrationRevision;
+      initialising = (async () => {
+        try {
+          if (!navigator.onLine) {
+            const saved = await authStartupRead(readOfflineIdentity(), 6000).catch(() => null);
+            if (active && saved) {
+              knownUserId = saved.user.id;
+              setUser(saved.user);
+              setProfile(saved.profile);
+              setIsSuperAdmin(saved.isSuperAdmin);
+              setProfileUserId(saved.user.id);
+            }
+            return;
           }
-          return;
+          const { data, error } = await authStartupRead(cloudhike.auth.getSession());
+          if (!active || revision !== hydrationRevision) return;
+          if (error) throw error;
+          knownUserId = data.session?.user.id;
+          setSession(data.session);
+          setUser(data.session?.user ?? null);
+          await loadProfile(data.session?.user ?? null);
+        } catch {
+          if (active && revision === hydrationRevision) setAuthError('Your sign-in and account permissions could not be verified. Try again.');
+        } finally {
+          initialising = null;
+          if (active) setInitialLoading(false);
         }
-        const { data } = await supabase.auth.getSession();
-        if (!active) return;
-        knownUserId = data.session?.user.id;
-        setSession(data.session);
-        setUser(data.session?.user ?? null);
-        await loadProfile(data.session?.user ?? null);
-      } finally {
-        if (active) setInitialLoading(false);
-      }
+      })();
+      return initialising;
     };
+    retryRef.current = initialise;
     void initialise();
     const reconnect = () => {
-      void supabase.auth.getSession().then(async ({ data }) => {
+      void initialise().then(() => {
         if (!active) return;
-        knownUserId = data.session?.user.id;
-        setSession(data.session);
-        setUser(data.session?.user ?? null);
-        await loadProfile(data.session?.user ?? null);
         void router.invalidate();
         void queryClient.invalidateQueries();
       });
@@ -165,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      if (retryRef.current === initialise) retryRef.current = async () => {};
       sub.subscription.unsubscribe();
       window.removeEventListener("online", reconnect);
     };
@@ -174,8 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const roleStamp = useRef<{userId:string;value:string}|null>(null);
   const latestProfile = useRef(profile);latestProfile.current=profile;
   useEffect(() => {
-    if (!user || isLoading) return;
-    let stopped=false, busy=false;
+    if (!user || isLoading || authError) return;
+    let stopped=false, busy=false, requested=false;
     const check=async()=>{
       if(stopped||busy||!navigator.onLine||document.visibilityState==='hidden')return;
       busy=true;
@@ -203,12 +234,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           else if(['/admin','/account','/auth'].includes(window.location.pathname) || (currentId && preferred!==currentId))void navigate({to:'/pharmacy',search:preferred?{id:preferred}:{},replace:true});
         }
       } catch { /* Keep the current identity; server RLS remains authoritative on failed checks. */ }
-      finally {busy=false;}
+      finally {busy=false;if(requested&&!stopped){requested=false;void check();}}
     };
-    void check();const timer=setInterval(()=>void check(),15000);
+    void check();const timer=setInterval(()=>void check(),ROLE_REFRESH_INTERVAL_MS);
+    const unsubscribeRoles=onRoleChange(()=>{if(busy)requested=true;else void check();});
     const resume=()=>void check();window.addEventListener('focus',resume);window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
-    return()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
-  },[user?.id,isLoading,navigate,queryClient,router]);
+    return()=>{stopped=true;clearInterval(timer);unsubscribeRoles();window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
+  },[user?.id,isLoading,authError,navigate,queryClient,router]);
 
   const [shiftSignOut, setShiftSignOut] = useState<{shift: Shift | null; ws: Workspace | null; error: string | null} | null>(null);
   const performSignOut = useCallback(async () => {
@@ -216,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await queryClient.cancelQueries();
     queryClient.clear();
     await clearOfflineIdentity(user?.id).catch(() => {});
-    await supabase.auth.signOut({ scope: navigator.onLine ? "global" : "local" });
+    await cloudhike.auth.signOut({ scope: navigator.onLine ? "global" : "local" });
     setUser(null);
     setSession(null);
     setProfile(null);
@@ -245,7 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, session, profile, isSuperAdmin, isLoading, signOut, refreshProfile }}
+      value={{ user, session, profile, isSuperAdmin, isLoading, authError, retryAuth, signOut, refreshProfile }}
     >
       {children}
       {shiftSignOut && <Suspense fallback={<p role="status">Loading shift sign-out options…</p>}><ShiftSignOutPrompt {...shiftSignOut} onCancel={() => setShiftSignOut(null)} onSignOut={() => void performSignOut()} /></Suspense>}

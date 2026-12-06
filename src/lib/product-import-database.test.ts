@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 const socket = process.env['PRODUCT_IMPORT_TEST_SOCKET']
 const suite = socket?.startsWith('/tmp/') ? describe : describe.skip
 suite('transactional product RPCs (disposable PostgreSQL)', () => {
-  const sql = postgres({ host: socket, port: 55433, username: 'lovable', database: 'postgres' })
+  const sql = postgres({ host: socket, port: 55433, username: 'postgres', database: 'postgres' })
   const pharmacy = '00000000-0000-0000-0000-000000000001'
   const owner = '00000000-0000-0000-0000-000000000010'
   const row = (extra: Record<string, postgres.JSONValue> = {}) => ({ name: 'Paracetamol', sku: crypto.randomUUID(), selling_price: 1500, cost_price: 700, image_url: `${pharmacy}/products/photo.jpg`, quantity: 12, branch_code: 'MAIN', batch_number: 'B001', expiry_date: '2028-12-31', received_date: '2026-11-19', cost_per_unit: 650, ...extra })
@@ -20,7 +20,7 @@ suite('transactional product RPCs (disposable PostgreSQL)', () => {
     return results[0]?.result
   }
   beforeAll(async () => {
-    await sql.unsafe(readFileSync('supabase/tests/product-import-fixture.sql','utf8'))
+    await sql.unsafe(readFileSync('cloudhike/tests/product-import-fixture.sql','utf8'))
     const original = readFileSync('drizzle/migrations/0013_real_world_entry_imports.sql','utf8')
     const saveStart = original.indexOf('CREATE OR REPLACE FUNCTION public.save_business_entry')
     const saveEnd = original.indexOf('CREATE OR REPLACE FUNCTION public.import_business_rows')
@@ -31,9 +31,9 @@ suite('transactional product RPCs (disposable PostgreSQL)', () => {
     const validationStart = original.indexOf('CREATE OR REPLACE FUNCTION public.validate_business_entry')
     const validationEnd = original.indexOf('CREATE TRIGGER branches_validate_entry')
     await sql.unsafe(original.slice(validationStart,validationEnd))
-    const migration = readdirSync('supabase/migrations').find(f => f.includes('085b5191-3036-44d6-8163-d4d177cea8b1'))
+    const migration = readdirSync('cloudhike/historical-migrations').find(f => f.includes('085b5191-3036-44d6-8163-d4d177cea8b1'))
     if (!migration) throw new Error('Product RPC migration missing')
-    await sql.unsafe(readFileSync(`supabase/migrations/${migration}`,'utf8'))
+    await sql.unsafe(readFileSync(`cloudhike/historical-migrations/${migration}`,'utf8'))
   })
   afterAll(async () => { await sql.end() })
   it('imports product, private image path, batch and stock movement together', async () => {

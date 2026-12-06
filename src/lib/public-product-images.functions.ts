@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCloudHikeAuth } from "@/lib/cloudhike-auth-middleware";
 
 const input = z.object({
   products: z
@@ -16,7 +16,7 @@ const input = z.object({
 });
 const usage = new Map<string, { count: number; until: number }>();
 export const detectPublicProductImages = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((value: unknown) => input.parse(value))
   .handler(async ({ data, context }) => {
     const now = Date.now();

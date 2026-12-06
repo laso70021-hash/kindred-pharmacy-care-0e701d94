@@ -1,3 +1,8 @@
+import { newStockUntil } from './new-stock';
+import { notifyRoleChange } from './role-refresh';
+import { adminOverviewRecordsSchema, type AdminOverviewRecords } from './admin-overview-records';
+import type { DateRange } from './date-range';
+import { allocateSaleNet } from './sales-intelligence';
 import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
 import { businessProfileValues } from './business-profile';
@@ -6,10 +11,10 @@ import type { RecordedSubscription, RecordedAIRequest } from './admin-dashboard-
 import { dailyCapabilities, type DashboardPeriod, type DailyDashboardData, type DailySale, type DailyPayment } from './daily-dashboard';
 import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
 import { sendRecordEmail } from './management.functions';
 import { toast } from 'sonner';
-import { supabase as typedSupabase } from '@/integrations/supabase/client';
+import { cloudhike as typedCloudHike } from '@/lib/cloudhike-browser-client';
 import {
   Pharmacy,
   Branch,
@@ -51,40 +56,45 @@ import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles
 
 // Rows are mapped defensively below (the source app tolerated several schema
 // versions), so this layer reads through an untyped client.
-const supabase = typedSupabase as unknown as SupabaseClient;
+const cloudhike = typedCloudHike as unknown as CloudHikeClient;
 
 export class PharmacyService {
   static async checkoutSettings(): Promise<import('./subscription-checkout').CheckoutSettings> {
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('get_subscription_checkout_settings');
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('get_subscription_checkout_settings');
     if(error)throw new Error(error.message); return data;
   }
   static async saveCheckoutSettings(s: import('./subscription-checkout').CheckoutSettings): Promise<void> {
-    const {error}=await (typedSupabase as SupabaseClient).rpc('admin_save_checkout_settings',{_accounts:s.accounts,_qr_path:s.qr_path,_instructions:s.instructions});
+    const {error}=await (typedCloudHike as CloudHikeClient).rpc('admin_save_checkout_settings',{_accounts:s.accounts,_qr_path:s.qr_path,_instructions:s.instructions});
     if(error)throw new Error(error.message);
   }
   static async uploadBillingQR(file:File): Promise<string> {
     if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw new Error('Choose PNG, JPG or WebP up to 5 MB');
     const path=`qr-${crypto.randomUUID()}.${file.type==='image/jpeg'?'jpg':file.type.split('/')[1]}`;
-    const {error}=await supabase.storage.from('billing-assets').upload(path,file,{contentType:file.type});
+    const {error}=await cloudhike.storage.from('billing-assets').upload(path,file,{contentType:file.type});
     if(error)throw new Error(error.message); return path;
   }
   static async billingQR(path:string): Promise<string> {
-    const {data,error}=await supabase.storage.from('billing-assets').createSignedUrl(path,300);
+    const {data,error}=await cloudhike.storage.from('billing-assets').createSignedUrl(path,300);
     if(error)throw new Error(error.message);return data.signedUrl;
   }
   static async checkoutQuote(id:string,plan:string,months:number):Promise<import('./subscription-checkout').CheckoutQuote> {
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('subscription_checkout_quote',{_pharmacy:id,_plan_slug:plan,_months:months});
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('subscription_checkout_quote',{_pharmacy:id,_plan_slug:plan,_months:months});
     if(error)throw new Error(error.message);return data;
   }
   static async ownerBilling(id:string):Promise<BusinessRegistration> {
-    const {data,error}=await supabase.from('pharmacies').select(this.registrationSelect).eq('id',id).single();
+    const {data,error}=await cloudhike.from('pharmacies').select(this.registrationSelect).eq('id',id).single();
     if(error)throw new Error(error.message);
-    const {data:auth,error:authError}=await supabase.auth.getUser();
+    const {data:auth,error:authError}=await cloudhike.auth.getUser();
     if(authError||data.owner_id!==auth.user?.id)throw new Error('Business owner required');
     return this.mapRegistration(data);
   }
+  static async getAdminOverviewRecords(range: DateRange | null): Promise<AdminOverviewRecords> {
+    const {data,error}=await cloudhike.rpc('admin_dashboard_records',{_from:range?.from??null,_to:range?.to??null});
+    if(error)throw new Error(error.message);
+    return adminOverviewRecordsSchema.parse(data);
+  }
   static async getAdminProductSales(): Promise<{ id: string; productId: string; name: string; amount: number; createdAt: string }[]> {
-    const { data, error } = await allRows((from, to) => supabase.from('sale_items')
+    const { data, error } = await allRows((from, to) => cloudhike.from('sale_items')
       .select('id,product_id,total_price,sales!inner(created_at),products(name)').order('id').range(from, to));
     if (error) throw new Error(error.message);
     return data.map(row => {
@@ -96,21 +106,21 @@ export class PharmacyService {
     });
   }
   static async getAdminRecordedHealth(): Promise<{ service: string; status: string; checkedAt: string | null }[]> {
-    const { data, error } = await supabase.from('system_health_checks').select('service_name,status,last_checked_at').order('service_name');
+    const { data, error } = await cloudhike.from('system_health_checks').select('service_name,status,last_checked_at').order('service_name');
     if (error) throw new Error(error.message);
     return (data ?? []).map(row => ({ service: row.service_name, status: String(row.status ?? 'Unknown'), checkedAt: row.last_checked_at }));
   }
   static async getPendingRecommendationCounts(): Promise<{ safety: number; restock: number }> {
     const [safety, inventory] = await Promise.all([
-      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'safety'),
-      supabase.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'inventory'),
+      cloudhike.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'safety'),
+      cloudhike.from('ai_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('category', 'inventory'),
     ]);
     if (safety.error || inventory.error) throw new Error(safety.error?.message ?? inventory.error?.message);
     if (safety.count === null || inventory.count === null) throw new Error('Recommendation counts unavailable');
     return { safety: safety.count, restock: inventory.count };
   }
   static async getConfirmedSubscriptionRevenue(): Promise<RecordedSubscription[]> {
-    const { data, error } = await allRows((from, to) => supabase.from('subscription_payments')
+    const { data, error } = await allRows((from, to) => cloudhike.from('subscription_payments')
       .select('id,amount_tzs,reviewed_at').eq('status', 'confirmed').order('id').range(from, to));
     if (error) throw new Error(error.message);
     return data.map(row => {
@@ -120,7 +130,7 @@ export class PharmacyService {
     });
   }
   static async getRecordedCovloRequests(): Promise<RecordedAIRequest[]> {
-    const { data, error } = await allRows((from, to) => supabase.from('covlo_usage_audits')
+    const { data, error } = await allRows((from, to) => cloudhike.from('covlo_usage_audits')
       .select('id,created_at').eq('status', 'completed').order('id').range(from, to));
     if (error) throw new Error(error.message);
     return data.map(row => ({ id: row.id, createdAt: row.created_at }));
@@ -130,7 +140,7 @@ export class PharmacyService {
   // ==========================================
   static async getPlans(): Promise<SubscriptionPlan[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('subscription_plans')
         .select('*')
         .order('display_order', { ascending: true });
@@ -186,7 +196,7 @@ export class PharmacyService {
         });
       }
     } catch (e) {
-      console.warn('Failed to load plans from Supabase:', e);
+      console.warn('Failed to load plans from CloudHike:', e);
     }
     return [];
   }
@@ -195,37 +205,32 @@ export class PharmacyService {
   // 2. PHARMACIES (TENANTS)
   // ==========================================
   static async getPharmacies(): Promise<Pharmacy[]> {
-    try {
-      const { data, error } = await supabase
-        .from('pharmacies')
-        .select('*, subscription_plans!pharmacies_plan_id_fkey(name, slug)')
-        .order('created_at', { ascending: false });
+    const { data, error } = await cloudhike
+      .from('pharmacies')
+      .select('*, subscription_plans!pharmacies_plan_id_fkey(name, slug)')
+      .order('created_at', { ascending: false });
 
-      if (!error && data) {
-        return data.map((d: any) => ({
-          id: d.id,
-          name: d.name || d.display_name || d.legal_name || 'Pharmacy',
-          registration_number: d.registration_number || '',
-          tax_number: d.tax_number || '',
-          owner_name: d.owner_name || 'Owner',
-          owner_email: d.email || '',
-          plan: (d.subscription_plans?.name || d.plan_name || 'Unassigned') as any,
-          plan_slug: d.subscription_plans?.slug || d.plan_slug || 'starter',
-          subscription_status: effectiveStatus(d),
-          registered_at: formatDateDeterministic(d.created_at),
-          status: (['active', 'trial'].includes(effectiveStatus(d))) ? 'Active' : (d.status === 'suspended' ? 'Suspended' : 'Pending'),
-          sales_total: d.sales_total || 0,
-          branches_count: d.branches_count || 1,
-          employees_count: d.employees_count || 3,
-          city: d.city || 'Dar es Salaam',
-          phone: d.phone || '+255 700 000 000',
-          address: d.address || ''
-        }));
-      }
-    } catch (e) {
-      console.warn('Failed to fetch pharmacies:', e);
-    }
-    return [];
+    fail(error);
+    if (!Array.isArray(data)) throw new Error('The business registry returned an invalid response. Try again.');
+    return data.map((d: any) => ({
+        id: d.id,
+        name: d.name || d.display_name || d.legal_name || 'Pharmacy',
+        registration_number: d.registration_number || '',
+        tax_number: d.tax_number || '',
+        owner_name: d.owner_name || 'Owner',
+        owner_email: d.email || '',
+        plan: (d.subscription_plans?.name || d.plan_name || 'Unassigned') as any,
+        plan_slug: d.subscription_plans?.slug || d.plan_slug || 'starter',
+        subscription_status: effectiveStatus(d),
+        registered_at: formatDateDeterministic(d.created_at),
+        status: (['active', 'trial'].includes(effectiveStatus(d))) ? 'Active' : (d.status === 'suspended' ? 'Suspended' : 'Pending'),
+        sales_total: d.sales_total || 0,
+        branches_count: d.branches_count || 1,
+        employees_count: d.employees_count || 3,
+        city: d.city || 'Dar es Salaam',
+        phone: d.phone || '+255 700 000 000',
+        address: d.address || ''
+    }));
   }
 
   static async addPharmacy(pharmacy: Partial<Pharmacy>): Promise<{ data: Pharmacy | null; error: string | null }> {
@@ -238,7 +243,7 @@ export class PharmacyService {
         status: 'active'
       };
 
-      const { data, error } = await supabase.from('pharmacies').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('pharmacies').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -270,7 +275,7 @@ export class PharmacyService {
   static async togglePharmacyStatus(id: string, currentStatus: string): Promise<boolean> {
     try {
       const nextStatus = currentStatus === 'Active' ? 'suspended' : 'active';
-      const { error } = await supabase.from('pharmacies').update({ status: nextStatus }).eq('id', id);
+      const { error } = await cloudhike.from('pharmacies').update({ status: nextStatus }).eq('id', id);
       return !error;
     } catch {
       return false;
@@ -282,7 +287,7 @@ export class PharmacyService {
   // ==========================================
   static async getCustomers(): Promise<Customer[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('customers')
         .select('*')
         .order('created_at', { ascending: false });
@@ -322,7 +327,7 @@ export class PharmacyService {
         payload.pharmacy_id = customer.pharmacy_id;
       }
 
-      const { data, error } = await supabase.from('customers').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('customers').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -351,7 +356,7 @@ export class PharmacyService {
 
   static async deleteCustomer(id: string): Promise<boolean> {
     try {
-      const { error } = await supabase.from('customers').delete().eq('id', id);
+      const { error } = await cloudhike.from('customers').delete().eq('id', id);
       return !error;
     } catch {
       return false;
@@ -363,7 +368,7 @@ export class PharmacyService {
   // ==========================================
   static async getBranches(): Promise<Branch[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('branches')
         .select('*')
         .order('created_at', { ascending: false });
@@ -400,7 +405,7 @@ export class PharmacyService {
         is_active: true
       };
 
-      const { data, error } = await supabase.from('branches').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('branches').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -428,7 +433,7 @@ export class PharmacyService {
   // ==========================================
   static async getProducts(): Promise<ProductItem[]> {
     try {
-      const { data, error } = await allRows((from,to)=>supabase.from('products').select('*').order('id').range(from,to));
+      const { data, error } = await allRows((from,to)=>cloudhike.from('products').select('*').order('id').range(from,to));
 
       if (!error && data) {
         const images=await signProductImages(data.map(p=>p.image_url).filter((p):p is string=>!!p));
@@ -478,7 +483,7 @@ export class PharmacyService {
         payload.pharmacy_id = product.pharmacy_id;
       }
 
-      const { data, error } = await supabase.from('products').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('products').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -512,7 +517,7 @@ export class PharmacyService {
   // ==========================================
   static async getInventoryBatches(): Promise<InventoryBatch[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('inventory_batches')
         .select('*, products(name)')
         .order('expiry_date', { ascending: true });
@@ -548,7 +553,7 @@ export class PharmacyService {
   // ==========================================
   static async getSales(): Promise<SaleTransaction[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('sales')
         .select('*')
         .order('created_at', { ascending: false });
@@ -580,7 +585,7 @@ export class PharmacyService {
   // ==========================================
   static async getPurchases(): Promise<PurchaseOrder[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('purchase_orders')
         .select('*')
         .order('created_at', { ascending: false });
@@ -611,7 +616,7 @@ export class PharmacyService {
   // ==========================================
   static async getSuppliers(): Promise<Supplier[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('suppliers')
         .select('*')
         .order('created_at', { ascending: false });
@@ -651,7 +656,7 @@ export class PharmacyService {
         payload.pharmacy_id = supplier.pharmacy_id;
       }
 
-      const { data, error } = await supabase.from('suppliers').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('suppliers').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -684,7 +689,7 @@ export class PharmacyService {
     const cacheKey=identity?`admin-expenses:${identity.user.id}`:null;
     if(typeof navigator!=='undefined'&&!navigator.onLine&&cacheKey)return await readOfflineCache<ExpenseRecord[]>(cacheKey)??[];
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('expenses')
         .select('*')
         .order('expense_date', { ascending: false });
@@ -720,7 +725,7 @@ export class PharmacyService {
         payload.pharmacy_id = expense.pharmacy_id;
       }
 
-      const { data, error } = await supabase.from('expenses').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('expenses').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -747,10 +752,10 @@ export class PharmacyService {
   static async getUsers(): Promise<UserProfile[]> {
     try {
       const [{ data, error }, { data: roleRows }, {data:businessRows,error:businessError}, {data:membershipRows,error:membershipError}] = await Promise.all([
-        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('user_roles').select('user_id, role'),
-        supabase.from('pharmacies').select('id,name,business_type,owner_id'),
-        supabase.from('pharmacy_memberships').select('user_id,pharmacy_id,role,is_active,employment_status,pharmacy_access_roles(name)')
+        cloudhike.from('profiles').select('*').order('created_at', { ascending: false }),
+        cloudhike.from('user_roles').select('user_id, role'),
+        cloudhike.from('pharmacies').select('id,name,business_type,owner_id'),
+        cloudhike.from('pharmacy_memberships').select('user_id,pharmacy_id,role,is_active,employment_status,pharmacy_access_roles(name)')
       ]);
       fail(businessError);fail(membershipError);
 
@@ -785,18 +790,20 @@ export class PharmacyService {
   }
 
   static async setUserRole(userId: string, role: UserProfile['system_role']): Promise<void> {
-    const { error } = await supabase.rpc('admin_set_user_role', { _user_id: userId, _role: role as any });
+    const { error } = await cloudhike.rpc('admin_set_user_role', { _user_id: userId, _role: role as any });
     if (error) throw new Error(error.message);
+    notifyRoleChange();
   }
   static async businessRoleContext(userId: string): Promise<AdminRoleContext[]> {
-    const {data,error}=await supabase.rpc('admin_business_role_context',{_user:userId});fail(error);return data ?? [];
+    const {data,error}=await cloudhike.rpc('admin_business_role_context',{_user:userId});fail(error);return data ?? [];
   }
   static async assignBusinessRole(input: BusinessRoleAssignment): Promise<void> {
-    const {error}=await supabase.rpc('admin_assign_business_role',{_user:input.userId,_pharmacy:input.pharmacyId,_role:input.role,_branches:input.branchIds,
+    const {error}=await cloudhike.rpc('admin_assign_business_role',{_user:input.userId,_pharmacy:input.pharmacyId,_role:input.role,_branches:input.branchIds,
       _organization:input.organization,_active:input.active,_replacement_owner:input.replacementOwnerId || null,_remove_platform_admin:input.removePlatformAdmin});fail(error);
+    notifyRoleChange();
   }
   static async dashboardRoleStamp(): Promise<string> {
-    const {data,error}=await supabase.rpc('my_dashboard_roles');fail(error);return JSON.stringify(data);
+    const {data,error}=await cloudhike.rpc('my_dashboard_roles');fail(error);return JSON.stringify(data);
   }
 
   // ==========================================
@@ -804,7 +811,7 @@ export class PharmacyService {
   // ==========================================
   static async getAIFeatures(): Promise<AIFeatureState[]> {
     try {
-      const { data, error } = await supabase.from('ai_features').select('*').order('created_at', { ascending: true });
+      const { data, error } = await cloudhike.from('ai_features').select('*').order('created_at', { ascending: true });
       if (!error && data && data.length > 0) {
         return data.map((d: any) => ({
           id: d.id,
@@ -823,7 +830,7 @@ export class PharmacyService {
 
   static async toggleAIFeature(slug: string, currentVal: boolean): Promise<boolean> {
     try {
-      const { error } = await supabase
+      const { error } = await cloudhike
         .from('ai_features')
         .update({ is_enabled: !currentVal, updated_at: new Date().toISOString() })
         .eq('slug', slug);
@@ -838,7 +845,7 @@ export class PharmacyService {
   // ==========================================
   static async getRecommendations(): Promise<AIRecommendationItem[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('ai_recommendations')
         .select('*')
         .order('created_at', { ascending: false });
@@ -864,7 +871,7 @@ export class PharmacyService {
 
   static async resolveRecommendation(id: string): Promise<boolean> {
     try {
-      const { error } = await supabase
+      const { error } = await cloudhike
         .from('ai_recommendations')
         .update({ status: 'resolved' })
         .eq('id', id);
@@ -879,7 +886,7 @@ export class PharmacyService {
   // ==========================================
   static async getSystemHealth(): Promise<SystemHealthItem[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('system_health_checks')
         .select('*');
 
@@ -909,7 +916,7 @@ export class PharmacyService {
   // ==========================================
   static async getAuditLogs(): Promise<ActivityLogItem[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('audit_logs')
         .select('*')
         .order('created_at', { ascending: false })
@@ -934,7 +941,7 @@ export class PharmacyService {
   // ==========================================
   static async getSupportTickets(): Promise<SupportTicket[]> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await cloudhike
         .from('support_tickets')
         .select('*')
         .order('created_at', { ascending: false });
@@ -972,7 +979,7 @@ export class PharmacyService {
         payload.pharmacy_id = ticket.pharmacy_id;
       }
 
-      const { data, error } = await supabase.from('support_tickets').insert(payload).select().single();
+      const { data, error } = await cloudhike.from('support_tickets').insert(payload).select().single();
       if (error) {
         return { data: null, error: error.message };
       }
@@ -1052,7 +1059,7 @@ export class PharmacyService {
   }
 
   static async getMyBusiness(userId: string): Promise<BusinessRegistration | null> {
-    const { data, error } = await supabase
+    const { data, error } = await cloudhike
       .from('pharmacies')
       .select(this.registrationSelect)
       .eq('owner_id', userId)
@@ -1064,7 +1071,7 @@ export class PharmacyService {
   }
 
   static async getRegistrations(): Promise<BusinessRegistration[]> {
-    const { data, error } = await supabase
+    const { data, error } = await cloudhike
       .from('pharmacies')
       .select(this.registrationSelect)
       .order('created_at', { ascending: false });
@@ -1073,7 +1080,7 @@ export class PharmacyService {
   }
 
   static async submitRegistration(input: RegistrationInput): Promise<string> {
-    const { data, error } = await supabase.rpc('submit_registration', { _payload: input });
+    const { data, error } = await cloudhike.rpc('submit_registration', { _payload: input });
     if (error) throw new Error(error.message);
     return data as string;
   }
@@ -1092,13 +1099,13 @@ export class PharmacyService {
     if (args.file) {
       const safe = args.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
       receiptPath = `${args.userId}/${Date.now()}-${safe}`;
-      const { error: upErr } = await supabase.storage
+      const { error: upErr } = await cloudhike.storage
         .from('payment-receipts')
         .upload(receiptPath, args.file, { contentType: args.file.type || 'application/octet-stream' });
       if (upErr) throw new Error(`Receipt upload failed: ${upErr.message}`);
     }
     const quote = args.expectedAmount ?? (await this.checkoutQuote(args.pharmacyId,args.planSlug,args.months??12)).amount;
-    const { error } = await (typedSupabase as SupabaseClient).rpc('submit_subscription_checkout', {
+    const { error } = await (typedCloudHike as CloudHikeClient).rpc('submit_subscription_checkout', {
       _pharmacy: args.pharmacyId,
       _plan_slug: args.planSlug,
       _months: args.months??12,
@@ -1111,7 +1118,7 @@ export class PharmacyService {
   }
 
   static async reviewRegistration(pharmacyId: string, decision: 'approve' | 'reject', note?: string): Promise<void> {
-    const { error } = await supabase.rpc('review_registration', {
+    const { error } = await cloudhike.rpc('review_registration', {
       _pharmacy_id: pharmacyId,
       _decision: decision,
       _note: note || null,
@@ -1120,7 +1127,7 @@ export class PharmacyService {
   }
 
   static async reviewPayment(paymentId: string, decision: 'confirm' | 'reject', note?: string): Promise<void> {
-    const { error } = await supabase.rpc('review_subscription_payment', {
+    const { error } = await cloudhike.rpc('review_subscription_payment', {
       _payment_id: paymentId,
       _decision: decision,
       _note: note || null,
@@ -1129,17 +1136,17 @@ export class PharmacyService {
   }
 
   static async setSubscription(args: ReturnType<typeof import('./admin-subscription').subscriptionChange>): Promise<void> {
-    const {error} = await (typedSupabase as SupabaseClient).rpc('admin_set_subscription',args);
+    const {error} = await (typedCloudHike as CloudHikeClient).rpc('admin_set_subscription',args);
     if(error)throw new Error(error.message);
   }
 
   static async extendTrial(pharmacyId: string, days: number): Promise<void> {
-    const { error } = await supabase.rpc('extend_trial', { _pharmacy_id: pharmacyId, _days: days });
+    const { error } = await cloudhike.rpc('extend_trial', { _pharmacy_id: pharmacyId, _days: days });
     if (error) throw new Error(error.message);
   }
 
   static async getReceiptUrl(path: string): Promise<string> {
-    const { data, error } = await supabase.storage.from('payment-receipts').createSignedUrl(path, 600);
+    const { data, error } = await cloudhike.storage.from('payment-receipts').createSignedUrl(path, 600);
     if (error || !data) throw new Error(error?.message || 'Receipt not available');
     return data.signedUrl;
   }
@@ -1147,20 +1154,20 @@ export class PharmacyService {
 
 export class EntryService {
   static async registerBusiness(row: Record<string,string>) {
-    const {data,error}=await supabase.rpc('admin_register_business',{_payload:row});fail(error);if(row['email'])try{await sendRecordEmail({data:{kind:'pharmacies',id:String(data),invite:false}});}catch(e){toast.error(e instanceof Error?e.message:'Business saved; confirmation email failed.');}return String(data);
+    const {data,error}=await cloudhike.rpc('admin_register_business',{_payload:row});fail(error);if(row['email'])try{await sendRecordEmail({data:{kind:'pharmacies',id:String(data),invite:false}});}catch(e){toast.error(e instanceof Error?e.message:'Business saved; confirmation email failed.');}return String(data);
   }
   static workspaceProduct(row:EntryRow):WsProduct {
     return {id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
   }
   static async staffDetails(pid:string) {
-    const {data,error}=await supabase.from('pharmacy_memberships').select('*').eq('pharmacy_id',pid);fail(error);return data ?? [];
+    const {data,error}=await cloudhike.from('pharmacy_memberships').select('*').eq('pharmacy_id',pid);fail(error);return data ?? [];
   }
   static async updateStaff(pid:string,id:string,row:EntryRow) {
-    const {error}=await supabase.rpc('update_staff_details',{_pharmacy:pid,_membership:id,_row:row});fail(error);
+    const {error}=await cloudhike.rpc('update_staff_details',{_pharmacy:pid,_membership:id,_row:row});fail(error);
   }
   static async list(pid: string, module: EntryModule): Promise<(EntryRow & { id: string })[]> {
     const tables = { products: 'products', batches: 'inventory_batches', branches: 'branches', categories: 'categories', suppliers: 'suppliers', staff: 'pharmacy_invites', settings: 'pharmacies' };
-    const { data, error } = module === 'products' ? await allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : module === 'settings' ? await supabase.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => supabase.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
+    const { data, error } = module === 'products' ? await allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : module === 'settings' ? await cloudhike.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => cloudhike.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
     fail(error);
     const refs = module === 'products' || module === 'batches' || module === 'staff' ? await this.referenceRows(pid) : null;
     return (data ?? []).map((row: Record<string, unknown>) => {
@@ -1183,7 +1190,7 @@ export class EntryService {
   }
   private static async referenceRows(pid: string) {
     const [categories,suppliers,branches,products] = await Promise.all(['categories','suppliers','branches','products'].map(async table => {
-      const { data,error } = table==='products' ? await allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : await allRows((a,b)=>supabase.from(table).select('*').eq('pharmacy_id',pid).order('id').range(a,b)); fail(error); return (data ?? []) as EntryRow[];
+      const { data,error } = table==='products' ? await allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : await allRows((a,b)=>cloudhike.from(table).select('*').eq('pharmacy_id',pid).order('id').range(a,b)); fail(error); return (data ?? []) as EntryRow[];
     }));
     return { categories: categories ?? [], suppliers: suppliers ?? [], branches: branches ?? [], products: products ?? [] };
   }
@@ -1204,7 +1211,7 @@ export class EntryService {
     };
   }
   static async save(pid: string,module: EntryModule,row: EntryRow,id?: string): Promise<string> {
-    const { data,error } = await supabase.rpc('save_business_entry',{_pharmacy:pid,_module:module,_row:row,_id:id ?? null}); fail(error);
+    const { data,error } = await cloudhike.rpc('save_business_entry',{_pharmacy:pid,_module:module,_row:row,_id:id ?? null}); fail(error);
     if(!id&&row['email']&&(module==='staff'||module==='suppliers'))try{await sendRecordEmail({data:{kind:module==='staff'?'pharmacy_invites':'suppliers',id:String(data),invite:module==='staff'}});}catch(e){toast.error(e instanceof Error?e.message:'Record saved; email failed. Use Send email to retry.');}
     return String(data);
   }
@@ -1213,23 +1220,23 @@ export class EntryService {
   }
   private static async uploadPhoto(pid:string,file:File) {
     this.validatePhoto(file);
-    const path=`${pid}/${crypto.randomUUID()}`;const {error}=await supabase.storage.from('product-images').upload(path,file);fail(error);
+    const path=`${pid}/${crypto.randomUUID()}`;const {error}=await cloudhike.storage.from('product-images').upload(path,file);fail(error);
     return path;
   }
   static async photo(pid:string,id:string,file:File) {
     const path=await this.uploadPhoto(pid,file);
-    const {error:update}=await supabase.from('products').update({image_url:path}).eq('id',id).eq('pharmacy_id',pid);fail(update);
+    const {error:update}=await cloudhike.rpc('attach_product_image',{_pharmacy:pid,_product:id,_path:path,_if_missing:false});fail(update);
   }
   static async photoIfMissing(pid:string,id:string,file:File) {
     const path=await this.uploadPhoto(pid,file);
-    const {data,error}=await supabase.from('products').update({image_url:path}).eq('id',id).eq('pharmacy_id',pid).or('image_url.is.null,image_url.eq.').select('id').maybeSingle();
+    const {data,error}=await cloudhike.rpc('attach_product_image',{_pharmacy:pid,_product:id,_path:path,_if_missing:true});
     if(error){
-      const {error:removeError}=await supabase.storage.from('product-images').remove([path]);
+      const {error:removeError}=await cloudhike.storage.from('product-images').remove([path]);
       if(removeError)throw new Error(`Could not attach product photo: ${error.message}. Temporary upload cleanup failed: ${removeError.message}`);
       fail(error);
     }
     if(!data){
-      const {error:removeError}=await supabase.storage.from('product-images').remove([path]);
+      const {error:removeError}=await cloudhike.storage.from('product-images').remove([path]);
       if(removeError)throw new Error(`This product already has a photo or is no longer available. Cleanup failed: ${removeError.message}`);
       throw new Error('This product already has a photo or is no longer available. No existing photo was changed.');
     }
@@ -1238,7 +1245,7 @@ export class EntryService {
     const bytes = new TextEncoder().encode(JSON.stringify({module,rows}));
     const digest = await crypto.subtle.digest('SHA-256',bytes);
     const fingerprint = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    const {data,error}=await supabase.rpc('import_business_rows',{_pharmacy:pid,_module:module,_rows:rows,_fingerprint:fingerprint,_file_name:fileName}); fail(error);
+    const {data,error}=await cloudhike.rpc('import_business_rows',{_pharmacy:pid,_module:module,_rows:rows,_fingerprint:fingerprint,_file_name:fileName}); fail(error);
     if((module==='staff'||module==='suppliers')&&(data as {status?:string})?.status==='completed'){
       const saved=await this.list(pid,module);let failed=0;
       for(const row of rows){const email=row['email']?.trim().toLowerCase();if(!email)continue;const match=saved.find(r=>r['email']?.trim().toLowerCase()===email);if(!match){failed++;continue;}
@@ -1249,30 +1256,30 @@ export class EntryService {
     return data as {status:string;successful_count:number;failed_count:number;error?:string};
   }
   static async history(pid: string) {
-    const {data,error}=await supabase.from('import_history').select('*').eq('pharmacy_id',pid).order('created_at',{ascending:false}); fail(error); return data ?? [];
+    const {data,error}=await cloudhike.from('import_history').select('*').eq('pharmacy_id',pid).order('created_at',{ascending:false}); fail(error); return data ?? [];
   }
 }
 
 // ==========================================
 // PHARMACY WORKSPACE (owner + staff) — every call is scoped to one pharmacy id
 // ==========================================
-/** Supabase returns at most 1000 rows per request; read every page. */
+/** CloudHike returns at most 1000 rows per request; read every page. */
 /** Sign product photo paths in chunks so large catalogues all get photos. */
 async function signProductImages(paths: string[]): Promise<{ path: string; signedUrl: string }[]> {
   const unique = [...new Set(paths)]; const out: { path: string; signedUrl: string }[] = [];
   for (let i = 0; i < unique.length; i += 200) {
-    const { data } = await supabase.storage.from('product-images').createSignedUrls(unique.slice(i, i + 200), 3600);
+    const { data } = await cloudhike.storage.from('product-images').createSignedUrls(unique.slice(i, i + 200), 3600);
     for (const u of data || []) if (u.path && u.signedUrl) out.push({ path: u.path, signedUrl: u.signedUrl });
   }
   return out;
 }
-async function allRows<T = any>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[]; error: { message: string } | null }> {
+async function allRows<T = any>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, pageSize = 1000): Promise<{ data: T[]; error: { message: string } | null }> {
   const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await build(from, from + 999);
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await build(from, from + pageSize - 1);
     if (error) return { data: out, error };
     out.push(...(data || []));
-    if (!data || data.length < 1000) return { data: out, error: null };
+    if (!data || data.length < pageSize) return { data: out, error: null };
   }
 }
 
@@ -1286,62 +1293,65 @@ function daysUntil(dateStr: string): number {
 
 export class BusinessHoursService {
   static async load(pharmacyId:string){
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('business_hours_configuration',{_pharmacy:pharmacyId});if(error)throw new Error(error.message);return businessHoursSnapshotSchema.parse(data);
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('business_hours_configuration',{_pharmacy:pharmacyId});if(error)throw new Error(error.message);return businessHoursSnapshotSchema.parse(data);
   }
   static async preview(pharmacyId:string,draft:BusinessHoursDraft){
     const configuration=businessHoursDraftSchema.parse(draft);
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('preview_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);return businessHoursStatusSchema.parse(data);
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('preview_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);return businessHoursStatusSchema.parse(data);
   }
   static async save(pharmacyId:string,draft:BusinessHoursDraft){
     const configuration=businessHoursDraftSchema.parse(draft);
-    const {error}=await (typedSupabase as SupabaseClient).rpc('save_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);
+    const {error}=await (typedCloudHike as CloudHikeClient).rpc('save_business_hours',{_pharmacy:pharmacyId,_configuration:configuration});if(error)throw new Error(error.message);
   }
 }
 /** Daily, caller-scoped reads. RLS and permission RPCs remain authoritative. */
 export class DailyDashboardService {
-  static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod): Promise<DailyDashboardData> {
-    const auth = await typedSupabase.auth.getUser();
+  static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod, options: {includeCosts?: boolean} = {}): Promise<DailyDashboardData> {
+    const auth = await typedCloudHike.auth.getUser();
     if (auth.error || auth.data.user?.id !== userId) throw new Error('Your session changed; reload the dashboard');
     const policy = dailyCapabilities(ws, branch);
     const supplier = ws.business_type === 'supplier';
-    let salesAllowed = false, team = false;
+    let salesAllowed = false, team = false, costAllowed = false, posAllowed = false, posCosts = false, wholesaleAllowed = false;
     if (policy.sales) {
-      const check = async (permission: string) => {
-        const { data, error } = await supabase.rpc('has_business_permission', { _pharmacy: ws.id, _branch: supplier ? null : branch, _permission: permission, _write: false });
+      const check = async (permission: string, at: string | null = supplier ? null : branch) => {
+        const { data, error } = await cloudhike.rpc('has_business_permission', { _pharmacy: ws.id, _branch: at, _permission: permission, _write: false });
         fail(error); return data === true;
       };
-      const [read, price, finance] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance')]);
-      salesAllowed = read && price; team = policy.team && finance;
+      const [read, price, finance, costs] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance'), check('prices.buying')]);
+      costAllowed = costs && options.includeCosts !== false;
+      wholesaleAllowed = supplier && read && price;
+      const [posRead, posPrice, posFinance, posCost] = supplier ? await Promise.all([check('sales.history',branch),check('prices.selling',branch),check('reports.finance',branch),check('prices.buying',branch)]) : [read,price,finance,costs];
+      posAllowed=posRead && posPrice; posCosts=posCost && options.includeCosts !== false;
+      salesAllowed = wholesaleAllowed || posAllowed; team = policy.team && (supplier ? finance && posFinance : finance);
     }
     const sales: DailySale[] = [], payments: DailyPayment[] = [];
     if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
-      if (supplier) {
+      if (wholesaleAllowed) {
         // branch_id belongs to the buyer, never to a supplier warehouse.
         const result = await allRows((from, to) => {
-          let query = supabase.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(supplier_product_id,product_name,total_price,quantity)')
+          let query = cloudhike.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,quantity)')
             .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
           if (!team) query = query.eq('reviewed_by', userId);
           return query.order('id').range(from, to);
-        });
+        }, 50);
         fail(result.error);
-        for (const row of result.data) sales.push({ id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map(item => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
-      } else {
-        const [saleRows, paymentRows] = await Promise.all([
-          allRows((from, to) => {
-            let query = supabase.from('sales').select('id,invoice_number,total,created_at,cashier_id,customer_id,payment_method,payment_status,shift_id,sale_items(product_id,total_price,quantity)').eq('pharmacy_id', ws.id).neq('payment_status','refunded').gte('created_at', period.start).lt('created_at', period.end);
-            if (branches) query = query.in('branch_id', branches);
-            if (!team) query = query.eq('cashier_id', userId);
-            return query.order('id').range(from, to);
-          }),
-          allRows((from, to) => {
-            let query = supabase.from('sale_payments').select('id,sale_id,amount,payment_method,paid_at,sales!inner(pharmacy_id,branch_id,cashier_id,invoice_number,payment_status)').eq('sales.pharmacy_id', ws.id).gte('paid_at', period.start).lt('paid_at', period.end);
-            if (branches) query = query.in('sales.branch_id', branches);
-            if (!team) query = query.eq('sales.cashier_id', userId);
-            return query.order('id').range(from, to);
-          }),
-        ]);
-        fail(saleRows.error); fail(paymentRows.error);
-        for (const row of saleRows.data) sales.push({ id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map(item => ({ productId: item.product_id, amount: Number(item.total_price), quantity: Number(item.quantity) })) });
+        const costs = new Map<string, number>();
+        if (costAllowed && team) {
+          const {data,error}=await cloudhike.rpc('wholesale_product_profit_costs',{_pharmacy:ws.id,_starts_at:period.start,_ends_at:period.end});fail(error);
+          for(const item of (data??[]) as {item_id:string;total_cost:number}[]) costs.set(item.item_id,Number(item.total_cost));
+        }
+        for (const row of result.data) payments.push({id:row.id,saleId:row.id,number:row.order_number,amount:Number(row.total_amount),method:row.payment_method??'Unrecorded',at:row.reviewed_at,status:row.status});
+        for (const row of result.data) sales.push({ channel: 'wholesale', id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map((item: { supplier_product_id: string; product_name: string; total_price: number; quantity: number; id: string }) => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), netAmount:Number(item.total_price), quantity: Number(item.quantity),cost:costs.get(item.id)??null })) });
+      }
+      if(posAllowed && (branches === null || branches.length > 0)) {
+        const {data:posData,error:posError}=await (typedCloudHike as CloudHikeClient).rpc('dashboard_pos_records',{_pharmacy:ws.id,_branches:branches,_starts_at:period.start,_ends_at:period.end,_include_costs:posCosts});
+        fail(posError);
+        const saleRows={data:(posData?.sales??[]) as {id:string;invoice_number:string;total:number;tax:number;created_at:string;cashier_id:string;customer_id:string|null;payment_method:string|null;payment_status:string;shift_id:string|null;sale_items:{product_id:string;total_price:number;quantity:number;report_product_name:string|null;report_unit_cost?:number|null}[]}[]};
+        const paymentRows={data:(posData?.payments??[]) as {id:string;sale_id:string;amount:number;payment_method:string|null;paid_at:string;sales:{invoice_number:string;payment_status:string}}[]};
+        for (const row of saleRows.data) {
+          const net = allocateSaleNet(Number(row.total), Number(row.tax ?? 0), (row.sale_items ?? []).map(item => Number(item.total_price)));
+          sales.push({ channel: 'pos', id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map((item, index) => ({ productId: item.product_id, ...(item.report_product_name ? {name:item.report_product_name} : {}), amount: Number(item.total_price), netAmount: net[index] ?? 0, quantity: Number(item.quantity), cost: !posCosts || !('report_unit_cost' in item) || item.report_unit_cost == null ? null : Number(item.report_unit_cost) * Number(item.quantity) })) });
+        }
         for (const row of paymentRows.data) {
           const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
           if (!sale) throw new Error('Payment sale reference unavailable');
@@ -1352,7 +1362,7 @@ export class DailyDashboardService {
     const prescriptions = { pending: 0, dispensed: 0 };
     if (policy.prescriptions && (branches === null || branches.length > 0)) {
       const results = await Promise.all(['pending','dispensed'].map(status => {
-        let query = supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', ws.id).eq('status',status);
+        let query = cloudhike.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', ws.id).eq('status',status);
         if (branches) query = query.in('branch_id',branches);
         if (status === 'dispensed') { query = query.gte('dispensed_at',period.start).lt('dispensed_at',period.end); if (!team) query = query.eq('dispensed_by',userId); }
         return query;
@@ -1362,7 +1372,7 @@ export class DailyDashboardService {
     }
     let deliveries: DailyDashboardData['deliveries'] = [];
     if (policy.rider) {
-      const result = await allRows((from,to) => supabase.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
+      const result = await allRows((from,to) => cloudhike.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
       deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
     }
     return { sales, payments, salesAllowed, team, prescriptions, deliveries };
@@ -1372,33 +1382,33 @@ export interface BusinessShelf {id:string;name:string;code:string;description:st
 const shelfSchema=z.object({id:z.string().uuid(),name:z.string(),code:z.string(),description:z.string(),branch_id:z.string().uuid(),is_active:z.boolean(),created_at:z.string(),updated_at:z.string()});
 export class WorkspaceService {
   static async getShelves(pharmacyId:string):Promise<BusinessShelf[]> {
-    const {data,error}=await typedSupabase.from('pharmacies').select('settings').eq('id',pharmacyId).single();if(error)throw new Error(error.message);
+    const {data,error}=await typedCloudHike.from('pharmacies').select('settings').eq('id',pharmacyId).single();if(error)throw new Error(error.message);
     const settings=data.settings as Record<string,unknown>|null;
     return z.array(shelfSchema).parse(settings?.['shelves']??[]);
   }
   static async saveShelf(pharmacyId:string,row:Omit<BusinessShelf,'id'|'created_at'|'updated_at'>,id?:string):Promise<string>{
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('save_business_shelf',{_pharmacy:pharmacyId,_row:row,_id:id??null});if(error)throw new Error(error.message);return String(data);
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('save_business_shelf',{_pharmacy:pharmacyId,_row:row,_id:id??null});if(error)throw new Error(error.message);return String(data);
   }
 
   static async businessDaySummary(pharmacyId:string,day:string|null,branch:string|null,calendar=false):Promise<BusinessDayReport> {
-    const {data,error}=await (typedSupabase as SupabaseClient).rpc('business_day_summary',{_pharmacy:pharmacyId,_day:day,_branch:branch,_calendar:calendar});
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('business_day_summary',{_pharmacy:pharmacyId,_day:day,_branch:branch,_calendar:calendar});
     if(error)throw new Error(error.message);
     if(!data)throw new Error('Business-day report unavailable');
     return data as BusinessDayReport;
   }
   static async getPlanFeatures(pharmacyId: string) {
-    const { data: business, error } = await supabase.from('pharmacies').select('status,trial_ends_at,subscription_ends_at,subscription_plans!pharmacies_plan_id_fkey(has_ai_insights,has_prescription_stt_ttt,has_advanced_ai_forecasting,has_bulk_import_ocr,has_delivery_management)').eq('id', pharmacyId).single();
+    const { data: business, error } = await cloudhike.from('pharmacies').select('status,trial_ends_at,subscription_ends_at,subscription_plans!pharmacies_plan_id_fkey(has_ai_insights,has_prescription_stt_ttt,has_advanced_ai_forecasting,has_bulk_import_ocr,has_delivery_management)').eq('id', pharmacyId).single();
     fail(error);
     if (!business) throw new Error('Business not found.');
     return { status: effectiveStatus(business), plan: business.subscription_plans as import('./plan-features').PlanFeatureFlags | null };
   }
   static async listWorkspaces(userId: string, isAdmin: boolean): Promise<Workspace[]> {
     const [{ data: rows, error }, { data: memberships }] = await Promise.all([
-      supabase
+      cloudhike
         .from('pharmacies')
         .select('id, name, business_type, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
         .order('created_at', { ascending: true }),
-      supabase.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
+      cloudhike.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
     ]);
     fail(error);
     const roleByPharmacy = new Map<string, string>();
@@ -1435,7 +1445,7 @@ export class WorkspaceService {
       })
       .filter((w): w is Workspace => w !== null);
     return Promise.all(workspaces.map(async ws=>{
-      const {data,error}=await supabase.rpc('business_access_snapshot',{_pharmacy:ws.id});
+      const {data,error}=await cloudhike.rpc('business_access_snapshot',{_pharmacy:ws.id});
       fail(error);
       return {...ws,access:data as import('./access').BusinessAccess};
     }));
@@ -1443,7 +1453,7 @@ export class WorkspaceService {
 
   // ---------- branches ----------
   static async getBranches(pharmacyId: string): Promise<WsBranch[]> {
-    const { data, error } = await supabase
+    const { data, error } = await cloudhike
       .from('branches')
       .select('*')
       .eq('pharmacy_id', pharmacyId)
@@ -1465,28 +1475,28 @@ export class WorkspaceService {
   static async saveBranch(pharmacyId: string, input: { id?: string; name: string; code: string; address: string; phone: string }): Promise<void> {
     const row = { name: input.name, code: input.code || null, address: input.address || null, phone: input.phone || null, updated_at: new Date().toISOString() };
     const { error } = input.id
-      ? await supabase.from('branches').update(row).eq('id', input.id)
-      : await supabase.from('branches').insert({ ...row, pharmacy_id: pharmacyId, is_active: true });
+      ? await cloudhike.from('branches').update(row).eq('id', input.id)
+      : await cloudhike.from('branches').insert({ ...row, pharmacy_id: pharmacyId, is_active: true });
     fail(error);
   }
 
   static async setBranchActive(branchId: string, isActive: boolean): Promise<void> {
-    const { error } = await supabase.from('branches').update({ is_active: isActive }).eq('id', branchId);
+    const { error } = await cloudhike.from('branches').update({ is_active: isActive }).eq('id', branchId);
     fail(error);
   }
 
   static async setMainBranch(pharmacyId: string, branchId: string): Promise<void> {
-    const { error: e1 } = await supabase.from('branches').update({ is_main: false }).eq('pharmacy_id', pharmacyId).neq('id', branchId);
+    const { error: e1 } = await cloudhike.from('branches').update({ is_main: false }).eq('pharmacy_id', pharmacyId).neq('id', branchId);
     fail(e1);
-    const { error: e2 } = await supabase.from('branches').update({ is_main: true, is_active: true }).eq('id', branchId);
+    const { error: e2 } = await cloudhike.from('branches').update({ is_main: true, is_active: true }).eq('id', branchId);
     fail(e2);
   }
 
   // ---------- staff ----------
   static async getStaff(pharmacyId: string): Promise<WsStaff[]> {
     const [{ data, error }, {data: assignments, error: assignmentError}] = await Promise.all([
-      supabase.rpc('pharmacy_staff', { _pharmacy_id: pharmacyId }),
-      supabase.from('pharmacy_memberships').select('id,branch_id,branch_ids,employment_status').eq('pharmacy_id',pharmacyId),
+      cloudhike.rpc('pharmacy_staff', { _pharmacy_id: pharmacyId }),
+      cloudhike.from('pharmacy_memberships').select('id,branch_id,branch_ids,employment_status').eq('pharmacy_id',pharmacyId),
     ]);
     fail(error);
     fail(assignmentError);
@@ -1505,7 +1515,7 @@ export class WorkspaceService {
   }
 
   static async getInvites(pharmacyId: string): Promise<WsInvite[]> {
-    const { data, error } = await supabase
+    const { data, error } = await cloudhike
       .from('pharmacy_invites')
       .select('*')
       .eq('pharmacy_id', pharmacyId)
@@ -1516,7 +1526,7 @@ export class WorkspaceService {
   }
 
   static async inviteStaff(pharmacyId: string, input: { email: string; full_name: string; role: StaffRole; branch_id: string | null }): Promise<void> {
-    const { error } = await supabase.from('pharmacy_invites').insert({
+    const { error } = await cloudhike.from('pharmacy_invites').insert({
       pharmacy_id: pharmacyId,
       email: input.email.trim().toLowerCase(),
       full_name: input.full_name || null,
@@ -1528,34 +1538,42 @@ export class WorkspaceService {
   }
 
   static async revokeInvite(inviteId: string): Promise<void> {
-    const { error } = await supabase.from('pharmacy_invites').update({ status: 'revoked' }).eq('id', inviteId);
+    const { error } = await cloudhike.from('pharmacy_invites').update({ status: 'revoked' }).eq('id', inviteId);
     fail(error);
   }
 
   static async updateMembership(membershipId: string, patch: { role?: StaffRole; branch_id?: string | null; is_active?: boolean }): Promise<void> {
-    const { error } = await supabase.from('pharmacy_memberships').update('branch_id' in patch ? {...patch,branch_ids:patch.branch_id?[patch.branch_id]:[]} : patch).eq('id', membershipId);
-    fail(error);
+    const {data:member,error}=await cloudhike.from('pharmacy_memberships').select('pharmacy_id,role,access_role_id,branch_id,branch_ids,organization_access,branch_permissions,is_active').eq('id',membershipId).single();fail(error);
+    if(!member)throw new Error('Staff membership not found');
+    let profile=member.access_role_id;
+    if(patch.role || !profile){
+      const {data:role,error:roleError}=await cloudhike.from('pharmacy_access_roles').select('id').eq('pharmacy_id',member.pharmacy_id).eq('legacy_role',patch.role??member.role).eq('is_default',true).limit(1).single();fail(roleError);profile=role?.id;
+    }
+    if(!profile)throw new Error('Select an existing staff access profile');
+    const branches='branch_id' in patch ? (patch.branch_id?[patch.branch_id]:[]) : member.branch_ids?.length?member.branch_ids:member.branch_id?[member.branch_id]:[];
+    const {error:saveError}=await cloudhike.rpc('set_staff_access',{_pharmacy:member.pharmacy_id,_membership:membershipId,_profile:profile,_branches:branches,_organization:branches.length?false:member.organization_access,_overrides:'branch_id' in patch?{}:member.branch_permissions??{},_active:patch.is_active??member.is_active});fail(saveError);
+    notifyRoleChange();
   }
 
   static async myInvitations(): Promise<MyInvitation[]> {
-    const { data, error } = await supabase.rpc('my_invitations');
+    const { data, error } = await cloudhike.rpc('my_invitations');
     fail(error);
     return (data || []) as MyInvitation[];
   }
 
   static async acceptInvitation(inviteId: string): Promise<string> {
-    const { data, error } = await supabase.rpc('accept_invitation', { _invite_id: inviteId });
+    const { data, error } = await cloudhike.rpc('accept_invitation', { _invite_id: inviteId });
     fail(error);
     return data as string;
   }
 
   // ---------- products & stock ----------
-  static async getProducts(pharmacyId: string, branchIds: string[] | null = null): Promise<WsProduct[]> {
+  static async getProducts(pharmacyId: string, branchIds: string[] | null = null, batchSnapshot?: () => Promise<WsBatch[]>): Promise<WsProduct[]> {
     if (branchIds?.length === 0) return [];
     const [{ data: rows, error }, { data: batches, error: bErr }, { data: reservations, error: rErr }] = await Promise.all([
-      allRows((a,b)=>supabase.rpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b})),
-      allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b})),
-      supabase.rpc('inventory_reservations', { _pharmacy: pharmacyId, _branches: branchIds }),
+      allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pharmacyId,_branches:branchIds,_catalogue:false,_from:a,_to:b})),
+      batchSnapshot ? batchSnapshot().then(data=>({data,error:null})) : allRows((a,b)=>cloudhike.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b})),
+      cloudhike.rpc('inventory_reservations', { _pharmacy: pharmacyId, _branches: branchIds }),
     ]);
     fail(error);
     fail(bErr);
@@ -1567,16 +1585,26 @@ export class WorkspaceService {
       for (const u of await signProductImages(paths)) signed.set(u.path, u.signedUrl);
     }
 
-    // Supabase inventory RPCs use CURRENT_DATE (UTC); keep availability identical.
+    const batchesByProduct = new Map<string, any[]>();
+    for (const batch of batches || []) {
+      const own = batchesByProduct.get(batch.product_id);
+      if (own) own.push(batch); else batchesByProduct.set(batch.product_id,[batch]);
+    }
+    const reservationsByProduct = new Map<string, Record<string,number>>();
+    for (const reservation of reservations || []) {
+      const own = reservationsByProduct.get(reservation.product_id) ?? {};
+      own[reservation.branch_id] = Number(reservation.quantity);
+      reservationsByProduct.set(reservation.product_id,own);
+    }
+    // Native inventory RPCs use CURRENT_DATE (UTC); keep availability identical.
     const today = new Date().toISOString().slice(0,10);
     return (rows || []).map((p: any) => {
-      const assigned = (batches || []).filter((b: any) => b.product_id === p.id);
+      const assigned = batchesByProduct.get(p.id) ?? [];
       const branchIds = [...new Set(assigned.map((b: any) => b.branch_id).filter(Boolean))] as string[];
       const own = assigned.filter((b: any) => (b.quantity || 0) > 0 && b.expiry_date >= today);
       const byBranch: Record<string, number> = {};
       for (const b of own) byBranch[b.branch_id || 'none'] = (byBranch[b.branch_id || 'none'] || 0) + (b.quantity || 0);
-      const reserved: Record<string, number> = {};
-      for (const r of reservations || []) if (r.product_id === p.id) reserved[r.branch_id] = Number(r.quantity);
+      const reserved = {...(reservationsByProduct.get(p.id) ?? {})};
       for (const id of Object.keys(byBranch)) byBranch[id] = Math.max(0, (byBranch[id] ?? 0) - (reserved[id] ?? 0));
       const expiries = own.map((b: any) => b.expiry_date as string).sort();
       return {
@@ -1597,6 +1625,7 @@ export class WorkspaceService {
         image_src: p.image_url ? signed.get(p.image_url) ?? null : null,
         stock: Object.values(byBranch).reduce((a, b) => a + b, 0),
         stock_by_branch: byBranch,
+        new_stock_until: newStockUntil(own, p.created_at),
         reserved_by_branch: reserved,
         branch_ids: branchIds,
         nearest_expiry: expiries[0] ?? null,
@@ -1608,7 +1637,7 @@ export class WorkspaceService {
   private static async uploadProductPhoto(pharmacyId: string, file: File): Promise<string> {
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60);
     const path = `${pharmacyId}/${Date.now()}-${safe}`;
-    const { error } = await supabase.storage.from('product-images').upload(path, file, { contentType: file.type || 'image/jpeg' });
+    const { error } = await cloudhike.storage.from('product-images').upload(path, file, { contentType: file.type || 'image/jpeg' });
     if (error) throw new Error(`Photo upload failed: ${error.message}`);
     return path;
   }
@@ -1629,19 +1658,19 @@ export class WorkspaceService {
     };
     if (photo) row['image_url'] = await this.uploadProductPhoto(pharmacyId, photo);
     const { error } = input.id
-      ? await supabase.from('products').update(row).eq('id', input.id)
-      : await supabase.from('products').insert({ ...row, pharmacy_id: pharmacyId, is_active: true });
+      ? await cloudhike.from('products').update(row).eq('id', input.id)
+      : await cloudhike.from('products').insert({ ...row, pharmacy_id: pharmacyId, is_active: true });
     fail(error);
   }
 
   static async setProductActive(productId: string, isActive: boolean): Promise<void> {
-    const { error } = await supabase.from('products').update({ is_active: isActive }).eq('id', productId);
+    const { error } = await cloudhike.from('products').update({ is_active: isActive }).eq('id', productId);
     fail(error);
   }
 
   static async getBatches(pharmacyId: string, branchIds: string[] | null = null): Promise<WsBatch[]> {
     if (branchIds?.length === 0) return [];
-    const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}));
+    const { data, error } = await allRows((a,b)=>cloudhike.rpc('workspace_batches',{_pharmacy:pharmacyId,_branches:branchIds,_from:a,_to:b}));
     fail(error);
     return (data || []).map((b: any) => ({
       id: b.id,
@@ -1664,25 +1693,25 @@ export class WorkspaceService {
     input: { product_id: string; branch_id: string; batch_number: string; quantity: number; cost_per_unit: number; expiry_date: string }
   ): Promise<void> {
     const [{data:product,error:pErr},{data:branch,error:bErr}] = await Promise.all([
-      supabase.from('products').select('sku').eq('id',input.product_id).eq('pharmacy_id',pharmacyId).single(),
-      supabase.from('branches').select('code').eq('id',input.branch_id).eq('pharmacy_id',pharmacyId).single(),
+      cloudhike.from('products').select('sku').eq('id',input.product_id).eq('pharmacy_id',pharmacyId).single(),
+      cloudhike.from('branches').select('code').eq('id',input.branch_id).eq('pharmacy_id',pharmacyId).single(),
     ]);
     fail(pErr); fail(bErr);
     await EntryService.save(pharmacyId,'batches',{product_sku:product?.sku ?? '',branch_code:branch?.code ?? '',batch_number:input.batch_number,quantity:String(input.quantity),cost_per_unit:String(input.cost_per_unit),expiry_date:input.expiry_date});
   }
 
   static async adjustBatch(pharmacyId: string, userId: string, batch: WsBatch, newQuantity: number, reason: string): Promise<void> {
-    const {error}=await supabase.rpc('correct_batch_stock',{_pharmacy:pharmacyId,_batch:batch.id,_quantity:newQuantity,_reason:reason}); fail(error);
+    const {error}=await cloudhike.rpc('correct_batch_stock',{_pharmacy:pharmacyId,_batch:batch.id,_quantity:newQuantity,_reason:reason}); fail(error);
   }
 
   // ---------- money ----------
   static async getSales(pharmacyId: string, branchIds: string[] | null = null): Promise<WsSale[]> {
     if (branchIds?.length === 0) return [];
-    const { data, error } = await allRows((a,b) => { let query = supabase
+    const { data, error } = await allRows((a,b) => { let query = cloudhike
       .from('sales')
       .select('id, invoice_number, total, branch_id, payment_method, created_at, sale_items(quantity, product_id, total_price, products(cost_price), inventory_batches(cost_per_unit)), cashier_id')
       .eq('pharmacy_id', pharmacyId); if (branchIds) query = query.in('branch_id',branchIds);
-      return query.order('created_at', { ascending: false }).order('id').range(a,b); });
+      return query.order('created_at', { ascending: false }).order('id').range(a,b); }, 50);
     fail(error);
     return (data || []).map((s: any) => ({
       id: s.id,
@@ -1702,7 +1731,7 @@ export class WorkspaceService {
   }
 
   static async getExpenses(pharmacyId: string): Promise<WsExpense[]> {
-    const { data, error } = await supabase
+    const { data, error } = await cloudhike
       .from('expenses')
       .select('*')
       .eq('pharmacy_id', pharmacyId)
@@ -1719,7 +1748,7 @@ export class WorkspaceService {
   }
 
   static async addExpense(pharmacyId: string, userId: string, input: { category: string; amount: number; description: string; expense_date: string }): Promise<void> {
-    const { error } = await supabase.from('expenses').insert({ ...input, pharmacy_id: pharmacyId, recorded_by: userId });
+    const { error } = await cloudhike.from('expenses').insert({ ...input, pharmacy_id: pharmacyId, recorded_by: userId });
     fail(error);
   }
 
@@ -1729,9 +1758,9 @@ export class WorkspaceService {
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
       const [a, b, stock] = await Promise.all([
-        supabase.from('sale_items').select('product_id').in('product_id', chunk),
-        supabase.from('purchase_order_items').select('product_id').in('product_id', chunk),
-        allRows((from,to) => supabase.from('inventory_batches').select('product_id').eq('pharmacy_id',pharmacyId).in('product_id',chunk).gt('quantity',0).order('id').range(from,to)),
+        cloudhike.from('sale_items').select('product_id').in('product_id', chunk),
+        cloudhike.from('purchase_order_items').select('product_id').in('product_id', chunk),
+        allRows((from,to) => cloudhike.from('inventory_batches').select('product_id').eq('pharmacy_id',pharmacyId).in('product_id',chunk).gt('quantity',0).order('id').range(from,to)),
       ]);
       fail(a.error); fail(b.error); fail(stock.error);
       for (const r of [...(a.data ?? []), ...(b.data ?? []), ...stock.data]) if (r.product_id) used.add(r.product_id as string);
@@ -1739,7 +1768,7 @@ export class WorkspaceService {
     const free = ids.filter((id) => !used.has(id));
     let deleted = 0;
     for (let i = 0; i < free.length; i += 200) {
-      const { data, error } = await supabase.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200)).select('id');
+      const { data, error } = await cloudhike.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200)).select('id');
       fail(error);
       deleted += data?.length ?? 0;
     }
@@ -1747,7 +1776,7 @@ export class WorkspaceService {
   }
 
   static async deleteExpense(id: string): Promise<void> {
-    const { error } = await supabase.from('expenses').delete().eq('id', id);
+    const { error } = await cloudhike.from('expenses').delete().eq('id', id);
     fail(error);
   }
 }
@@ -1759,20 +1788,30 @@ export interface CatalogItem {
   unit_price: number; image_src: string | null; is_prescription_required: boolean; stock: number;
 }
 export interface WholesaleOrder {
+  order_origin?: 'buyer' | 'supplier';
   id: string; order_number: string; buyer_pharmacy_id: string; buyer_name: string; supplier_id: string; supplier_name: string;
   branch_id: string | null; branch_name: string; status: 'quote_requested' | 'quoted' | 'cancelled' | 'payment_submitted' | 'confirmed' | 'preparing' | 'dispatched' | 'in_transit' | 'delivered' | 'completed' | 'rejected';
   total_amount: number; payment_method: string; payment_reference: string | null; receipt_path: string | null;
   supplier_note: string | null; created_at: string; reviewed_at: string | null;
   contact_name: string | null; contact_phone: string | null; delivery_address: string | null; delivery_note: string | null;
-  items: { product_name: string; quantity: number; unit_price: number; total_price: number }[];
+  items: { id: string; product_name: string; quantity: number; unit_price: number; total_price: number }[];
 }
 
 export interface SupplierContact { id: string; name: string; city: string; phone: string; email: string; address: string }
+export interface ReceivingProduct {
+  item_id: string; product_id: string | null; name: string; generic_name: string; strength: string; dosage_form: string; unit: string; packaging: string; selling_price: number | null; is_new: boolean; can_set_price: boolean;
+}
 export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string }
 
 export class WholesaleService {
+  static async customers(supplierId: string): Promise<{ business_id: string; business_name: string; branch_id: string; branch_name: string }[]> {
+    const { data, error } = await cloudhike.rpc('supplier_order_customers', { _supplier: supplierId }); fail(error); return data ?? [];
+  }
+  static async createCustomerOrder(args: { supplierId: string; buyerId: string; branchId: string; items: { product_id: string; quantity: number }[]; note: string; request: string }): Promise<string> {
+    const { data, error } = await cloudhike.rpc('create_supplier_customer_order', { _supplier: args.supplierId, _buyer: args.buyerId, _branch: args.branchId, _items: args.items, _note: args.note, _request: args.request }); fail(error); return String(data);
+  }
   static async catalog(): Promise<CatalogItem[]> {
-    const { data, error } = await supabase.rpc('supplier_catalog');
+    const { data, error } = await cloudhike.rpc('supplier_catalog');
     fail(error);
     const rows = (data || []) as any[];
     const paths = rows.map((r) => r.image_url).filter(Boolean) as string[];
@@ -1796,11 +1835,11 @@ export class WholesaleService {
     if (args.file) {
       const safe = args.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60);
       receiptPath = `${args.userId}/wholesale-${Date.now()}-${safe}`;
-      const { error: upErr } = await supabase.storage.from('payment-receipts')
+      const { error: upErr } = await cloudhike.storage.from('payment-receipts')
         .upload(receiptPath, args.file, { contentType: args.file.type || 'application/octet-stream' });
       if (upErr) throw new Error(`Receipt upload failed: ${upErr.message}`);
     }
-    const { data, error } = await supabase.rpc('place_wholesale_order', {
+    const { data, error } = await cloudhike.rpc('place_wholesale_order', {
       _buyer: args.buyerId, _supplier: args.supplierId, _branch: args.branchId, _items: args.items as any,
       _method: args.method, _reference: args.reference, _receipt_path: receiptPath as any,
     });
@@ -1810,7 +1849,7 @@ export class WholesaleService {
 
   static async orders(pharmacyId: string, side: 'buyer' | 'supplier', branch: string | null = null): Promise<WholesaleOrder[]> {
     const col = side === 'buyer' ? 'buyer_pharmacy_id' : 'supplier_id';
-    let query = supabase.from('wholesale_orders').select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
+    let query = cloudhike.from('wholesale_orders').select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
     if (side === 'buyer' && branch) query=query.eq('branch_id',branch);
     const {data,error}=await query.order('created_at',{ascending:false});
     fail(error);
@@ -1819,16 +1858,16 @@ export class WholesaleService {
     const branchIds = [...new Set(rows.map((r) => r.branch_id).filter(Boolean))];
     const names = new Map<string, string>();
     if (ids.length) {
-      const { data: ph } = await supabase.from('pharmacies').select('id, name').in('id', ids);
+      const { data: ph } = await cloudhike.from('pharmacies').select('id, name').in('id', ids);
       for (const p of ph || []) names.set(p.id, p.name);
     }
     const branches = new Map<string, string>();
     if (branchIds.length) {
-      const { data: br } = await supabase.from('branches').select('id, name').in('id', branchIds);
+      const { data: br } = await cloudhike.from('branches').select('id, name').in('id', branchIds);
       for (const b of br || []) branches.set(b.id, b.name);
     }
     return rows.map((r) => ({
-      id: r.id, order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
+      id: r.id, order_origin: r.order_origin ?? 'buyer', order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
       buyer_name: names.get(r.buyer_pharmacy_id) || 'Pharmacy', supplier_id: r.supplier_id,
       supplier_name: names.get(r.supplier_id) || 'Supplier', branch_id: r.branch_id,
       branch_name: r.branch_id ? branches.get(r.branch_id) || 'Branch' : '—', status: r.status,
@@ -1840,87 +1879,145 @@ export class WholesaleService {
   }
 
   static async review(orderId: string, decision: 'accept' | 'reject', note: string): Promise<void> {
-    const { error } = await supabase.rpc('review_wholesale_order', { _order: orderId, _decision: decision, _note: note });
+    const { error } = await cloudhike.rpc('review_wholesale_order', { _order: orderId, _decision: decision, _note: note });
     fail(error);
   }
 
   static async uploadReceipt(userId: string, file: File): Promise<string> {
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60);
     const path = `${userId}/wholesale-${Date.now()}-${safe}`;
-    const { error } = await supabase.storage.from('payment-receipts').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+    const { error } = await cloudhike.storage.from('payment-receipts').upload(path, file, { contentType: file.type || 'application/octet-stream' });
     if (error) throw new Error(`Receipt upload failed: ${error.message}`);
     return path;
   }
 
   static async requestQuote(a: { buyerId: string; supplierId: string; branchId: string; items: { product_id: string; quantity: number }[]; note: string }): Promise<string> {
-    const { data, error } = await (supabase.rpc as any)('request_wholesale_quote', { _buyer: a.buyerId, _supplier: a.supplierId, _branch: a.branchId, _items: a.items, _note: a.note });
+    const { data, error } = await (cloudhike.rpc as any)('request_wholesale_quote', { _buyer: a.buyerId, _supplier: a.supplierId, _branch: a.branchId, _items: a.items, _note: a.note });
     fail(error);
     return data as string;
   }
 
   static async sendQuote(orderId: string, prices: { item_id: string; unit_price: number }[], note: string, decline = false): Promise<void> {
-    const { error } = await (supabase.rpc as any)('send_wholesale_quote', { _order: orderId, _prices: prices, _note: note, _decline: decline });
+    const { error } = await (cloudhike.rpc as any)('send_wholesale_quote', { _order: orderId, _prices: prices, _note: note, _decline: decline });
     fail(error);
   }
 
   static async respondQuote(orderId: string, accept: boolean, pay?: { userId: string; method: string; reference: string; file?: File | null }): Promise<void> {
     const receipt = pay?.file ? await WholesaleService.uploadReceipt(pay.userId, pay.file) : null;
-    const { error } = await (supabase.rpc as any)('respond_wholesale_quote', { _order: orderId, _accept: accept, _method: pay?.method ?? 'pending', _reference: pay?.reference ?? '', _receipt_path: receipt });
+    const { error } = await (cloudhike.rpc as any)('respond_wholesale_quote', { _order: orderId, _accept: accept, _method: pay?.method ?? 'pending', _reference: pay?.reference ?? '', _receipt_path: receipt });
     fail(error);
   }
 
   static async advance(orderId: string, status: string, note: string): Promise<void> {
-    const { error } = await (supabase.rpc as any)('advance_wholesale_order', { _order: orderId, _status: status, _note: note });
+    const { error } = await (cloudhike.rpc as any)('advance_wholesale_order', { _order: orderId, _status: status, _note: note });
     fail(error);
   }
 
   static async receive(orderId: string, note: string): Promise<void> {
-    const { error } = await (supabase.rpc as any)('receive_wholesale_order', { _order: orderId, _note: note });
+    const { error } = await (cloudhike.rpc as any)('receive_wholesale_order', { _order: orderId, _note: note });
+    fail(error);
+  }
+
+  static async receivingProducts(orderId: string): Promise<ReceivingProduct[]> {
+    const { data, error } = await (cloudhike.rpc as any)('order_receiving_products', { _order: orderId });
+    fail(error);
+    return (data ?? []).map((p: ReceivingProduct) => ({ ...p, selling_price: p.selling_price == null ? null : Number(p.selling_price) }));
+  }
+  static async confirmReceipt(orderId: string, review: { item_id: string; condition: 'good'; selling_price?: number }[], note: string): Promise<void> {
+    const { error } = await (cloudhike.rpc as any)('receive_order_products', { _order: orderId, _review: review, _note: note });
+    fail(error);
+  }
+
+  static async reportReceiptIssues(orderId: string, items: { item_id: string; condition: string; note: string }[], note: string): Promise<void> {
+    const { error } = await (cloudhike.rpc as any)('report_order_item_issues', { _order: orderId, _items: items, _note: note });
     fail(error);
   }
 
   static async timeline(orderIds: string[]): Promise<{ order_id: string; status: string; note: string | null; created_at: string }[]> {
     if (!orderIds.length) return [];
-    const { data, error } = await (supabase.from as any)('wholesale_order_events').select('order_id, status, note, created_at').in('order_id', orderIds).order('created_at');
+    const { data, error } = await (cloudhike.from as any)('wholesale_order_events').select('order_id, status, note, created_at').in('order_id', orderIds).order('created_at');
     fail(error);
     return data || [];
   }
 
   static async suppliers(): Promise<SupplierContact[]> {
-    const { data, error } = await (supabase.rpc as any)('supplier_directory');
+    const { data, error } = await (cloudhike.rpc as any)('supplier_directory');
     fail(error);
     return ((data || []) as any[]).map((r) => ({ id: r.id, name: r.name, city: r.city || '', phone: r.phone || '', email: r.email || '', address: r.address || '' }));
   }
 
   static async setDelivery(orderId: string, d: { name: string; phone: string; address: string; note: string }): Promise<void> {
-    const { error } = await (supabase.rpc as any)('set_wholesale_order_delivery', { _order: orderId, _contact_name: d.name, _contact_phone: d.phone, _address: d.address, _note: d.note });
+    const { error } = await (cloudhike.rpc as any)('set_wholesale_order_delivery', { _order: orderId, _contact_name: d.name, _contact_phone: d.phone, _address: d.address, _note: d.note });
     fail(error);
   }
 
   static async messages(buyerId: string, supplierId: string): Promise<WholesaleMessage[]> {
-    const { data, error } = await (supabase.from as any)('wholesale_messages').select('*')
+    const { data, error } = await (cloudhike.from as any)('wholesale_messages').select('*')
       .eq('buyer_pharmacy_id', buyerId).eq('supplier_id', supplierId).order('created_at', { ascending: true }).limit(300);
     fail(error);
     return (data || []) as WholesaleMessage[];
   }
 
   static async sendMessage(m: { buyerId: string; supplierId: string; side: 'buyer' | 'supplier'; senderId: string; senderName: string; body: string }): Promise<void> {
-    const { error } = await (supabase.from as any)('wholesale_messages').insert({
+    const { error } = await (cloudhike.from as any)('wholesale_messages').insert({
       buyer_pharmacy_id: m.buyerId, supplier_id: m.supplierId, sender_side: m.side, sender_id: m.senderId, sender_name: m.senderName, body: m.body,
     });
     fail(error);
   }
 
   static async receiptUrl(path: string): Promise<string> {
-    const { data, error } = await supabase.storage.from('payment-receipts').createSignedUrl(path, 600);
+    const { data, error } = await cloudhike.storage.from('payment-receipts').createSignedUrl(path, 600);
     if (error || !data) throw new Error(error?.message || 'Receipt not available');
     return data.signedUrl;
   }
 }
 
+/** New procurement workflow uses caller-authenticated transactional RPCs; no direct table writes. */
+export class ProcurementService {
+  static async snapshot(pharmacyId: string, branchId: string | null): Promise<import('./procurement').ProcurementSnapshot> {
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('procurement_snapshot', { _pharmacy: pharmacyId, _branch: branchId });
+    fail(error);
+    return (await import('./procurement')).procurementSnapshotSchema.parse(data);
+  }
+  static async save(pharmacyId: string, branchId: string, payload: import('./procurement').ProcurementPayload, request: string, existing?: { id: string; revision: number }) {
+    if (!(await import('./procurement')).PROCUREMENT_APPROVALS_VERIFIED) throw new Error('Purchase approvals are awaiting a verified database correction.');
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('save_procurement_draft', { _pharmacy: pharmacyId, _branch: branchId, _id: existing?.id ?? null, _expected_revision: existing?.revision ?? null, _request: request, _payload: payload });
+    fail(error);
+    return (await import('./procurement')).procurementRequestSchema.parse(data);
+  }
+  static async submit(id: string, revision: number, request: string) {
+    if (!(await import('./procurement')).PROCUREMENT_APPROVALS_VERIFIED) throw new Error('Purchase approvals are awaiting a verified database correction.');
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('submit_procurement_request', { _id: id, _expected_revision: revision, _request: request });
+    fail(error);
+    return (await import('./procurement')).procurementRequestSchema.parse(data);
+  }
+  static async review(id: string, revision: number, request: string, decision: 'approve' | 'reject' | 'changes', note: string) {
+    if (!(await import('./procurement')).PROCUREMENT_APPROVALS_VERIFIED) throw new Error('Purchase approvals are awaiting a verified database correction.');
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('review_procurement_request', { _id: id, _expected_revision: revision, _request: request, _decision: decision, _note: note });
+    fail(error);
+    return (await import('./procurement')).procurementRequestSchema.parse(data);
+  }
+  static async send(id: string, supplierId: string, request: string): Promise<string> {
+    if (!(await import('./procurement')).PROCUREMENT_APPROVALS_VERIFIED) throw new Error('Purchase approvals are awaiting a verified database correction.');
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('send_procurement_supplier', { _id: id, _supplier: supplierId, _request: request });
+    fail(error);
+    return String(data);
+  }
+}
+
 export class PosService {
+  static async saleNumber(pharmacyId: string, id: string): Promise<string> {
+    const { data, error } = await typedCloudHike.from('sales').select('invoice_number').eq('pharmacy_id', pharmacyId).eq('id', id).single();
+    fail(error);
+    if (!data) throw new Error('Saved sale reference is unavailable.');
+    return data.invoice_number;
+  }
+  static async recordCashMovement(kind: 'paid_out' | 'drop', amount: number, note: string): Promise<void> {
+    const { error } = await typedCloudHike.rpc('record_shift_cash', { _kind: kind, _amount: amount, _note: note });
+    fail(error);
+  }
   static async createSale(args: { pharmacyId: string; branchId: string; items: { product_id: string; quantity: number }[]; method: string; discount: number; reference: string }): Promise<string> {
-    const { data, error } = await supabase.rpc('create_sale', {
+    const { data, error } = await cloudhike.rpc('create_sale', {
       _pharmacy: args.pharmacyId, _branch: args.branchId, _items: args.items as any,
       _method: args.method, _discount: args.discount, _reference: args.reference,
     });
@@ -1936,9 +2033,14 @@ export interface Prescription {
 }
 
 export class PrescriptionService {
+  static async supplierLedger(pharmacyId: string, branchId: string | null): Promise<Prescription[]> {
+    const {data,error}=await allRows((from,to)=>(cloudhike.rpc as any)('list_supplier_prescription_ledger',{_pharmacy:pharmacyId,_branch:branchId,_from:from,_to:to}));
+    fail(error);
+    return (data??[]).map((row:any)=>({id:String(row.id),branch_id:row.branch_id??null,patient_name:String(row.patient_name??''),patient_phone:String(row.patient_phone??''),prescriber:String(row.prescriber??''),notes:String(row.notes??''),items:Array.isArray(row.items)?row.items:[],status:row.status,review_note:row.review_note??null,created_at:row.created_at,dispensed_at:row.dispensed_at??null}));
+  }
   static async list(pharmacyId: string, branchIds: string[] | null = null): Promise<Prescription[]> {
     if (branchIds?.length === 0) return [];
-    let query = supabase.from('prescriptions').select('*').eq('pharmacy_id', pharmacyId);
+    let query = cloudhike.from('prescriptions').select('*').eq('pharmacy_id', pharmacyId);
     if (branchIds) query = query.in('branch_id', branchIds);
     const { data, error } = await query.order('created_at', { ascending: false });
     fail(error);
@@ -1949,11 +2051,11 @@ export class PrescriptionService {
     }));
   }
   static async add(pharmacyId: string, userId: string, input: { branch_id: string; patient_name: string; patient_phone: string; prescriber: string; notes: string; items: RxItem[] }): Promise<void> {
-    const { error } = await supabase.from('prescriptions').insert({ pharmacy_id: pharmacyId, created_by: userId, ...input, items: input.items as any });
+    const { error } = await cloudhike.from('prescriptions').insert({ pharmacy_id: pharmacyId, created_by: userId, ...input, items: input.items as any });
     fail(error);
   }
   static async review(id: string, decision: 'dispense' | 'reject', method: string, note: string): Promise<void> {
-    const { error } = await supabase.rpc('review_prescription', { _id: id, _decision: decision, _method: method, _note: note });
+    const { error } = await cloudhike.rpc('review_prescription', { _id: id, _decision: decision, _method: method, _note: note });
     fail(error);
   }
 }
@@ -1962,33 +2064,33 @@ export interface AppNotification { id: string; kind: string; title: string; body
 
 export class NotificationService {
   static async list(): Promise<AppNotification[]> {
-    const { data, error } = await supabase.from('notifications').select('id, kind, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40);
+    const { data, error } = await cloudhike.from('notifications').select('id, kind, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40);
     fail(error);
     return (data || []) as AppNotification[];
   }
   static async markAllRead(): Promise<void> {
-    const { error } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
+    const { error } = await cloudhike.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
     fail(error);
   }
   static async markRead(id: string): Promise<void> {
-    const { error } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id);
+    const { error } = await cloudhike.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id);
     fail(error);
   }
 }
 
 export class BrandingService {
   static async getLogoUrl(pharmacyId: string): Promise<string | null> {
-    const { data } = await supabase.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
+    const { data } = await cloudhike.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
     const path = (data?.settings as any)?.logo_path as string | undefined;
     if (!path) return null;
-    const { data: s } = await supabase.storage.from('product-images').createSignedUrl(path, 3600);
+    const { data: s } = await cloudhike.storage.from('product-images').createSignedUrl(path, 3600);
     return s?.signedUrl ?? null;
   }
   /** Main logo plus per-branch logos (branch falls back to the main logo). */
   static async getLogoUrls(pharmacyId: string): Promise<{ main: string | null; branches: Record<string, string> }> {
-    const { data } = await supabase.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
+    const { data } = await cloudhike.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
     const st = (data?.settings as any) || {};
-    const sign = async (p?: string) => (p ? (await supabase.storage.from('product-images').createSignedUrl(p, 3600)).data?.signedUrl ?? null : null);
+    const sign = async (p?: string) => (p ? (await cloudhike.storage.from('product-images').createSignedUrl(p, 3600)).data?.signedUrl ?? null : null);
     const branches: Record<string, string> = {};
     for (const [id, p] of Object.entries((st.branch_logos || {}) as Record<string, string>)) { const u = await sign(p); if (u) branches[id] = u; }
     return { main: await sign(st.logo_path), branches };
@@ -1996,12 +2098,12 @@ export class BrandingService {
   static async uploadLogo(pharmacyId: string, file: File, branchId?: string): Promise<void> {
     if (file.size > 2 * 1024 * 1024) throw new Error('Logo must be under 2 MB');
     const path = `${pharmacyId}/logo-${Date.now()}.${(file.name.split('.').pop() || 'png').toLowerCase()}`;
-    const { error: up } = await supabase.storage.from('product-images').upload(path, file, { contentType: file.type || 'image/png' });
+    const { error: up } = await cloudhike.storage.from('product-images').upload(path, file, { contentType: file.type || 'image/png' });
     if (up) throw new Error(`Logo upload failed: ${up.message}`);
-    const { data } = await supabase.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
+    const { data } = await cloudhike.from('pharmacies').select('settings').eq('id', pharmacyId).maybeSingle();
     const cur = (data?.settings as Record<string, any>) || {};
     const settings = branchId ? { ...cur, branch_logos: { ...(cur['branch_logos'] || {}), [branchId]: path } } : { ...cur, logo_path: path };
-    const { error } = await supabase.from('pharmacies').update({ settings: settings as any }).eq('id', pharmacyId);
+    const { error } = await cloudhike.from('pharmacies').update({ settings: settings as any }).eq('id', pharmacyId);
     fail(error);
   }
 }
@@ -2016,7 +2118,7 @@ export class RoleHomeService {
     const byMethod: Record<string, number> = {};
     let rows: { label: string; sub: string; badge: string }[] = [];
     if (kind === 'cashier' || kind === 'pharmacist') {
-      let query=supabase.from('sales').select('total,payment_method').eq('pharmacy_id', pid).eq('cashier_id', userId).gte('created_at', today.toISOString());
+      let query=cloudhike.from('sales').select('total,payment_method').eq('pharmacy_id', pid).eq('cashier_id', userId).gte('created_at', today.toISOString());
       if(branchIds) query=query.in('branch_id',branchIds);
       const {data,error}=await query;
       fail(error);
@@ -2026,8 +2128,8 @@ export class RoleHomeService {
     }
     if (kind === 'pharmacist') {
       const [{ count: pending, error: e1 }, { count: done, error: e2 }] = await Promise.all([
-        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending');return branchIds?q.in('branch_id',branchIds):q;})(),
-        (()=>{let q=supabase.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString());return branchIds?q.in('branch_id',branchIds):q;})(),
+        (()=>{let q=cloudhike.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'pending');return branchIds?q.in('branch_id',branchIds):q;})(),
+        (()=>{let q=cloudhike.from('prescriptions').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pid).eq('status', 'dispensed').gte('dispensed_at', today.toISOString());return branchIds?q.in('branch_id',branchIds):q;})(),
       ]);
       fail(e1); fail(e2); out["rxPending"] = pending ?? 0; out["rxDispensed"] = done ?? 0;
     }
@@ -2041,24 +2143,24 @@ export class RoleHomeService {
       rows = expiring.slice(0, 6).map((b) => ({ label: b.product_name, sub: `Batch ${b.batch_number} · ${b.quantity} units`, badge: b.expiry_date }));
     }
     if (kind === 'inventory') {
-      let query=supabase.from('wholesale_orders').select('id', { count: 'exact', head: true }).eq('buyer_pharmacy_id', pid).in('status', ['quote_requested','quoted','payment_submitted']);
+      let query=cloudhike.from('wholesale_orders').select('id', { count: 'exact', head: true }).eq('buyer_pharmacy_id', pid).in('status', ['quote_requested','quoted','payment_submitted']);
       if(branchIds) query=query.in('branch_id',branchIds);
       const {count,error}=await query;
       fail(error); out["ordersPending"] = count ?? 0;
     }
     if (kind === 'accountant') {
       const [{ data: s, error: e1 }, { data: x, error: e2 }] = await Promise.all([
-        branchIds ? supabase.from('sales').select('total').eq('pharmacy_id', pid).in('branch_id',branchIds).gte('created_at', monthStart.toISOString()) : supabase.from('sales').select('total').eq('pharmacy_id', pid).gte('created_at', monthStart.toISOString()),
-        branchIds ? Promise.resolve({data:[],error:null}) : supabase.from('expenses').select('amount').eq('pharmacy_id', pid).gte('expense_date', monthStart.toISOString().slice(0, 10)),
+        branchIds ? cloudhike.from('sales').select('total').eq('pharmacy_id', pid).in('branch_id',branchIds).gte('created_at', monthStart.toISOString()) : cloudhike.from('sales').select('total').eq('pharmacy_id', pid).gte('created_at', monthStart.toISOString()),
+        branchIds ? Promise.resolve({data:[],error:null}) : cloudhike.from('expenses').select('amount').eq('pharmacy_id', pid).gte('expense_date', monthStart.toISOString().slice(0, 10)),
       ]);
       fail(e1); fail(e2);
       out["monthSales"] = (s ?? []).reduce((a, r) => a + Number(r.total || 0), 0);
       out["monthSalesCount"] = s?.length ?? 0;
       out["monthExpenses"] = (x ?? []).reduce((a, r) => a + Number(r.amount || 0), 0);
-      out["monthNet"] = out["monthSales"] - out["monthExpenses"];
+      out["monthNet"] = (out["monthSales"] ?? 0) - (out["monthExpenses"] ?? 0);
     }
     if (kind === 'rider') {
-      const { data, error } = await supabase.from('deliveries').select('destination_address,status,created_at').eq('pharmacy_id', pid).eq('rider_id', userId).order('created_at', { ascending: false }).limit(50);
+      const { data, error } = await cloudhike.from('deliveries').select('destination_address,status,created_at').eq('pharmacy_id', pid).eq('rider_id', userId).order('created_at', { ascending: false }).limit(50);
       fail(error);
       out["assigned"] = (data ?? []).filter((d) => d.status !== 'delivered' && d.status !== 'cancelled').length;
       out["delivered"] = (data ?? []).filter((d) => d.status === 'delivered').length;
@@ -2072,7 +2174,7 @@ export class RoleHomeService {
 export class SupplierPortalService {
   static async batches(pid: string, branchIds: string[] | null = null) {
     if (branchIds?.length === 0) return [];
-    const { data, error } = await allRows((a,b)=>supabase.rpc('workspace_batches',{_pharmacy:pid,_branches:branchIds,_from:a,_to:b}));
+    const { data, error } = await allRows((a,b)=>cloudhike.rpc('workspace_batches',{_pharmacy:pid,_branches:branchIds,_from:a,_to:b}));
     fail(error);
     return (data ?? []).map((b: any) => ({
       id: b.id as string, product_id: b.product_id as string, batch: b.batch_number as string, qty: Number(b.quantity || 0), expiry: b.expiry_date as string,
@@ -2081,7 +2183,7 @@ export class SupplierPortalService {
     }));
   }
   static async conversations(supplierId: string) {
-    const { data, error } = await (supabase.from as any)('wholesale_messages').select('buyer_pharmacy_id,body,created_at,sender_side')
+    const { data, error } = await (cloudhike.from as any)('wholesale_messages').select('buyer_pharmacy_id,body,created_at,sender_side')
       .eq('supplier_id', supplierId).order('created_at', { ascending: false }).limit(500);
     fail(error);
     const map = new Map<string, { buyerId: string; last: string; at: string; fromBuyer: number }>();
@@ -2092,11 +2194,11 @@ export class SupplierPortalService {
     }
     const ids = [...map.keys()];
     const names = new Map<string, string>();
-    if (ids.length) { const { data: ph } = await supabase.from('pharmacies').select('id,name').in('id', ids); for (const p of ph ?? []) names.set(p.id, p.name); }
+    if (ids.length) { const { data: ph } = await cloudhike.from('pharmacies').select('id,name').in('id', ids); for (const p of ph ?? []) names.set(p.id, p.name); }
     return [...map.values()].map((c) => ({ ...c, name: names.get(c.buyerId) ?? 'Pharmacy' }));
   }
   static async notifications(pid: string) {
-    const { data, error } = await supabase.from('notifications').select('id,kind,title,body,link,read_at,created_at')
+    const { data, error } = await cloudhike.from('notifications').select('id,kind,title,body,link,read_at,created_at')
       .or(`pharmacy_id.eq.${pid},pharmacy_id.is.null`).order('created_at', { ascending: false }).limit(500);
     fail(error);
     return (data ?? []) as AppNotification[];
@@ -2110,23 +2212,24 @@ export class ProfileService {
 }
 
 /** Caller-owned chat history. Database fields and RLS enforce immutable scope. */
+/** Private staging uses the same authenticated client and tenant-scoped document rows. */
 export class CovloService {
   static async threads(pharmacyId: string, userId: string, branchId: string | null) {
-    let query = typedSupabase.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', pharmacyId).eq('user_id', userId).order('updated_at', { ascending: false }).limit(50);
+    let query = typedCloudHike.from('covlo_threads').select('id,title,updated_at').eq('pharmacy_id', pharmacyId).eq('user_id', userId).order('updated_at', { ascending: false }).limit(50);
     query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null);
     const { data, error } = await query;
     if (error) throw error;
     return (data || []).map(t => ({ ...t, title: t.title.replace(/^\[(all|[a-f0-9-]{36})\] /, '') }));
   }
   static async messages(pharmacyId: string, userId: string, branchId: string | null, threadId: string) {
-    let query = typedSupabase.from('covlo_messages').select('role,content').eq('pharmacy_id', pharmacyId).eq('user_id', userId).eq('thread_id', threadId).order('created_at');
+    let query = typedCloudHike.from('covlo_messages').select('role,content').eq('pharmacy_id', pharmacyId).eq('user_id', userId).eq('thread_id', threadId).order('created_at');
     query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null);
     const { data, error } = await query;
     if (error) throw error;
     return (data || []).map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
   }
   static async remove(pharmacyId: string, userId: string, threadId: string) {
-    const { error } = await typedSupabase.from('covlo_threads').delete().eq('id', threadId).eq('user_id', userId).eq('pharmacy_id', pharmacyId);
+    const { error } = await typedCloudHike.from('covlo_threads').delete().eq('id', threadId).eq('user_id', userId).eq('pharmacy_id', pharmacyId);
     if (error) throw error;
   }
 }

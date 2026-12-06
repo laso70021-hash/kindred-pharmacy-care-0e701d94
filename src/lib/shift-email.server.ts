@@ -2,11 +2,11 @@ import { sendAppEmail } from './resend.server';
 import { shiftReportEmail } from './shift-email-template';
 import { BRAND } from './brand';
 import type { Shift } from './shifts';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
 
 export async function processShiftReports(shiftId?: string) {
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const db = supabaseAdmin as SupabaseClient;
+  const { cloudhikeAdmin } = await import('@/lib/cloudhike-server-client.server');
+  const db = cloudhikeAdmin as CloudHikeClient;
   const { data, error } = await db.rpc('claim_shift_reports', { _shift: shiftId ?? null });
   if (error) throw new Error(error.message);
   let sent = 0, failed = 0;

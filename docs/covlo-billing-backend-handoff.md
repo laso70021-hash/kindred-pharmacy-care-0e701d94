@@ -1,8 +1,12 @@
-# Lovable backend handoff
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
 
-Status: the payment, immutable-scope, audit-ledger and configurable-quota changes below were authored and applied by Lovable on 27 November 2026 to `jegvtxmdxdpedqfptwiv`, then merged locally. The application uses the resulting service-only `admit_covlo_request` and `finalize_covlo_request` contracts. The completed rollback suite in `supabase/tests/covlo-governance.sql` passed 23 checks. The clinical integration inputs remain outstanding product dependencies, rather than implemented clinical checks.
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
 
-AGENTS.md reserves database schema/function changes for Lovable. Apply and validate the following changes through the Lovable editor/MCP; preserve existing migration history.
+# Backend handoff (historical implementation record)
+
+Status: the payment, immutable-scope, audit-ledger and configurable-quota changes below were authored and applied by Lovable on 27 November 2026 to `jegvtxmdxdpedqfptwiv`, then merged locally. The application uses the resulting service-only `admit_covlo_request` and `finalize_covlo_request` contracts. The completed rollback suite in `cloudhike/tests/covlo-governance.sql` passed 23 checks. The clinical integration inputs remain outstanding product dependencies, rather than implemented clinical checks.
+
+This repository is independently maintained and supports any coding platform. Database schema and function changes may be implemented and validated directly against the verified the retired backend project; preserve existing migration history. Attribution below records previous work and creates no platform dependency.
 
 ## Payment confirmation must be idempotent
 

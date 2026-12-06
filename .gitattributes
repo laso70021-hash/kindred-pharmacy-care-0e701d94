@@ -1,0 +1,2 @@
+# Native CloudHike migration ledger hashes exact bytes across Windows/Linux.
+cloudhike/**/*.sql -text

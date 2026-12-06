@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireCloudHikeAuth } from '@/lib/cloudhike-auth-middleware';
 
 const input = z.object({
   pharmacyId: z.string().uuid(),
@@ -14,14 +14,14 @@ const input = z.object({
 });
 
 export const createStaffAccount = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((v: unknown) => input.parse(v))
   .handler(async ({ data, context }) => {
     // Caller must be allowed to add employees before any account is created.
-    const {data:allowed,error:accessError}=await (context.supabase.rpc as any)('has_business_permission',{_pharmacy:data.pharmacyId,_branch:null,_permission:'staff.invite',_write:true});
+    const {data:allowed,error:accessError}=await (context.cloudhike.rpc as any)('has_business_permission',{_pharmacy:data.pharmacyId,_branch:null,_permission:'staff.invite',_write:true});
     if(accessError||!allowed)throw new Error('Staff invitation permission and current write access are required.');
-    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+    const { cloudhikeAdmin } = await import('@/lib/cloudhike-server-client.server');
+    const { data: created, error } = await cloudhikeAdmin.auth.admin.createUser({
       email: data.email, password: data.password, email_confirm: true, user_metadata: { full_name: data.fullName },
     });
     if (error || !created.user) {
@@ -29,11 +29,11 @@ export const createStaffAccount = createServerFn({ method: 'POST' })
       throw new Error(error?.message ?? 'Account could not be created.');
     }
     const uid = created.user.id;
-    await supabaseAdmin.from('profiles').upsert({ id: uid, email: data.email, full_name: data.fullName, phone: data.phone || null });
-    const { error: mErr } = await context.supabase.rpc('add_employee_membership', {
+    await cloudhikeAdmin.from('profiles').upsert({ id: uid, email: data.email, full_name: data.fullName, phone: data.phone || null });
+    const { error: mErr } = await context.cloudhike.rpc('add_employee_membership', {
       _pharmacy: data.pharmacyId, _user: uid, _role: data.role, _branch_ids: data.branchIds,
       _phone: data.phone, _job_title: data.jobTitle, _employment_status: 'active',
     });
-    if (mErr) { await supabaseAdmin.auth.admin.deleteUser(uid); throw new Error(mErr.message); }
+    if (mErr) { await cloudhikeAdmin.auth.admin.deleteUser(uid); throw new Error(mErr.message); }
     return { ok: true, email: data.email };
   });

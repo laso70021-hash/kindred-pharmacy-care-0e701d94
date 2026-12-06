@@ -75,8 +75,8 @@ export function dailyCapabilities(ws: Workspace, branch: string | null) {
     supplier || ws.role === "owner" || ws.role === "admin" || ws.role === "manager";
   const sales =
     financialRole &&
-    hasPermission(ws, supplier ? "procurement.view" : "sales.history", at) &&
-    hasPermission(ws, "prices.selling", at);
+    ((hasPermission(ws, "sales.history", branch) && hasPermission(ws,"prices.selling",branch)) ||
+      (supplier && hasPermission(ws,"procurement.view",null) && hasPermission(ws,"prices.selling",null)));
   return {
     sales,
     team: sales && hasPermission(ws, "reports.finance", at),
@@ -87,6 +87,7 @@ export function dailyCapabilities(ws: Workspace, branch: string | null) {
   };
 }
 export interface DailySale {
+  channel?: 'pos' | 'wholesale';
   id: string;
   number: string;
   total: number;
@@ -96,7 +97,7 @@ export interface DailySale {
   method: string;
   status: string;
   shiftId: string | null;
-  items: { productId: string; name?: string; amount: number; quantity: number }[];
+  items: { productId: string; name?: string; amount: number; quantity: number; netAmount?: number; cost?: number | null }[];
 }
 export interface DailyPayment {
   id: string;

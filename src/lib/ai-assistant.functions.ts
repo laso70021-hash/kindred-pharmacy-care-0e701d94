@@ -1,17 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCloudHikeAuth } from "@/lib/cloudhike-auth-middleware";
 
 type AssistantContext = Record<string, number | undefined>;
 
 /** Admin assistant: figures are read live from the database as the caller, never canned text. */
 export const askPharmacyAssistant = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((input: { prompt: string; context?: AssistantContext }) => {
     if (!input || typeof input.prompt !== "string" || !input.prompt.trim()) throw new Error("Prompt is required");
     return { prompt: input.prompt.trim().slice(0, 2000) };
   })
   .handler(async ({ data, context }) => {
-    const sb = context.supabase;
+    const sb = context.cloudhike;
     const { data: isAdmin } = await sb.rpc("is_platform_admin");
     if (!isAdmin) return { reply: "Only platform administrators can use the AI assistant." };
     const since = new Date(Date.now() - 30 * 864e5).toISOString();

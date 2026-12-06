@@ -17,7 +17,7 @@ vi.mock("@/lib/offline-auth", () => ({
   readOfflineIdentity: vi.fn(),
 }));
 vi.mock("@/lib/offline-sync", () => ({ isNetworkFailure: () => false }));
-vi.mock("@/integrations/supabase/client", () => {
+vi.mock("@/lib/cloudhike-browser-client", () => {
   const user = {
     id: "user-a",
     email: "test@example.com",
@@ -25,7 +25,7 @@ vi.mock("@/integrations/supabase/client", () => {
     user_metadata: {},
   };
   return {
-    supabase: {
+    cloudhike: {
       auth: {
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
         getSession: async () => ({ data: { session: { user } } }),

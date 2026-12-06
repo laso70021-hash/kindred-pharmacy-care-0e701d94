@@ -17,7 +17,7 @@ import {
 import { syncOfflineOperations } from "@/lib/offline-sync";
 import { BRAND } from "@/lib/brand";
 
-type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payload" | "summary">;
+type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payload" | "summary" | 'shiftId'>;
 interface OfflineContextValue {
   operations: OfflineOperation[];
   capture: (input: Capture) => Promise<OfflineOperation>;
@@ -49,7 +49,7 @@ export function AppSplash() {
   );
 }
 export function OfflineProvider({ children }: { children: ReactNode }) {
-  const { user, isLoading, isSuperAdmin } = useAuth(),
+  const { user, isLoading, isSuperAdmin, authError, retryAuth } = useAuth(),
     qc = useQueryClient(),
     online = useOnline();
   const { pathname } = useLocation();
@@ -73,35 +73,16 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     setRestored(null);
     void (async () => {
       try {
-        await purgeBlindFinancialCache();
-        const saved = await readOfflineCache<{ savedAt: number; state: DehydratedState }>(
-          `queries:blind-v1:${uid}`,
-        );
+        // Online pages authorize and load through their own queries. Device storage
+        // must never hold those pages behind an IndexedDB open/upgrade or network read.
+        const saved = navigator.onLine ? undefined : await readOfflineCache<{ savedAt: number; state: DehydratedState }>(`queries:blind-v1:${uid}`);
         if (!active) return;
-        qc.clear();
         if (saved && Date.now() - saved.savedAt < 30 * 86400000) hydrate(qc, saved.state);
-        if (navigator.onLine) {
-          try {
-            const { WorkspaceService } = await import("@/lib/pharmacy-service");
-            const fresh = await WorkspaceService.listWorkspaces(uid, isSuperAdmin);
-            if (!active) return;
-            qc.setQueryData(["workspaces", uid, isSuperAdmin], fresh);
-            const allowed = new Set(fresh.map((w) => w.id));
-            qc.removeQueries({
-              predicate: (q) => q.queryKey[0] === "ws" && !allowed.has(String(q.queryKey[1])),
-            });
-          } catch (error) {
-            const { isNetworkFailure } = await import("@/lib/offline-sync");
-            if (!isNetworkFailure(error)) {
-              qc.removeQueries({ queryKey: ["workspaces", uid] });
-              setError(
-                "Business access could not be verified. Reconnect before opening a workspace.",
-              );
-            }
-          }
-        }
-        setOperations(await offlineOperations(uid));
+        if (navigator.onLine) setRestored(uid);
+        await purgeBlindFinancialCache();
+        const pending = await offlineOperations(uid);
         if (!active) return;
+        setOperations(pending);
         unsubscribe = qc.getQueryCache().subscribe((event) => {
           if (
             event.type !== "updated" ||
@@ -165,7 +146,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     const run = () => {
       void offlineOperations(uid).then((list) => {
         if (list.some((o) => o.status === "pending" || o.status === "syncing")) void sync();
-      });
+      }).catch(() => {});
     };
     run();
     const timer = setInterval(run, 15000);
@@ -209,7 +190,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     },
     [uid, reload, sync],
   );
-  const blocked = isLoading || (!!uid && restored !== uid);
+  const blocked = !!authError || isLoading || (!!uid && restored !== uid);
   const publicPage = ["/", "/auth", "/reset-password"].includes(pathname);
   const [slowStartup, setSlowStartup] = useState(false);
   useEffect(() => {
@@ -221,21 +202,20 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   return (
     <OfflineContext.Provider value={{ operations, capture, sync, retry, correct, error }}>
       {blocked && !publicPage ? (
-        slowStartup ? (
+        authError || slowStartup ? (
           <div
-            role="alert"
+            role={isLoading && !authError ? 'status' : 'alert'}
             className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center"
           >
             <img src={BRAND.logoUrl} alt="Afyadawa" className="w-64 max-w-[75vw]" />
-            <h1 className="font-bold text-lg">We couldn’t finish opening this workspace</h1>
+            <h1 className="font-bold text-lg">{authError ? 'We couldn’t verify your sign-in' : isLoading ? 'Verifying your sign-in…' : 'We couldn’t finish opening this workspace'}</h1>
             <p>
-              {error ||
-                "Check your connection, then try again. Saved transactions stay on this device."}
+              {authError || error || (isLoading ? 'Account verification is taking longer than usual. Your saved transactions remain on this device.' : 'Device preparation could not finish. Saved transactions stay on this device.')}
             </p>
             <div className="flex gap-4">
               <button
                 className="rounded-lg bg-blue-600 px-4 py-2 text-white"
-                onClick={() => window.location.reload()}
+                onClick={() => authError ? void retryAuth() : window.location.reload()}
               >
                 Try again
               </button>

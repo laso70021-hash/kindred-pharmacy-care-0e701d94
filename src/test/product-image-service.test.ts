@@ -1,54 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const mocks = vi.hoisted(() => {
-  const query = {
-    update: vi.fn(),
-    eq: vi.fn(),
-    or: vi.fn(),
-    select: vi.fn(),
-    maybeSingle: vi.fn(),
-  };
-  query.update.mockReturnValue(query);
-  query.eq.mockReturnValue(query);
-  query.or.mockReturnValue(query);
-  query.select.mockReturnValue(query);
-  const bucket = {
-    upload: vi.fn(async () => ({ error: null })),
-    remove: vi.fn(async () => ({ error: null })),
-  };
-  return {
-    query,
-    bucket,
-    result: { data: null as { id: string } | null, error: null as Error | null },
-  };
+import {afterEach,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({rpc:vi.fn(),upload:vi.fn(async()=>({error:null})),remove:vi.fn(async()=>({error:null}))}));
+vi.mock('@/lib/cloudhike-browser-client',()=>({cloudhike:{rpc:mocks.rpc,storage:{from:()=>({upload:mocks.upload,remove:mocks.remove})}}}));
+import {EntryService} from '@/lib/pharmacy-service';
+afterEach(()=>vi.clearAllMocks());
+const photo=()=>new File(['photo'],'product.jpg',{type:'image/jpeg'});
+it('refuses to overwrite an existing photo and cleans up only the new upload',async()=>{
+ mocks.rpc.mockResolvedValue({data:false,error:null});
+ await expect(EntryService.photoIfMissing('pharmacy-1','product-1',photo())).rejects.toThrow('No existing photo was changed');
+ expect(mocks.rpc).toHaveBeenCalledWith('attach_product_image',expect.objectContaining({_pharmacy:'pharmacy-1',_product:'product-1',_if_missing:true}));
+ expect(mocks.remove).toHaveBeenCalledWith([expect.stringMatching(/^pharmacy-1\//)]);
 });
-
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    from: vi.fn(() => mocks.query),
-    storage: { from: vi.fn(() => mocks.bucket) },
-  },
-}));
-
-import { EntryService } from "@/lib/pharmacy-service";
-
-afterEach(() => {
-  vi.clearAllMocks();
-  mocks.result.data = null;
-  mocks.result.error = null;
-  mocks.query.maybeSingle.mockImplementation(async () => mocks.result);
+it('keeps the uploaded photo after a successful conditional attachment',async()=>{
+ mocks.rpc.mockResolvedValue({data:true,error:null});
+ await EntryService.photoIfMissing('pharmacy-1','product-1',photo());
+ expect(mocks.remove).not.toHaveBeenCalled();
 });
-
-describe("EntryService.photoIfMissing", () => {
-  it("uses a conditional update and removes the upload if the product already has an image", async () => {
-    mocks.query.maybeSingle.mockImplementation(async () => ({ data: null, error: null }));
-    const file = new File(["photo"], "product.jpg", { type: "image/jpeg" });
-
-    await expect(EntryService.photoIfMissing("pharmacy-1", "product-1", file)).rejects.toThrow(
-      "No existing photo was changed",
-    );
-
-    expect(mocks.query.or).toHaveBeenCalledWith("image_url.is.null,image_url.eq.");
-    expect(mocks.bucket.remove).toHaveBeenCalledWith([expect.any(String)]);
-  });
+it('cleans up an unattached upload when the database denies attachment',async()=>{
+ mocks.rpc.mockResolvedValue({data:null,error:{message:'Permission changed'}});
+ await expect(EntryService.photoIfMissing('pharmacy-1','product-1',photo())).rejects.toThrow('Permission changed');
+ expect(mocks.remove).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Business operating hours and reporting days — implementation increment
 
 ## Status and use
@@ -20,7 +24,7 @@ The current period is resolved against its actual boundaries, including the hour
 
 ShiftSettings, shift_rules/save_shift_rules, pharmacy settings JSON, audit_logs, branch relationships, WorkspaceService, useShiftState, existing permissions, Sales Reports and live branch monitoring. No new table, public bucket, generated types, or privileged browser key was added.
 
-Database changes applied through the existing Supabase plugin:
+Database changes applied through the existing the retired backend plugin:
 
 1. `20261128145035_add_weekly_operating_hours_and_versioned_business_day_reports` — `weekly-hours-and-business-days.sql`.
 2. `20261128145159_preserve_business_time_permission_error_contract` — `business-time-permission-errors.sql`.
@@ -36,7 +40,7 @@ Each SQL source records the applied migration and is retained in deployment orde
 - Existing **38 shift-management database checks** and **10 owner-duration checks** passed after the main migration. No real customer schedule, shift, transaction or email was changed by fixtures.
 - TypeScript, targeted semantic ESLint, production build and Git whitespace checks passed. Whole-file formatting inconsistencies from the existing source were not expanded into unrelated rewrites.
 - Paman Pharmacy read-only owner-context calendar summary returned EAT midnight boundaries (`21:00 UTC` to `21:00 UTC`), without changing its configuration or adding sales. Secondary tenant isolation used rollback fixtures with non-admin identities.
-- Security advisors: one additional intentionally authenticated SECURITY DEFINER report endpoint; anonymous/RLS advisory counts unchanged. The new RPC verifies actual finance and branch permissions, including for read-only subscriptions. Trigger/validation helpers are not directly executable by browser users. See [Supabase advisory guidance](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+- Security advisors: one additional intentionally authenticated SECURITY DEFINER report endpoint; anonymous/RLS advisory counts unchanged. The new RPC verifies actual finance and branch permissions, including for read-only subscriptions. Trigger/validation helpers are not directly executable by browser users. See the archived provider advisory (historical only).
 
 ## Deployment limits and next phase
 

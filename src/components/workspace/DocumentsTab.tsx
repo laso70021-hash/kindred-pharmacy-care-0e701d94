@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FilePlus2, Printer, Trash2, Plus } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { BrandingService, WorkspaceService } from '@/lib/pharmacy-service';
 import { DocumentService, DOC_LABEL, type BizDoc, type DocLine, type DocType } from '@/lib/document-service';
@@ -124,7 +124,7 @@ function Barcode({ code }: { code?: string | undefined }) {
 
 function DocView({ ws, doc, onClose }: { ws: Workspace; doc: BizDoc; onClose: () => void }) {
   const { data: logo } = useQuery({ queryKey: ['logo', ws.id], queryFn: () => BrandingService.getLogoUrl(ws.id) });
-  const { data: biz } = useQuery({ queryKey: ['biz', ws.id], queryFn: async () => (await supabase.from('pharmacies').select('name, phone, email, address, city, tax_number').eq('id', ws.id).maybeSingle()).data });
+  const { data: biz } = useQuery({ queryKey: ['biz', ws.id], queryFn: async () => (await cloudhike.from('pharmacies').select('name, phone, email, address, city, tax_number').eq('id', ws.id).maybeSingle()).data });
   const { data: hist = [] } = useQuery({ queryKey: ['doc-hist', doc.id], queryFn: () => DocumentService.history(doc.id) });
   const [fmt, setFmt] = useState<'a4' | 'thermal'>('a4');
   const print = () => {

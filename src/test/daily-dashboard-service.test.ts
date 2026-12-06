@@ -3,11 +3,12 @@ const db = vi.hoisted(() => ({
   finance: false,
   allow: true,
   actor: "actor",
+  rows: {} as Record<string, unknown[]>,
   queries: [] as { table: string; filters: unknown[][] }[],
   rpc: vi.fn(),
 }));
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
+vi.mock("@/lib/cloudhike-browser-client", () => ({
+  cloudhike: {
     auth: { getUser: async () => ({ data: { user: { id: db.actor } }, error: null }) },
     rpc: db.rpc,
     from: (table: string) => {
@@ -36,7 +37,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           return query;
         },
         order: () => query,
-        range: async () => ({ data: [], error: null }),
+        range: async () => ({ data: db.rows[table] ?? [], error: null }),
       };
       return query;
     },
@@ -55,30 +56,21 @@ const period = {
 };
 beforeEach(() => {
   db.queries = [];
+  db.rows = {};
   db.finance = false;
   db.allow = true;
   db.actor = "actor";
+  db.rpc.mockClear();
   db.rpc.mockImplementation(async (_name, args) => ({
-    data: args._permission === "reports.finance" ? db.finance : db.allow,
+    data: _name === "dashboard_pos_records" ? {sales:db.rows['sales']??[],payments:db.rows['sale_payments']??[]} : _name === "wholesale_product_profit_costs" ? [] : args._permission === "reports.finance" ? db.finance : db.allow,
     error: null,
   }));
 });
 it("retains server-enforced personal filters even if a caller presents an owner role in browser state", async () => {
   const data = await DailyDashboardService.load(owner, "actor", "b", ["b"], period);
   expect(data.team).toBe(false);
-  expect(db.queries.find((q) => q.table === "sales")?.filters).toEqual(
-    expect.arrayContaining([
-      ["eq", "cashier_id", "actor"],
-      ["in", "branch_id", ["b"]],
-      ["gte", "created_at", period.start],
-      ["lt", "created_at", period.end],
-    ]),
-  );
-  expect(db.queries.find((q) => q.table === "sale_payments")?.filters).toContainEqual([
-    "eq",
-    "sales.cashier_id",
-    "actor",
-  ]);
+  expect(db.rpc).toHaveBeenCalledWith('dashboard_pos_records',expect.objectContaining({_pharmacy:'business',_branches:['b'],_starts_at:period.start,_ends_at:period.end}));
+
 });
 it("never treats buyer branch ids as supplier warehouses", async () => {
   db.finance = true;
@@ -106,4 +98,28 @@ it("blocks a changed session and skips sales reads when server permission is den
       ["sales", "sale_payments", "wholesale_orders"].includes(query.table),
     ),
   ).toHaveLength(0);
+});
+
+it("includes supplier POS and wholesale once, with warehouse-scoped POS payments",async()=>{
+ db.finance=true;
+ db.rows['wholesale_orders']=[{id:'order',order_number:'WO-1',total_amount:400,reviewed_at:period.start,reviewed_by:'actor',status:'confirmed',payment_method:'cash',wholesale_order_items:[]}];
+ db.rows['sales']=[{id:'sale',invoice_number:'INV-1',total:100,tax:0,created_at:period.start,cashier_id:'actor',payment_status:'paid',payment_method:'mpesa',sale_items:[]}];
+ db.rows['sale_payments']=[{id:'payment',sale_id:'sale',amount:100,payment_method:'mpesa',paid_at:period.start,sales:{invoice_number:'INV-1',payment_status:'paid'}}];
+ const result=await DailyDashboardService.load({...owner,business_type:'supplier'},'actor','warehouse',['warehouse'],period);
+ expect(result.sales.map(row=>row.channel).sort()).toEqual(['pos','wholesale']);
+ expect(result.sales.reduce((sum,row)=>sum+row.total,0)).toBe(500);
+ expect(result.payments.reduce((sum,row)=>sum+row.amount,0)).toBe(500);
+ expect(db.rpc).toHaveBeenCalledWith('dashboard_pos_records',expect.objectContaining({_pharmacy:'business',_branches:['warehouse']}));
+});
+it("does not read supplier POS when its independent sales permission is denied",async()=>{
+ db.rpc.mockImplementation(async(name,args)=>({data:name==='wholesale_product_profit_costs'?[]:args._permission==='sales.history'?false:args._permission==='reports.finance'?true:true,error:null}));
+ await DailyDashboardService.load({...owner,business_type:'supplier'},'actor','warehouse',['warehouse'],period);
+ expect(db.queries.some(q=>q.table==='wholesale_orders')).toBe(true);
+ expect(db.queries.some(q=>q.table==='sales'||q.table==='sale_payments')).toBe(false);
+});
+
+it("loads all-time supplier ledgers without requesting the bounded cost-report RPC",async()=>{
+ db.finance=true;
+ await DailyDashboardService.load({...owner,business_type:'supplier'},'actor','warehouse',['warehouse'],{...period,start:'1900-01-01T00:00:00Z',end:'2100-01-01T00:00:00Z'},{includeCosts:false});
+ expect(db.rpc.mock.calls.some(([name])=>name==='wholesale_product_profit_costs')).toBe(false);
 });

@@ -6,6 +6,7 @@ import { PharmacyWorkspace } from "@/components/workspace/PharmacyWorkspace";
 import { AdminBusinessForm } from '@/components/workspace/AdminBusinessForm';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 
 export const Route = createFileRoute("/_authenticated/pharmacy")({
   head: () => ({
@@ -29,7 +30,7 @@ function PharmacyPage() {
   const { id } = Route.useSearch();
   const navigate = useNavigate();
   const userId = user?.id ?? "";
-  const { data: list, isLoading: wsLoading } = useQuery({
+  const { data: list, isLoading: wsLoading, error: workspaceError, refetch } = useQuery({
     queryKey: ["workspaces", userId, isSuperAdmin],
     queryFn: () => WorkspaceService.listWorkspaces(userId, isSuperAdmin),
     enabled: Boolean(userId) && !isLoading,
@@ -38,7 +39,8 @@ function PharmacyPage() {
   const pharmacies = list ?? [];
   const ws = id ? pharmacies.find((w) => w.id === id) : pharmacies.find((w) => w.role !== "admin") ?? pharmacies[0];
 
-  if (isLoading || wsLoading) return <div className="min-h-screen flex items-center justify-center text-sm font-semibold text-slate-500">Loading pharmacy…</div>;
+  if (isLoading || wsLoading) return <div role="status" aria-live="polite" className="min-h-screen flex items-center justify-center gap-3 text-sm font-semibold text-slate-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-blue-600 motion-reduce:animate-none"/><span>Loading pharmacy…</span></div>;
+  if (workspaceError) return <div role="alert" className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center"><h1 className="font-bold">Business data could not be loaded</h1><p>{workspaceError instanceof Error ? workspaceError.message : 'Please check your connection.'}</p><Button onClick={() => void refetch()}>Try again</Button><Link to="/account">My Account</Link></div>;
   if (!ws)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-sm text-slate-600 p-6 text-center">

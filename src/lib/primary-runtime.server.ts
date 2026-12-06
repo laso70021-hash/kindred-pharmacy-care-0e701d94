@@ -1,0 +1,112 @@
+import postgres from "postgres";
+import { CloudhikeAuthError } from "./cloudhike-auth.server";
+import { createPrimarySessions } from "./primary-session.server";
+import { createPrimaryGoogle } from "./primary-google.server";
+import { createPrimaryPermissions } from "./primary-permissions.server";
+import { nativeStaffInvitations } from "./native-staff-invitations.server";
+import { sendAppEmail } from "./resend.server";
+import { nativeAccounts } from "./native-accounts.server";
+
+// Vite reloads server modules while editing; retain bounded pools rather than
+// opening another set of database connections on every hot reload.
+const runtimeGlobal = globalThis as typeof globalThis & {
+  __afyadawaPrimaryPools?: Map<string, postgres.Sql>;
+};
+const pools = (runtimeGlobal.__afyadawaPrimaryPools ??= new Map<string, postgres.Sql>());
+export function primaryRuntime(request: Request) {
+  const preview = process.env["CLOUDHIKE_AUTH_LOCAL_PREVIEW"] === "1";
+  const development = process.env["CLOUDHIKE_AUTH_DEVELOPMENT"] === "1";
+  const origin = process.env["CLOUDHIKE_AUTH_ORIGIN"];
+  const requestUrl = new URL(request.url);
+  // A Host header alone cannot select preview. Both the configured database and
+  // origin must be loopback, and the preview database has a fixed isolated name.
+  if (!origin || requestUrl.origin !== origin)
+    throw new CloudhikeAuthError(503, "AUTH_ORIGIN_NOT_CONFIGURED");
+  if (preview && development) throw new CloudhikeAuthError(503, "AMBIGUOUS_AUTH_ENVIRONMENT");
+  const dbUrl = development
+    ? process.env["CLOUDHIKE_DEVELOPMENT_DATABASE_URL"]
+    : preview
+      ? process.env["CLOUDHIKE_AUTH_LOCAL_DATABASE_URL"]
+      : process.env["CLOUDHIKE_DATABASE_URL"];
+  if (!dbUrl) throw new CloudhikeAuthError(503, "AUTH_DATABASE_NOT_CONFIGURED");
+  const target = new URL(dbUrl);
+  if (
+    development &&
+    (process.env["NODE_ENV"] === "production" ||
+      !["127.0.0.1", "localhost"].includes(requestUrl.hostname))
+  )
+    throw new CloudhikeAuthError(503, "DEVELOPMENT_LOCALHOST_ONLY");
+  if (
+    preview &&
+    (process.env["NODE_ENV"] === "production" ||
+      !["127.0.0.1", "localhost"].includes(requestUrl.hostname) ||
+      !["127.0.0.1", "localhost"].includes(target.hostname) ||
+      target.pathname !== "/afyadawa_auth_preview")
+  )
+    throw new CloudhikeAuthError(503, "LOCAL_PREVIEW_ONLY");
+  if (
+    !preview &&
+    !development &&
+    (process.env["CLOUDHIKE_PRIMARY_ENABLED"] !== "1" || requestUrl.protocol !== "https:")
+  )
+    throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
+  let db = pools.get(dbUrl);
+  if (!db) {
+    db = postgres(dbUrl, {
+      max: 3,
+      connect_timeout: 10,
+      idle_timeout: 20,
+      prepare: false,
+      connection: { application_name: "afyadawa-primary-auth", statement_timeout: 15000 },
+    });
+    pools.set(dbUrl, db);
+  }
+  const project = process.env["CLOUDHIKE_SOURCE_PROJECT_ID"] ?? "";
+  const identityKey = process.env["CLOUDHIKE_PRIMARY_IDENTITY_KEY"] ?? "";
+  const lookupKey = process.env["CLOUDHIKE_PRIMARY_LOOKUP_KEY"] ?? "";
+  let authDb = pools.get("auth:" + dbUrl);
+  if (!authDb) {
+    authDb = postgres(dbUrl, {
+      max: 2,
+      connect_timeout: 10,
+      idle_timeout: 60,
+      prepare: false,
+      connection: { application_name: "afyadawa-session-auth", statement_timeout: 15000 },
+    });
+    pools.set("auth:" + dbUrl, authDb);
+  }
+  const database = authDb;
+  const isActive = async () => {
+    const [gate] = development
+      ? await database`SELECT g.mode,g.source_project,w.runtime_environment,w.operational_ready
+          FROM afyadawa_primary.migration_state g CROSS JOIN afyadawa_primary.workspace_state w
+          WHERE g.singleton AND w.singleton`
+      : await database`SELECT mode,source_project FROM afyadawa_primary.migration_state WHERE singleton`;
+    if (development) {
+      if (gate?.["runtime_environment"] !== "development" || !gate["operational_ready"])
+        return false;
+    }
+    return (
+      gate?.["source_project"] === project &&
+      (preview || development ? gate["mode"] === "preparing" : gate["mode"] === "active")
+    );
+  };
+  return {
+    preview,
+    db,
+    isActive,
+    sessions: createPrimarySessions({ db: authDb, project, identityKey, lookupKey, isActive }),
+    permissions: createPrimaryPermissions(authDb),
+    accounts: nativeAccounts({ db, project, identityKey, lookupKey, origin, send: sendAppEmail }),
+    staffInvitations: () =>
+      nativeStaffInvitations({ db, project, identityKey, lookupKey, origin, send: sendAppEmail }),
+    google() {
+      return createPrimaryGoogle({
+        db: database,
+        origin,
+        clientId: process.env["CLOUDHIKE_GOOGLE_CLIENT_ID"] ?? "",
+        clientSecret: process.env["CLOUDHIKE_GOOGLE_CLIENT_SECRET"] ?? "",
+      });
+    },
+  };
+}

@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Existing delivery backend: workflow handoff
 
 Applied 17 November 2026; React UI unchanged. No second delivery system.
@@ -47,7 +51,7 @@ Pass all four coordinate parameters explicitly (NULL when unknown) to select the
 
 - Migration `20261117112402_8451082f-dd6c-410b-8adb-5185786a5fdb.sql` adds nullable `pickup_branch_id` referencing branches with `ON DELETE SET NULL`, an open-job branch index, signature-compatible creators and private SECURITY DEFINER address-refresh triggers with fixed `search_path=public`.
 - POS saves the sale's branch, never substitutes the main branch. Manual/wholesale jobs save the current main branch (deterministic created_at/id ordering if legacy data has several). Missing/blank branch address falls back to trimmed business address/city; missing main branch leaves the reference NULL. Branches have no coordinates.
-- Active-job backfill was applied separately through the data-change tool; its repeatable SQL is in `supabase/tests/pickup-backfill.sql`. All **10 live jobs** now match their current source; all pickup coordinates are NULL. Digest of every field except pickup fields and updated_at remains `a9c9e8d85912a77e9b8ff95693a13be6`, identical before/after.
+- Active-job backfill was applied separately through the data-change tool; its repeatable SQL is in `cloudhike/tests/pickup-backfill.sql`. All **10 live jobs** now match their current source; all pickup coordinates are NULL. Digest of every field except pickup fields and updated_at remains `a9c9e8d85912a77e9b8ff95693a13be6`, identical before/after.
 - Branch address edits refresh linked jobs. Business address/city edits refresh jobs with no branch or a blank branch address. Both clear pickup coordinates and update updated_at. Only delivered/cancelled/returned are excluded; failed and returning remain eligible. No drop-off, customer, tracking, shipment-state or event-history changes.
 - Existing public tracking projection and party-scoped Realtime publication are unchanged. A real public tracking page displayed the refreshed address without page errors. Hosted authenticated Realtime receipt and new POS/manual UI checkout are not end-to-end verified; SQL creator/trigger behavior is tested in isolation, without adding production test deliveries.
 - **15 isolated SQL tests passed**, including canonical POS/main-branch/manual fallback, backfill, terminal preservation, failed/returning refresh, public projection, fallback edits, branch deletion and private trigger grants. Existing 67 security-linter findings predate this update; none were introduced.
@@ -80,7 +84,7 @@ Legacy `pending` and `accepted` normalize to `in_process`; legacy `picked_up` no
 
 ## Realtime, notifications and tracking privacy
 
-- Both existing tables are in `supabase_realtime`. Existing authenticated party-scoped read policies remain in place; anonymous table access is revoked. Subscription delivery with real hosted sessions was **not end-to-end tested**.
+- Both existing tables are in `the retired backend_realtime`. Existing authenticated party-scoped read policies remain in place; anonymous table access is revoked. Subscription delivery with real hosted sessions was **not end-to-end tested**.
 - Event-triggered notifications use existing `notify_user`: owners, active operational staff of the involved businesses and the assigned rider; creation/reassignment also notify eligible local riders. The previous rider is notified on reassignment. Notes and GPS pings do not flood notifications.
 - Public clients keep polling `get_public_delivery_tracking`; no public table subscription. It is SECURITY DEFINER with fixed `search_path=public`.
 - Safe projection only: job ID/tracking number, raw/normalized status, pickup/drop-off addresses and coordinates, permitted rider coordinates/last-seen, creation and workflow timestamps. Rider coordinates are hidden after failure/delivery/cancellation/return. No recipient names/phones, notes, reasons, signatures, actor IDs or assignment identities are exposed. Missing ID returns NULL.
@@ -93,7 +97,7 @@ No SMS/WhatsApp provider was configured or verified; automated customer messages
 
 ## Verification and limits
 
-`src/lib/delivery-database.test.ts` runs the workflow and central-pickup migrations in a disposable local PostgreSQL database with a minimal fixture. Run with `DELIVERY_TEST_SOCKET=/tmp/<disposable-socket> bun run test src/lib/delivery-database.test.ts` (port 55432, user lovable); otherwise the suite skips. Never apply `supabase/tests/delivery-fixture.sql` to the connected database.
+`src/lib/delivery-database.test.ts` runs the workflow and central-pickup migrations in a disposable local PostgreSQL database with a minimal fixture. Run with `DELIVERY_TEST_SOCKET=/tmp/<disposable-socket> bun run test src/lib/delivery-database.test.ts` (port 55432, user postgres); otherwise the suite skips. Never apply `cloudhike/tests/delivery-fixture.sql` to the connected database.
 
 **9 tests passed:** parallel dispatch + unique-index enforcement, parallel acceptance, wrong-role/tenant/inactive access, unauthorized notes, skipped stages/pickup arrival, proof validation/completion GPS freeze, GPS restrictions/cancellation, failure/return sequence, historical preservation/append-only/privacy/publication/notifications.
 

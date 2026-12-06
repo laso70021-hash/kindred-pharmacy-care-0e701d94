@@ -82,7 +82,7 @@ beforeEach(() => {
     { id: "hq", name: "HQ", is_main: true },
     { id: "mikocheni", name: "Mikocheni" },
   ]);
-  service.getProducts.mockResolvedValue([product]);
+  service.getProducts.mockImplementation(async (_pid: string, _ids: string[] | null, batches?: () => Promise<WsBatch[]>) => { if (batches) await batches(); return [product]; });
   service.getBatches.mockImplementation(async (_pid: string, ids: string[] | null) =>
     [batch("hq", 0), batch("pongwe", 50), batch("mikocheni", 20)].filter(
       (b) => ids === null || ids.includes(b.id),
@@ -100,7 +100,7 @@ describe("branch query lifecycle", () => {
     await waitFor(() => expect(result.current.products).toHaveLength(1));
     expect(result.current.branch).toBe("hq");
     expect(result.current.products[0]?.stock).toBe(0);
-    expect(service.getProducts).toHaveBeenCalledWith(ws.id, ["hq"]);
+    expect(service.getProducts).toHaveBeenCalledWith(ws.id, ["hq"], expect.any(Function));
     expect(service.getProducts).not.toHaveBeenCalledWith(ws.id, null);
   });
   it("removes previous inventory immediately while the next branch loads", async () => {
@@ -165,4 +165,10 @@ describe("branch query lifecycle", () => {
     await waitFor(() => expect(result.current.branch).toBe("hq"));
     expect(result.current.key("products")).toContain("another-user");
   });
+});
+
+it('shares one branch-scoped batch request between product mapping and batch display',async()=>{
+  const {result}=setup();
+  await waitFor(()=>expect(result.current.products).toHaveLength(1));
+  expect(service.getBatches).toHaveBeenCalledTimes(1);
 });

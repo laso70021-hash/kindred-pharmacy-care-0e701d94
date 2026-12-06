@@ -1,4 +1,4 @@
-import { supabase as typed } from '@/integrations/supabase/client';
+import { cloudhike as typed } from '@/lib/cloudhike-browser-client';
 const db = typed as unknown as { from: (t: string) => any; rpc: (f: string, a: object) => any };
 const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data; };
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Copy, ExternalLink, MessageCircle } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { formatDateDeterministic } from '@/lib/utils';
 import { trackingUrl, whatsappTrackingUrl } from '@/lib/delivery-links';
@@ -20,7 +20,7 @@ export function DeliveriesTab({ ws }: { ws: Workspace }) {
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ['deliveries', ws.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from('delivery_jobs').select('id,tracking_number,status,dropoff_address,recipient_name,recipient_phone,created_at').eq('pharmacy_id', ws.id).order('created_at', { ascending: false }).limit(200);
+      const { data, error } = await cloudhike.from('delivery_jobs').select('id,tracking_number,status,dropoff_address,recipient_name,recipient_phone,created_at').eq('pharmacy_id', ws.id).order('created_at', { ascending: false }).limit(200);
       if (error) throw error;
       return (data ?? []) as Job[];
     },
@@ -31,12 +31,12 @@ export function DeliveriesTab({ ws }: { ws: Workspace }) {
   const refresh = () => void qc.invalidateQueries({ queryKey: ['deliveries', ws.id] });
 
   const advance = async (j: Job, status: string) => {
-    const { error } = await supabase.rpc('advance_delivery_job', { _job: j.id, _status: status, _lat: null as unknown as number, _lng: null as unknown as number, _note: null as unknown as string, _signature: null as unknown as string, _signed_name: null as unknown as string });
+    const { error } = await cloudhike.rpc('advance_delivery_job', { _job: j.id, _status: status, _lat: null as unknown as number, _lng: null as unknown as number, _note: null as unknown as string, _signature: null as unknown as string, _signed_name: null as unknown as string });
     if (error) toast.error(errorText(error)); else { toast.success('Status updated'); refresh(); }
   };
   const saveNote = async () => {
     if (!note?.text.trim()) return;
-    const { error } = await supabase.rpc('add_delivery_note', { _job: note.job.id, _note: note.text.trim(), _lat: null as unknown as number, _lng: null as unknown as number });
+    const { error } = await cloudhike.rpc('add_delivery_note', { _job: note.job.id, _note: note.text.trim(), _lat: null as unknown as number, _lng: null as unknown as number });
     if (error) toast.error(errorText(error)); else { toast.success('Update added'); setNote(null); }
   };
 

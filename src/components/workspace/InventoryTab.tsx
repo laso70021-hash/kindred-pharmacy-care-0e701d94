@@ -1,3 +1,4 @@
+import { ProductNewBadge } from './ProductNewBadge';
 import {useOffline} from '@/components/pwa/OfflineProvider';
 import {useOnline} from '@/hooks/useOnline';
 import { useProductSelection } from '@/hooks/useProductSelection';
@@ -126,7 +127,7 @@ export function InventoryTab({ ws, userId, onImport }: { ws: Workspace; userId: 
                     {<ProductImage product={p} src={p.image_src}/>}
                   </div>
                   <div className="p-3 space-y-1.5 flex-1 flex flex-col">
-                    <div className="font-black text-slate-900 text-sm leading-tight">{p.name}</div>
+                    <div className="font-black text-slate-900 text-sm leading-tight">{p.name} <ProductNewBadge product={p} /></div>
                     <div className="text-[11px] text-slate-400">{[p.strength, p.dosage_form].filter(Boolean).join(' ') || p.generic_name}</div>
                     <div className="text-sm font-black text-blue-600">{selling ? `TZS ${formatNumber(p.selling_price)}` : 'Price restricted'}</div>
                     <span className={`self-start text-[10px] font-bold px-2 py-0.5 rounded-md ${st === 'out' ? 'bg-rose-100 text-rose-700' : st === 'low' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>

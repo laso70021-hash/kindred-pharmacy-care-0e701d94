@@ -17,7 +17,12 @@ import { Route as SetPasswordRouteImport } from './routes/set-password'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedPharmacyRouteImport } from './routes/_authenticated/pharmacy'
+import { Route as ApiCloudhikeAuthRouteImport } from './routes/api/cloudhike-auth'
+import { Route as ApiCloudhikeStaffInvitationRouteImport } from './routes/api/cloudhike-staff-invitation'
+import { Route as ApiCloudhikeWorkspaceRouteImport } from './routes/api/cloudhike-workspace'
+import { Route as ApiPerformanceRouteImport } from './routes/api/performance'
 import { Route as TrackIdRouteImport } from './routes/track/$id'
+import { Route as ApiCloudhikeAuthGoogleCallbackRouteImport } from './routes/api/cloudhike-auth.google-callback'
 import { Route as ApiPublicAiReportsRouteImport } from './routes/api/public/ai-reports'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,11 +64,38 @@ const AuthenticatedPharmacyRoute = AuthenticatedPharmacyRouteImport.update({
   path: '/pharmacy',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiCloudhikeAuthRoute = ApiCloudhikeAuthRouteImport.update({
+  id: '/api/cloudhike-auth',
+  path: '/api/cloudhike-auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCloudhikeStaffInvitationRoute =
+  ApiCloudhikeStaffInvitationRouteImport.update({
+    id: '/api/cloudhike-staff-invitation',
+    path: '/api/cloudhike-staff-invitation',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiCloudhikeWorkspaceRoute = ApiCloudhikeWorkspaceRouteImport.update({
+  id: '/api/cloudhike-workspace',
+  path: '/api/cloudhike-workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPerformanceRoute = ApiPerformanceRouteImport.update({
+  id: '/api/performance',
+  path: '/api/performance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrackIdRoute = TrackIdRouteImport.update({
   id: '/track/$id',
   path: '/track/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCloudhikeAuthGoogleCallbackRoute =
+  ApiCloudhikeAuthGoogleCallbackRouteImport.update({
+    id: '/google-callback',
+    path: '/google-callback',
+    getParentRoute: () => ApiCloudhikeAuthRoute,
+  } as any)
 const ApiPublicAiReportsRoute = ApiPublicAiReportsRouteImport.update({
   id: '/api/public/ai-reports',
   path: '/api/public/ai-reports',
@@ -78,7 +110,12 @@ export interface FileRoutesByFullPath {
   '/account': typeof AuthenticatedAccountRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/cloudhike-auth': typeof ApiCloudhikeAuthRouteWithChildren
+  '/api/cloudhike-staff-invitation': typeof ApiCloudhikeStaffInvitationRoute
+  '/api/cloudhike-workspace': typeof ApiCloudhikeWorkspaceRoute
+  '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRoutesByTo {
@@ -89,7 +126,12 @@ export interface FileRoutesByTo {
   '/account': typeof AuthenticatedAccountRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/cloudhike-auth': typeof ApiCloudhikeAuthRouteWithChildren
+  '/api/cloudhike-staff-invitation': typeof ApiCloudhikeStaffInvitationRoute
+  '/api/cloudhike-workspace': typeof ApiCloudhikeWorkspaceRoute
+  '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRoutesById {
@@ -102,7 +144,12 @@ export interface FileRoutesById {
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/pharmacy': typeof AuthenticatedPharmacyRoute
+  '/api/cloudhike-auth': typeof ApiCloudhikeAuthRouteWithChildren
+  '/api/cloudhike-staff-invitation': typeof ApiCloudhikeStaffInvitationRoute
+  '/api/cloudhike-workspace': typeof ApiCloudhikeWorkspaceRoute
+  '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
+  '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
 }
 export interface FileRouteTypes {
@@ -115,7 +162,12 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/pharmacy'
+    | '/api/cloudhike-auth'
+    | '/api/cloudhike-staff-invitation'
+    | '/api/cloudhike-workspace'
+    | '/api/performance'
     | '/track/$id'
+    | '/api/cloudhike-auth/google-callback'
     | '/api/public/ai-reports'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -126,7 +178,12 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/pharmacy'
+    | '/api/cloudhike-auth'
+    | '/api/cloudhike-staff-invitation'
+    | '/api/cloudhike-workspace'
+    | '/api/performance'
     | '/track/$id'
+    | '/api/cloudhike-auth/google-callback'
     | '/api/public/ai-reports'
   id:
     | '__root__'
@@ -138,7 +195,12 @@ export interface FileRouteTypes {
     | '/_authenticated/account'
     | '/_authenticated/admin'
     | '/_authenticated/pharmacy'
+    | '/api/cloudhike-auth'
+    | '/api/cloudhike-staff-invitation'
+    | '/api/cloudhike-workspace'
+    | '/api/performance'
     | '/track/$id'
+    | '/api/cloudhike-auth/google-callback'
     | '/api/public/ai-reports'
   fileRoutesById: FileRoutesById
 }
@@ -148,6 +210,10 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SetPasswordRoute: typeof SetPasswordRoute
+  ApiCloudhikeAuthRoute: typeof ApiCloudhikeAuthRouteWithChildren
+  ApiCloudhikeStaffInvitationRoute: typeof ApiCloudhikeStaffInvitationRoute
+  ApiCloudhikeWorkspaceRoute: typeof ApiCloudhikeWorkspaceRoute
+  ApiPerformanceRoute: typeof ApiPerformanceRoute
   TrackIdRoute: typeof TrackIdRoute
   ApiPublicAiReportsRoute: typeof ApiPublicAiReportsRoute
 }
@@ -210,12 +276,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPharmacyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/cloudhike-auth': {
+      id: '/api/cloudhike-auth'
+      path: '/api/cloudhike-auth'
+      fullPath: '/api/cloudhike-auth'
+      preLoaderRoute: typeof ApiCloudhikeAuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cloudhike-staff-invitation': {
+      id: '/api/cloudhike-staff-invitation'
+      path: '/api/cloudhike-staff-invitation'
+      fullPath: '/api/cloudhike-staff-invitation'
+      preLoaderRoute: typeof ApiCloudhikeStaffInvitationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cloudhike-workspace': {
+      id: '/api/cloudhike-workspace'
+      path: '/api/cloudhike-workspace'
+      fullPath: '/api/cloudhike-workspace'
+      preLoaderRoute: typeof ApiCloudhikeWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/performance': {
+      id: '/api/performance'
+      path: '/api/performance'
+      fullPath: '/api/performance'
+      preLoaderRoute: typeof ApiPerformanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/track/$id': {
       id: '/track/$id'
       path: '/track/$id'
       fullPath: '/track/$id'
       preLoaderRoute: typeof TrackIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/cloudhike-auth/google-callback': {
+      id: '/api/cloudhike-auth/google-callback'
+      path: '/google-callback'
+      fullPath: '/api/cloudhike-auth/google-callback'
+      preLoaderRoute: typeof ApiCloudhikeAuthGoogleCallbackRouteImport
+      parentRoute: typeof ApiCloudhikeAuthRoute
     }
     '/api/public/ai-reports': {
       id: '/api/public/ai-reports'
@@ -242,12 +343,27 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface ApiCloudhikeAuthRouteChildren {
+  ApiCloudhikeAuthGoogleCallbackRoute: typeof ApiCloudhikeAuthGoogleCallbackRoute
+}
+
+const ApiCloudhikeAuthRouteChildren: ApiCloudhikeAuthRouteChildren = {
+  ApiCloudhikeAuthGoogleCallbackRoute: ApiCloudhikeAuthGoogleCallbackRoute,
+}
+
+const ApiCloudhikeAuthRouteWithChildren =
+  ApiCloudhikeAuthRoute._addFileChildren(ApiCloudhikeAuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SetPasswordRoute: SetPasswordRoute,
+  ApiCloudhikeAuthRoute: ApiCloudhikeAuthRouteWithChildren,
+  ApiCloudhikeStaffInvitationRoute: ApiCloudhikeStaffInvitationRoute,
+  ApiCloudhikeWorkspaceRoute: ApiCloudhikeWorkspaceRoute,
+  ApiPerformanceRoute: ApiPerformanceRoute,
   TrackIdRoute: TrackIdRoute,
   ApiPublicAiReportsRoute: ApiPublicAiReportsRoute,
 }

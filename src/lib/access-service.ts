@@ -1,7 +1,8 @@
-import { supabase as client } from "@/integrations/supabase/client";
+import { cloudhike as client } from "@/lib/cloudhike-browser-client";
 import type { AccessProfile } from "./access";
-import type { SupabaseClient } from "@supabase/supabase-js";
-const db = client as unknown as SupabaseClient;
+import { notifyRoleChange } from './role-refresh';
+import type { CloudHikeClient } from "@/lib/cloudhike-client.types";
+const db = client as unknown as CloudHikeClient;
 const check = (error: { message: string } | null) => {
   if (error) throw new Error(error.message);
 };
@@ -13,6 +14,7 @@ export const AccessService = {
       _suspended: suspended,
     });
     check(error);
+    notifyRoleChange();
   },
   async profiles(pharmacyId: string): Promise<AccessProfile[]> {
     const { data, error } = await db
@@ -36,6 +38,7 @@ export const AccessService = {
       _id: id,
     });
     check(error);
+    notifyRoleChange();
     return data as string;
   },
   async saveStaff(
@@ -57,6 +60,7 @@ export const AccessService = {
       _active: active,
     });
     check(error);
+    notifyRoleChange();
   },
   async history(pharmacyId: string): Promise<
     {

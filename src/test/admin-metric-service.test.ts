@@ -1,13 +1,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   from: vi.fn(),
+  rpc: vi.fn(),
   pages: [] as unknown[][],
   error: null as { message: string } | null,
   count: 0,
   eq: vi.fn(),
   range: vi.fn(),
 }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: db.from } }));
+vi.mock("@/lib/cloudhike-browser-client", () => ({ cloudhike: { from: db.from, rpc: db.rpc } }));
 vi.mock("@/lib/management.functions", () => ({ sendRecordEmail: vi.fn() }));
 import { PharmacyService } from "@/lib/pharmacy-service";
 beforeEach(() => {
@@ -63,12 +64,59 @@ it("counts recorded completed Covlo requests and exact pending recommendations",
     "Count unavailable",
   );
 });
-it('normalizes sale-item relations for the product ranking and rejects incomplete rows', async () => {
-  db.pages = [[
-    { id: 'line-a', product_id: 'p', total_price: '150', products: { name: 'Medicine' }, sales: { created_at: '2026-11-29T12:00:00Z' } },
-    { id: 'line-b', product_id: 'p', total_price: '200', products: [{ name: 'Medicine' }], sales: [{ created_at: '2026-11-29T13:00:00Z' }] },
-  ]];
-  expect((await PharmacyService.getAdminProductSales()).map(row => row.amount)).toEqual([150, 200]);
-  db.pages = [[{ id: 'broken', product_id: 'p', total_price: null, sales: null }]];
-  await expect(PharmacyService.getAdminProductSales()).rejects.toThrow('incomplete');
+it("normalizes sale-item relations for the product ranking and rejects incomplete rows", async () => {
+  db.pages = [
+    [
+      {
+        id: "line-a",
+        product_id: "p",
+        total_price: "150",
+        products: { name: "Medicine" },
+        sales: { created_at: "2026-11-29T12:00:00Z" },
+      },
+      {
+        id: "line-b",
+        product_id: "p",
+        total_price: "200",
+        products: [{ name: "Medicine" }],
+        sales: [{ created_at: "2026-11-29T13:00:00Z" }],
+      },
+    ],
+  ];
+  expect((await PharmacyService.getAdminProductSales()).map((row) => row.amount)).toEqual([
+    150, 200,
+  ]);
+  db.pages = [[{ id: "broken", product_id: "p", total_price: null, sales: null }]];
+  await expect(PharmacyService.getAdminProductSales()).rejects.toThrow("incomplete");
+});
+
+it("uses the guarded overview RPC with explicit calendar bounds and surfaces failures", async () => {
+  db.rpc.mockResolvedValueOnce({
+    data: {
+      pharmacyCount: 1, pharmaciesInPeriod: 1, userCount: 2, usersInPeriod: 2, planBusinesses: [],
+      salesAll: 100,
+      salesPeriod: 25,
+      ordersAll: 3,
+      stockAlerts: 0,
+      ocr: 0,
+      daily: [],
+      businesses: [],
+      products: [],
+    },
+    error: null,
+  });
+  const range = { preset: "today" as const, from: "2026-12-05", to: "2026-12-05" };
+  expect(await PharmacyService.getAdminOverviewRecords(range)).toMatchObject({
+    salesAll: 100,
+    salesPeriod: 25,
+    ordersAll: 3,
+  });
+  expect(db.rpc).toHaveBeenCalledWith("admin_dashboard_records", {
+    _from: "2026-12-05",
+    _to: "2026-12-05",
+  });
+  db.rpc.mockResolvedValueOnce({ data: null, error: { message: "Reporting permission denied" } });
+  await expect(PharmacyService.getAdminOverviewRecords(null)).rejects.toThrow(
+    "Reporting permission denied",
+  );
 });

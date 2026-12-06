@@ -1,5 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabaseAdmin as sb } from '@/integrations/supabase/client.server';
+import { performanceSpan } from './performance.server';
+import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
+import { cloudhikeAdmin as sb } from '@/lib/cloudhike-server-client.server';
 import { generateResponse,GatewayError } from './openrouter.server';
 import { reportPeriod } from './management';
 import { sendAppEmail } from './resend.server';
@@ -7,7 +8,8 @@ import { hasPlanFeature } from './plan-features';
 import { operationalReportEmail, type OperationalEmailInput } from './operational-email-template';
 
 /** One shared database lease, at most three recipient/period generations per invocation. */
-export async function processAIReports(now=new Date()){
+export function processAIReports(now=new Date()){return performanceSpan('job.ai_reports',()=>processAIReportsCore(now));}
+async function processAIReportsCore(now:Date){
  const {data:locked,error:lockError}=await sb.rpc('acquire_ai_report_lock');if(lockError)throw lockError;if(!locked)return {processed:0};
  let processed=0;
  try{
@@ -27,7 +29,7 @@ export async function processAIReports(now=new Date()){
     if(processed>=3)break;
     const {data:fresh}=await sb.from('ai_report_preferences').select('enabled,pause_reason').eq('id',pref.id).single();if(!fresh?.enabled||fresh.pause_reason)break;
     // Only verified owners and business-wide finance managers/accountants receive aggregates.
-    const {data:eligible,error:accessError}=await (sb as unknown as SupabaseClient).rpc('can_receive_business_report',{_pharmacy:pref.pharmacy_id,_recipient:recipient});if(accessError)throw accessError;if(!eligible)continue;
+    const {data:eligible,error:accessError}=await (sb as unknown as CloudHikeClient).rpc('can_receive_business_report',{_pharmacy:pref.pharmacy_id,_recipient:recipient});if(accessError)throw accessError;if(!eligible)continue;
     const {data:auth}=await sb.auth.admin.getUserById(recipient);if(!auth.user?.email_confirmed_at||!auth.user.email)continue;
     const {data:run,error:claimError}=await sb.from('ai_report_runs').insert({preference_id:pref.id,recipient_id:recipient,period_key:period.key,status:'processing'}).select('id').single();if(claimError?.code==='23505')break;if(claimError||!run)throw claimError??new Error('Could not claim report');
     processed++;

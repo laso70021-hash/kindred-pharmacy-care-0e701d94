@@ -6,6 +6,7 @@ import { OfflineProvider } from "@/components/pwa/OfflineProvider";
 const state = vi.hoisted(() => ({
   auth: { user: { id: "user-a" }, isLoading: true, isSuperAdmin: false },
   path: "/pharmacy",
+  online: true,
 }));
 const stores = vi.hoisted(() => ({
   readOfflineCache: vi.fn(async () => undefined),
@@ -14,7 +15,7 @@ const stores = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => state.auth }));
 vi.mock("@tanstack/react-router", () => ({ useLocation: () => ({ pathname: state.path }) }));
-vi.mock("@/hooks/useOnline", () => ({ useOnline: () => true }));
+vi.mock("@/hooks/useOnline", () => ({ useOnline: () => state.online }));
 vi.mock("@/lib/offline-prepare", () => ({ persistableQuery: () => false }));
 vi.mock("@/lib/pharmacy-service", () => ({
   WorkspaceService: { listWorkspaces: vi.fn(async () => []) },
@@ -35,15 +36,19 @@ vi.mock("@/lib/offline-store", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   stores.offlineOperations.mockResolvedValue([]);
   vi.useRealTimers();
   state.auth.isLoading = true;
   state.path = "/pharmacy";
+  state.online = true;
 });
 describe("offline startup splash", () => {
   it("offers recovery instead of an endless splash if device startup stalls, without exposing a protected page", () => {
     vi.useFakeTimers();
     state.auth.isLoading = false;
+    state.online = false;
+    vi.spyOn(navigator,"onLine","get").mockReturnValueOnce(false);
     stores.readOfflineCache.mockImplementationOnce(() => new Promise(() => {}));
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -102,4 +107,12 @@ it("automatically replays pending work at startup and when internet connectivity
  stores.sync.mockClear();
  act(()=>window.dispatchEvent(new Event('online')));
  await vi.waitFor(()=>expect(stores.sync).toHaveBeenCalledWith('user-a'));
+});
+
+it("opens online without waiting for a blocked offline database", async () => {
+ state.auth.isLoading=false;
+ stores.offlineOperations.mockImplementationOnce(()=>new Promise(()=>{}));
+ render(<QueryClientProvider client={new QueryClient()}><OfflineProvider><p>Online workspace ready</p></OfflineProvider></QueryClientProvider>);
+ expect(await screen.findByText('Online workspace ready')).toBeInTheDocument();
+ expect(stores.readOfflineCache).not.toHaveBeenCalled();
 });

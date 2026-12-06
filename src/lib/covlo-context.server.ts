@@ -1,10 +1,10 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
+import type { CloudHikeClient } from "@/lib/cloudhike-client.types";
+import type { Database } from "@/lib/cloudhike-database.types";
 import { forecastRevenue, inventoryRisks, tzDay } from "./covlo-intelligence";
 
 /** No service-role client: permissions and RLS apply to every read. Never include patient records. */
 export async function loadCovloContext(
-  sb: SupabaseClient<Database>,
+  sb: CloudHikeClient<Database>,
   pharmacyId: string,
   branchId: string | null,
   now = new Date(),

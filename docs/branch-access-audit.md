@@ -1,6 +1,10 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # AfyaDawa branch access audit and implementation
 
-25 November 2026. Live backend: `jegvtxmdxdpedqfptwiv` (external Supabase).
+25 November 2026. Live backend: `jegvtxmdxdpedqfptwiv` (external the retired backend).
 Repository: https://github.com/laso70021-hash/kindred-pharmacy-care-0e701d93
 
 ## Audit before implementation
@@ -48,4 +52,4 @@ Security advisors reported no errors during implementation. Remaining review war
 
 ## Deployment and recovery
 
-See `branch-access-backend-handoff.md` for applied migration versions. No new browser secret is needed. Keep local server secrets in ignored `.env`; use `.env.example` for configuration names. Preserve all existing Lovable history and use ordinary forward commits. If a release needs recovery, restore a compatible frontend and apply a reviewed forward database correction; do not remove stock history or reset the migration ledger.
+See `branch-access-backend-handoff.md` for applied migration versions. No new browser secret is needed. Keep local server secrets in ignored `.env`; use `.env.example` for configuration names. This repository is independently maintained with any coding platform; preserve published Git history and use ordinary forward commits. If a release needs recovery, restore a compatible frontend and apply a reviewed forward database correction; do not remove stock history or reset the migration ledger.

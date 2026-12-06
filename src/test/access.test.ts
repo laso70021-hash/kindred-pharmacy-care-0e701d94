@@ -67,3 +67,11 @@ describe("configured access", () => {
     expect(hasPermission(missing, "inventory.view")).toBe(false);
   });
 });
+
+it("supplier sales follow assigned permissions and warehouse scope, while dispensing stays unavailable",()=>{
+ const supplier={...ws,business_type:'supplier' as const};
+ expect(hasPermission(supplier,'sales.create','pongwe',true)).toBe(true);
+ expect(hasPermission(supplier,'sales.create','other',true)).toBe(false);
+ expect(hasPermission({...supplier,status:'expired'},'sales.create','pongwe',true)).toBe(false);
+ expect(hasPermission({...supplier,role:'owner'},'prescriptions.dispense')).toBe(false);
+});

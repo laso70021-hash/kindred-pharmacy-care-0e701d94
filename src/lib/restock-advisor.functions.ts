@@ -1,13 +1,13 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireCloudHikeAuth } from '@/lib/cloudhike-auth-middleware';
 import { computeRestock } from './restock-advisor';
 
 export const getRestockAdvice = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((i: unknown) => z.object({ pharmacyId: z.string().uuid(), branchId: z.string().uuid().nullable() }).parse(i))
   .handler(async ({ data, context }) => {
-    const sb = context.supabase;
+    const sb = context.cloudhike;
     const { data: member } = await sb.rpc('user_belongs_to_pharmacy', { pharmacy_uuid: data.pharmacyId });
     if (!member) throw new Error('You do not have access to this business.');
     const { requirePlanFeature } = await import('./plan-access.server');

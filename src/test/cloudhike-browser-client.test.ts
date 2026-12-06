@@ -1,0 +1,113 @@
+import { afterEach, expect, it, vi } from "vitest";
+it("sends scoped queries and private uploads through same-origin CloudHike sessions", async () => {
+  const fetch = vi.fn(async (input: RequestInfo | URL) =>
+    input === "/api/cloudhike-auth"
+      ? Response.json({
+          user: { id: "native-user", email: "native@example.invalid" },
+          csrf: "native-csrf",
+        })
+      : Response.json({ data: [], error: null }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  await cloudhike.from("sales").select("id").eq("pharmacy_id", "tenant").range(0, 1);
+  await cloudhike.storage
+    .from("product-images")
+    .upload("tenant/photo", new Uint8Array([1, 2, 3]), { contentType: "image/png" });
+  expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+    "/api/cloudhike-auth",
+    "/api/cloudhike-workspace",
+    "/api/cloudhike-workspace",
+  ]);
+  const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+  for (const [, options] of calls.slice(1)) {
+    expect(options.method).toBe("POST");
+    expect(options.headers).toMatchObject({ "x-afyadawa-csrf": "native-csrf" });
+    expect(options.headers).not.toHaveProperty("Authorization");
+  }
+  expect(JSON.parse(String(calls[1]?.[1].body))).toMatchObject({
+    table: "sales",
+    filters: [{ column: "pharmacy_id", op: "eq", value: "tenant" }],
+  });
+  expect(JSON.parse(String(calls[2]?.[1].body))).toMatchObject({
+    kind: "storage",
+    bucket: "product-images",
+    path: "tenant/photo",
+    action: "upload",
+    base64: "AQID",
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+it("shares concurrent session hydration without caching future authentication checks", async () => {
+  let finish: () => void = () => {};
+  const wait = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const fetch = vi.fn(async () => {
+    await wait;
+    return Response.json({
+      user: { id: "test-user", email: "test@example.invalid" },
+      csrf: "test-csrf",
+      method: "password",
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const a = cloudhike.auth.getSession(),
+    b = cloudhike.auth.getSession();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  finish();
+  expect((await a).data.session?.user.id).toBe("test-user");
+  expect((await b).data.session?.user.id).toBe("test-user");
+  await cloudhike.auth.getSession();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("uses the verified login response without a second session or scope request", async () => {
+  const fetch = vi.fn(async (_input: RequestInfo | URL, _options?: RequestInit) =>
+    Response.json({
+      user: { id: "signed-in-user", email: "test@example.invalid" },
+      csrf: "verified-csrf",
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const result = await cloudhike.auth.signInWithPassword({
+    email: "test@example.invalid",
+    password: "test-only",
+  });
+  expect(result.error).toBeNull();
+  expect(result.data.session?.user.id).toBe("signed-in-user");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[0]).toBe("/api/cloudhike-auth");
+});
+
+it("does not report a sign-out when the initial session read fails", async () => {
+  const fetch = vi.fn(async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const listener = vi.fn();
+  const subscription = cloudhike.auth.onAuthStateChange(listener);
+  const result = await cloudhike.auth.getSession();
+  await Promise.resolve();
+  expect(result.error).toBeTruthy();
+  expect(listener).not.toHaveBeenCalled();
+  subscription.data.subscription.unsubscribe();
+});
+it("reports a verified expired session as signed out", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ error: "Expired" }, { status: 401 })),
+  );
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  const listener = vi.fn();
+  const subscription = cloudhike.auth.onAuthStateChange(listener);
+  await cloudhike.auth.getSession();
+  await Promise.resolve();
+  expect(listener).toHaveBeenCalledWith("INITIAL_SESSION", null);
+  subscription.data.subscription.unsubscribe();
+});

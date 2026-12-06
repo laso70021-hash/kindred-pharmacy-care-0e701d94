@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ImportsTab } from '@/components/workspace/ImportsTab';
 import type { Workspace } from '@/lib/pharmacy-types';
 const suggest=vi.hoisted(()=>vi.fn(async()=>({category:{id:'category-1',name:'Analgesics'},reason:'Matches pain relief products.',error:null})));
+const documents=vi.hoisted(()=>({read:vi.fn(),start:vi.fn(),analyze:vi.fn()}));
+vi.mock('@/lib/covlo-document-reader',()=>({readCovloDocument:documents.read}));
+vi.mock('@/lib/covlo-document.functions',()=>({readCovloLegacyDoc:vi.fn(),startCovloDocument:documents.start,analyzeCovloDocumentSection:documents.analyze}));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
 vi.mock('@/lib/import-suggestions.functions',()=>({suggestImportCategory:suggest,resolveImportReferences:vi.fn(),aiMapImportColumns:vi.fn()}));
 vi.mock('@/lib/import-photos.functions',()=>({aiMatchProductPhoto:vi.fn()}));
@@ -22,6 +25,48 @@ vi.mock('@/lib/pharmacy-service',()=>({EntryService:service,WorkspaceService:{ge
 const ws:Workspace={id:'test-pharmacy',name:'Test pharmacy',business_type:'pharmacy',city:null,role:'admin',status:'active',plan_name:'Essential',plan_slug:'essential',limits:{max_branches:1,max_employees:3},trial_ends_at:null,subscription_ends_at:null};
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 describe('import category resolution',()=>{
+ it('offers AI Fix & Autofill on the datasheet without changing protected values or importing',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
+  const file=new File([''],'products.csv',{type:'text/csv'});
+  Object.defineProperty(file,'text',{value:async()=> 'name,sku,unit_of_measurement,cost_price,selling_price,expiry_date,quantity,category_name\nProduct,FIX1,tablet,0,,2030-01-01,7,'});
+  fireEvent.change(screen.getByLabelText('Upload import file'),{target:{files:[file]}});
+  fireEvent.click(await screen.findByRole('button',{name:'Preview and validate'}));
+  fireEvent.click(await screen.findByRole('button',{name:'AI Fix & Autofill'}));
+  await screen.findByText(/AI Fix & Autofill finished/);
+  expect(screen.getByLabelText('Row 2 category_name')).toHaveValue('Analgesics');
+  expect(screen.getByLabelText('Row 2 cost_price')).toHaveValue('0');
+  expect(screen.getByLabelText('Row 2 selling_price')).toHaveValue('');
+  expect(screen.getByLabelText('Row 2 expiry_date')).toHaveValue('2030-01-01');
+  expect(screen.getByLabelText('Row 2 quantity')).toHaveValue('7');
+  expect(service.import).not.toHaveBeenCalled();
+ });
+ it('extracts a PDF into the inventory datasheet, completes category and blocks missing financial values until verified',async()=>{
+  documents.read.mockResolvedValue({name:'inventory.pdf',fingerprint:'a'.repeat(64),chunks:[{sources:[{ref:'p1',text:'Product'}],context:''}],sourceCount:1});
+  documents.start.mockResolvedValue({id:'review1',revision:1,chunks:[]});
+  documents.analyze.mockResolvedValue({id:'review1',revision:2,chunks:[{index:0,analysis:{rows:[{existing_product_id:null,source_name:'Product',name:'Product',sku:'DOC-1',generic_name:null,brand_name:null,dosage_form:null,strength:null,unit_of_measurement:'BOT',packaging:null,category_name:null,quantity:0,cost_price:null,selling_price:null,batch_number:null,expiry_date:null,source_refs:['p1'],suggested_fields:[],issues:[]}]}}]});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole('option',{name:'Main branch (001)'})).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Product import branch'),{target:{value:'branch-1'}});
+  await waitFor(()=>expect(screen.getByLabelText('Upload inventory PDF or image')).toBeEnabled());
+  fireEvent.change(screen.getByLabelText('Upload inventory PDF or image'),{target:{files:[new File(['example'],'inventory.pdf',{type:'application/pdf'})]}});
+  expect(await screen.findByLabelText('Row 2 category_name')).toHaveValue('Analgesics');
+  expect(screen.getByLabelText('Row 2 unit_of_measurement')).toHaveValue('bottle');
+  expect(screen.getByLabelText('Row 2 selling_price')).toHaveValue('');
+  expect(screen.getByRole('button',{name:'Import 1 records'})).toBeDisabled();
+  expect(service.import).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Row 2 cost_price'),{target:{value:'200'}});
+  fireEvent.change(screen.getByLabelText('Row 2 selling_price'),{target:{value:'500'}});
+  fireEvent.change(screen.getByLabelText('Row 2 is_prescription_required'),{target:{value:'false'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:/I checked the extracted/}));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Import 1 records'})).toBeEnabled());
+  fireEvent.click(screen.getByRole('button',{name:'Import 1 records'}));
+  fireEvent.click(screen.getByRole('button',{name:'Confirm import'}));
+  await waitFor(()=>expect(service.import).toHaveBeenCalledWith('test-pharmacy','products',[expect.objectContaining({sku:'DOC-1',cost_price:'200',selling_price:'500',quantity:'0',barcode:'',branch_code:'001'})],'inventory.pdf'));
+ });
  it('only applies AI category matches after explicit approval',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ImportsTab ws={ws}/></QueryClientProvider>);

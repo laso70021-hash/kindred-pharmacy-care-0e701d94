@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import { BRAND } from '@/lib/brand';
 
 type Tracking = { id: string; tracking_number: string; status: string; pickup_address: string | null; dropoff_address: string; dropoff_lat: number | null; dropoff_lng: number | null; rider_lat: number | null; rider_lng: number | null; rider_seen_at: string | null; created_at: string };
@@ -26,7 +26,7 @@ function TrackPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['public-track', id],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_public_delivery_tracking', { _job: id });
+      const { data, error } = await cloudhike.rpc('get_public_delivery_tracking', { _job: id });
       if (error) throw error;
       return data as unknown as Tracking | null;
     },

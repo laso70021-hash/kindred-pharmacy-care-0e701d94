@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { KeyRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudhike } from "@/lib/cloudhike-browser-client";
 
 export function ChangePasswordCard() {
   const [current, setCurrent] = useState("");
@@ -15,12 +15,12 @@ export function ChangePasswordCard() {
     if (next !== confirm) { toast.error("New passwords do not match."); return; }
     setBusy(true);
     try {
-      const { data } = await supabase.auth.getUser();
+      const { data } = await cloudhike.auth.getUser();
       const email = data.user?.email;
       if (!email) throw new Error("Please sign in again.");
-      const check = await supabase.auth.signInWithPassword({ email, password: current });
+      const check = await cloudhike.auth.signInWithPassword({ email, password: current });
       if (check.error) throw new Error("Current password is wrong.");
-      const { error } = await supabase.auth.updateUser({ password: next });
+      const { error } = await cloudhike.auth.updateUser({ password: next });
       if (error) throw error;
       setCurrent(""); setNext(""); setConfirm("");
       toast.success("Password changed.");

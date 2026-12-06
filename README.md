@@ -1,18 +1,21 @@
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Pharmacy Care Hub
 
 Imported website: https://github.com/laso70021-hash/Phamarcy-starter
 
-This project was built with [Lovable](https://lovable.dev).
+This is an independently maintained repository. It can be developed with Codex,
+any coding platform, or local development tools, without an external editor
+association or platform credits.
 
 Current repository: [kindred-pharmacy-care-0e701d93](https://github.com/laso70021-hash/kindred-pharmacy-care-0e701d93).
 
-## Build with Lovable
+## Platform independence
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/42e25a5b-39e8-4b6a-82cb-f9f2ce2ed5ab).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Frontend, server functions, database migrations and deployments can be maintained
+directly from this repository. Preserve published Git history and existing
+business records. Historical handoff documents do not require using their
+original coding platform.
 
 ## Development
 
@@ -25,6 +28,10 @@ npm i
 npm run dev
 ```
 
-Copy `.env.example` to `.env` and configure the existing Supabase project locally. Keep the service-role key and all other secrets in the local environment or the hosting provider's secret settings. `.env` is intentionally excluded from Git; only `.env.example` is versioned.
+Use the configured, ignored `.env.local` for the existing CloudHike project. The local app uses its development database, native HTTP-only sessions and private storage. Keep all database, session and storage credentials server-side. New backend migrations belong in `cloudhike/migrations/`; prior immutable SQL is archived under `cloudhike/historical-migrations/`. Both application and tests import native CloudHike clients directly. Regenerate schema contracts with `npm run types:cloudhike`.
 
-The branch isolation and configurable staff-access implementation is documented in [the access audit](docs/branch-access-audit.md). Its database regression suite is `supabase/tests/branch-access.sql`; it runs in a transaction and rolls back its isolated fixtures.
+See [the CloudHike migration and order verification notes](docs/cloudhike-local-migration-review.md) for receiving prices, supplier-created orders, validation and remaining configuration.
+
+Run `npm test` for application regressions and `npm run test:cloudhike` for live development-backend checks. The latter refuses production targets, uses rollback-only operational fixtures and sends no email or model requests. See [the native backend cleanup](docs/cloudhike-native-backend-refactor-2026-12-06.md) for the migration paths and verification limits.
+
+The branch isolation and configurable staff-access implementation is documented in [the access audit](docs/branch-access-audit.md). Its database regression suite is `cloudhike/tests/branch-access.sql`; it runs in a transaction and rolls back its isolated fixtures.

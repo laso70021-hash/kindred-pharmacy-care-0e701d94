@@ -1,6 +1,14 @@
-import { supabase } from "@/integrations/supabase/client";
+import { cloudhike } from "@/lib/cloudhike-browser-client";
 import { offlineOperations, patchOfflineOperation, type OfflineOperation } from "./offline-store";
 const running = new Map<string, Promise<void>>();
+async function waitForConfirmation<T>(request: PromiseLike<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([Promise.resolve(request),new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('Connection timed out. Transaction confirmation is pending.')),25000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 export const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError ||
   /failed to fetch|network|load failed|fetch failed|connection/i.test(
@@ -52,19 +60,19 @@ export function syncOfflineOperations(userId: string) {
   if (running.has(userId)) return running.get(userId)!;
   const job = replayOfflineOperations(userId, {
     currentUser: async () => {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await cloudhike.auth.getSession();
       if (error) throw error;
       return data.session?.user.id ?? null;
     },
     send: async (operation) => {
-      const { data, error } = await (supabase.rpc as any)("sync_offline_operation", {
+      const { data, error } = await waitForConfirmation<{data:unknown;error:unknown}>((cloudhike.rpc as any)("sync_offline_operation", {
         _id: operation.id,
         _pharmacy: operation.pharmacyId,
         _branch: operation.branchId,
         _kind: operation.kind,
         _payload: operation.payload,
         _captured_at: operation.capturedAt,
-      }).abortSignal(AbortSignal.timeout(25000));
+      }));
       if (error) throw error;
       return data as { id: string; synced_at: string };
     },

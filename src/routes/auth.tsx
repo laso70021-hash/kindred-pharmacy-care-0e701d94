@@ -2,7 +2,7 @@ import { isShiftReportPath } from '@/lib/shift-report-link';
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudhike } from "@/lib/cloudhike-browser-client";
 import { useAuth } from "@/hooks/useAuth";
 import { RegistrationWizard, type AccountFields } from "@/components/registration/RegistrationWizard";
 import type { RegistrationInput } from "@/lib/pharmacy-types";
@@ -66,7 +66,7 @@ export function AuthPage() {
   // Once signed in (and roles are loaded), send admins to the admin dashboard and everyone else to their account.
   useEffect(() => {
     if (!isLoading && user) {
-      void supabase.from('account_onboarding').select('password_required').eq('user_id',user.id).maybeSingle().then(({data,error})=>{
+      void cloudhike.from('account_onboarding').select('password_required').eq('user_id',user.id).maybeSingle().then(({data,error})=>{
         if(error){toast.error('Could not check account setup. Please try again.');return;}
         if(data?.password_required){void navigate({to:'/set-password',replace:true});return;}
         const reportPath=sessionStorage.getItem('afyadawa-shift-return');
@@ -84,7 +84,7 @@ export function AuthPage() {
     setBusy(true);
     setNotice(null);
     try {
-      const { data, error } = await supabase.auth.signUp({
+      const { data, error } = await cloudhike.auth.signUp({
         email: account.email,
         password: account.password,
         options: {
@@ -111,7 +111,7 @@ export function AuthPage() {
     setNotice(null);
     try {
       if (mode === "staff") {
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await cloudhike.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: window.location.origin + "/auth", data: { full_name: fullName } },
@@ -122,7 +122,7 @@ export function AuthPage() {
           setMode("signin");
         }
       } else if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        const { error } = await cloudhike.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
         if (error) {
           if (/invalid login credentials/i.test(error.message)) {
             throw new Error("Email or password is wrong. Check for typos, or click \"Forgot password\" to set a new one.");
@@ -133,7 +133,7 @@ export function AuthPage() {
           throw error;
         }
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await cloudhike.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
@@ -148,7 +148,7 @@ export function AuthPage() {
   };
 
   const handleOAuth = async (provider: "google") => {
-    const result = await supabase.auth.signInWithOAuth({
+    const result = await cloudhike.auth.signInWithOAuth({
       provider,
       options: { redirectTo: window.location.origin + "/auth" },
     });

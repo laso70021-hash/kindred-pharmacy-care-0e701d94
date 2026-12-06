@@ -217,6 +217,10 @@ function allocate(total: bigint, weights: bigint[]) {
   }
   return result;
 }
+/** Shared by reports and dashboard: invoice discounts/tax reconcile to line revenue. */
+export function allocateSaleNet(total: number, tax: number, lineAmounts: number[]) {
+  return allocate(money(Math.max(0, total - tax)), lineAmounts.map(v => money(Math.max(0, v)))).map(amount);
+}
 interface Accumulator {
   revenue: bigint;
   transactions: Set<string>;

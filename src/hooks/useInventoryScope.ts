@@ -16,6 +16,7 @@ import {
 import { hasPermission } from "@/lib/access";
 
 // Share selection across tabs, isolated by caller and access configuration.
+const EMPTY_CATALOGUE: EntryRow[] = [];
 const selections = new Map<string, string>();
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -56,6 +57,7 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
   const branchQuery = useQuery({
     queryKey: key("branches"),
     queryFn: () => WorkspaceService.getBranches(ws.id),
+    staleTime: 30_000,
     enabled: !!user,
   });
   const branches = (branchQuery.data ?? []).filter((b) => ids === null || ids.includes(b.id));
@@ -76,21 +78,26 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
   const allowAll = !singleBranch && canAggregate && branches.length > 1;
   const enabled =
     ready && loadInventory && (!ws.access || hasPermission(ws, "inventory.view", branch || null));
+  const batchOptions = {
+    queryKey: key("batches", branch),
+    queryFn: () => WorkspaceService.getBatches(ws.id, queryIds),
+    staleTime: 15_000,
+  };
   const productsQuery = useQuery({
     queryKey: key("products", branch),
-    queryFn: () => WorkspaceService.getProducts(ws.id, queryIds),
+    queryFn: () => WorkspaceService.getProducts(ws.id, queryIds, () => qc.fetchQuery(batchOptions)),
     enabled,
   });
   const batchesQuery = useQuery({
-    queryKey: key("batches", branch),
-    queryFn: () => WorkspaceService.getBatches(ws.id, queryIds),
+    ...batchOptions,
     enabled,
   });
   const error =
-    [branchQuery.error, productsQuery.error, batchesQuery.error].find(
-      (e) => e && !isNetworkFailure(e),
-    ) ?? null;
-  const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? [];
+    [
+      {error:branchQuery.error,data:branchQuery.data},
+      ...(loadInventory ? [{error:productsQuery.error,data:productsQuery.data},{error:batchesQuery.error,data:batchesQuery.data}] : []),
+    ].find(({error,data}) => error && (!isNetworkFailure(error) || !data))?.error ?? null;
+  const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? EMPTY_CATALOGUE;
   const projection = useMemo(
     () =>
       ready && !error && productsQuery.data && batchesQuery.data

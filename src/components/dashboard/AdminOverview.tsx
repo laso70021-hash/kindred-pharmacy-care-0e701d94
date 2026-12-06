@@ -34,6 +34,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PharmacyService } from "@/lib/pharmacy-service";
+import { effectiveStatus } from '@/lib/billing';
 import type {
   ActivityLogItem,
   AIFeatureState,
@@ -66,6 +67,7 @@ type MetricState = {
   recommendationError: boolean;
 };
 export interface AdminOverviewProps {
+  userId?: string | undefined;
   pharmacies: Pharmacy[];
   users: UserProfile[];
   sales: SaleTransaction[];
@@ -166,11 +168,26 @@ export function AdminOverview(props: AdminOverviewProps) {
     queryFn: () => PharmacyService.getAdminRecordedHealth(),
     refetchInterval: 60_000,
   });
+  const recordsEnabled = !!props.userId;
+  const records = useQuery({
+    queryKey: [
+      "admin-overview-records",
+      props.userId,
+      "population-v2",
+      props.dateRange?.from ?? null,
+      props.dateRange?.to ?? null,
+    ],
+    queryFn: () => PharmacyService.getAdminOverviewRecords(props.dateRange),
+    enabled: recordsEnabled,
+    retry: 1,
+    refetchInterval: 60_000,
+  });
   const productSales = useQuery({
+    enabled: !recordsEnabled,
     queryKey: ["admin-overview-product-sales"],
     queryFn: () => PharmacyService.getAdminProductSales(),
   });
-  const plans = businessPlanDistribution(pharmacies);
+  const plans = businessPlanDistribution(recordsEnabled ? (records.data?.planBusinesses??[]).map(b=>({plan:b.plan,subscription_status:effectiveStatus(b)})) : pharmacies);
   const planTotal = plans.reduce((sum, row) => sum + row.value, 0);
   const salesTotal = sales.reduce((sum, sale) => sum + sale.total, 0);
   const daily = new Map<string, { date: string; sales: number; orders: number }>();
@@ -189,25 +206,41 @@ export function AdminOverview(props: AdminOverviewProps) {
     day.orders++;
     daily.set(key, day);
   }
+  const recordedDays =
+    records.data?.daily.map((row) => ({
+      date: formatDayKey(row.day).slice(0, 6),
+      sales: row.sales,
+      orders: row.orders,
+    })) ?? [];
   const trendData =
     trend === "revenue"
       ? confirmedRevenueTrend(props.payments, props.dateRange)
-      : [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row);
-  const topBusinesses = rankRecordedSales(
-    sales.map((sale) => ({
-      id: sale.pharmacy_id,
-      name:
-        sale.pharmacy_name ?? pharmacies.find((p) => p.id === sale.pharmacy_id)?.name ?? "Business",
-      amount: sale.total,
-    })),
-  );
-  const topProducts = rankRecordedSales(
-    filterByRange(productSales.data ?? [], (row) => row.createdAt, props.dateRange).map((row) => ({
-      id: row.productId,
-      name: row.name,
-      amount: row.amount,
-    })),
-  );
+      : recordsEnabled
+        ? recordedDays
+        : [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row);
+  const topBusinesses = recordsEnabled
+    ? (records.data?.businesses ?? [])
+    : rankRecordedSales(
+        sales.map((sale) => ({
+          id: sale.pharmacy_id,
+          name:
+            sale.pharmacy_name ??
+            pharmacies.find((p) => p.id === sale.pharmacy_id)?.name ??
+            "Business",
+          amount: sale.total,
+        })),
+      );
+  const topProducts = recordsEnabled
+    ? (records.data?.products ?? [])
+    : rankRecordedSales(
+        filterByRange(productSales.data ?? [], (row) => row.createdAt, props.dateRange).map(
+          (row) => ({
+            id: row.productId,
+            name: row.name,
+            amount: row.amount,
+          }),
+        ),
+      );
   const registrations = [
     ...filterByRange(props.registrations, (row) => row.created_at, props.dateRange),
   ]
@@ -219,35 +252,39 @@ export function AdminOverview(props: AdminOverviewProps) {
   const kpis = [
     {
       label: "Total Pharmacies",
-      value: formatNumber(pharmacies.length),
+      value: recordsEnabled ? metric(records.data?.pharmacyCount??null,records.isError) : formatNumber(pharmacies.length),
       hint: "Tenant businesses",
       Icon: Building2,
       color: "from-blue-50 to-white border-blue-100",
       icon: "text-blue-600 bg-blue-100",
-      badge: `+${filterByRange(pharmacies, (row) => row.registered_at, props.dateRange).length} in period`,
+      badge: recordsEnabled ? (records.data ? `+${records.data.pharmaciesInPeriod} in period` : undefined) : `+${filterByRange(pharmacies, (row) => row.registered_at, props.dateRange).length} in period`,
     },
     {
       label: "Total Users",
-      value: formatNumber(users.length),
+      value: recordsEnabled ? metric(records.data?.userCount??null,records.isError) : formatNumber(users.length),
       hint: "All platform users",
       Icon: Users2,
       color: "from-violet-50 to-white border-violet-100",
       icon: "text-violet-600 bg-violet-100",
-      badge: `+${filterByRange(users, (row) => row.created_at, props.dateRange).length} in period`,
+      badge: recordsEnabled ? (records.data ? `+${records.data.usersInPeriod} in period` : undefined) : `+${filterByRange(users, (row) => row.created_at, props.dateRange).length} in period`,
     },
     {
       label: "Total Sales (All)",
-      value: formatNumber(salesTotal),
-      hint: "Recorded POS sales",
+      value: recordsEnabled
+        ? metric(records.data?.salesAll ?? null, records.isError)
+        : formatNumber(salesTotal),
+      hint: "Recorded POS sales · all time",
       Icon: ShoppingCart,
       color: "from-emerald-50 to-white border-emerald-100",
       icon: "text-green-700 bg-green-100",
-      currency: true,
+      currency: !recordsEnabled || records.isSuccess,
     },
     {
       label: "Total Orders",
-      value: formatNumber(sales.length + purchases.length),
-      hint: "Sales & purchases",
+      value: recordsEnabled
+        ? metric(records.data?.ordersAll ?? null, records.isError)
+        : formatNumber(sales.length + purchases.length),
+      hint: "POS, wholesale & purchase orders",
       Icon: Package,
       color: "from-orange-50 to-white border-orange-100",
       icon: "text-orange-600 bg-orange-100",
@@ -264,7 +301,9 @@ export function AdminOverview(props: AdminOverviewProps) {
     },
     {
       label: "Stock Alerts (All)",
-      value: formatNumber(props.stockAlerts),
+      value: recordsEnabled
+        ? metric(records.data?.stockAlerts ?? null, records.isError)
+        : formatNumber(props.stockAlerts),
       hint: "Low / expiring stock",
       Icon: AlertTriangle,
       color: "from-rose-50 to-white border-rose-100",
@@ -336,8 +375,10 @@ export function AdminOverview(props: AdminOverviewProps) {
                 color: "text-green-700 bg-green-100",
               },
               {
-                title: "OCR Documents",
-                value: "Not tracked",
+                title: recordsEnabled ? "Documents analysed" : "OCR Documents",
+                value: recordsEnabled
+                  ? metric(records.data?.ocr ?? null, records.isError)
+                  : "Not tracked",
                 Icon: FileText,
                 color: "text-blue-600 bg-blue-100",
               },
@@ -354,7 +395,8 @@ export function AdminOverview(props: AdminOverviewProps) {
             ))}
           </div>
           <p className="px-3 pb-2 text-[8px] text-slate-500">
-            Completed Covlo requests follow selected dates. Alerts are current pending records.
+            Completed Covlo requests and saved document analyses follow selected dates. Alerts are
+            current pending records.
           </p>
         </section>
         <section className={panel}>
@@ -417,6 +459,10 @@ export function AdminOverview(props: AdminOverviewProps) {
               <div className="h-[190px] min-w-0 px-1 pt-3">
                 {trend === "revenue" && metrics.revenueError ? (
                   <Empty>Subscription ledger unavailable.</Empty>
+                ) : recordsEnabled && trend !== "revenue" && records.isError ? (
+                  <Empty>Sales reporting unavailable.</Empty>
+                ) : recordsEnabled && trend !== "revenue" && records.isPending ? (
+                  <Empty>Loading sales…</Empty>
                 ) : !trendData.length ? (
                   <Empty>
                     {trend === "revenue" && metrics.revenue === null
@@ -513,7 +559,7 @@ export function AdminOverview(props: AdminOverviewProps) {
                     </ResponsiveContainer>
                   )}
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <strong className="text-xl">{planTotal}</strong>
+                    <strong className="text-xl">{recordsEnabled ? metric(records.data?planTotal:null,records.isError) : planTotal}</strong>
                     <span className="text-[8px]">Businesses</span>
                   </div>
                 </div>
@@ -648,7 +694,13 @@ export function AdminOverview(props: AdminOverviewProps) {
                 action="Report"
                 onAction={() => onNavigate("reports")}
               />
-              <Ranking rows={topBusinesses} />
+              {recordsEnabled && records.isError ? (
+                <Empty>Business sales unavailable.</Empty>
+              ) : recordsEnabled && records.isPending ? (
+                <Empty>Loading sales…</Empty>
+              ) : (
+                <Ranking rows={topBusinesses} />
+              )}
             </section>
             <section className={panel}>
               <Heading
@@ -657,9 +709,9 @@ export function AdminOverview(props: AdminOverviewProps) {
                 action="Report"
                 onAction={() => onNavigate("reports")}
               />
-              {productSales.isError ? (
+              {(recordsEnabled ? records.isError : productSales.isError) ? (
                 <Empty>Product sales unavailable.</Empty>
-              ) : productSales.isPending ? (
+              ) : (recordsEnabled ? records.isPending : productSales.isPending) ? (
                 <Empty>Loading sales…</Empty>
               ) : (
                 <Ranking rows={topProducts} />
@@ -710,7 +762,7 @@ export function AdminOverview(props: AdminOverviewProps) {
               icon={<Sparkles />}
               title="AI Recommendations"
               action={allRecommendations ? "Show Less" : "View All"}
-              onAction={() => setAllRecommendations(value => !value)}
+              onAction={() => setAllRecommendations((value) => !value)}
             />
             <div className="space-y-1.5 p-2">
               {recommendations.map((row) => (

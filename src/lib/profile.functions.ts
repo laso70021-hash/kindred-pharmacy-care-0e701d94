@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCloudHikeAuth } from "@/lib/cloudhike-auth-middleware";
 
 export const updateOwnProfile = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((v: unknown) =>
     z
       .object({ full_name: z.string().trim().min(1).max(120), phone: z.string().trim().max(30) })
@@ -11,7 +11,7 @@ export const updateOwnProfile = createServerFn({ method: "POST" })
       .parse(v),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.cloudhike
       .from("profiles")
       .update(data)
       .eq("id", context.userId)

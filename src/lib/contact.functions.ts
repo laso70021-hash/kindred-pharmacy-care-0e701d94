@@ -30,16 +30,14 @@ async function sendResend(key: string, body: Record<string, unknown>) {
 export const submitContact = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => schema.parse(input))
   .handler(async ({ data }) => {
-    const { createClient } = await import("@supabase/supabase-js");
-    const url = process.env['SUPABASE_URL'] ?? process.env['VITE_SUPABASE_URL'];
-    const anon = process.env['SUPABASE_PUBLISHABLE_KEY'] ?? process.env['VITE_SUPABASE_PUBLISHABLE_KEY'];
-    if (!url || !anon) throw new Error("Server configuration error");
-    const sb = createClient(url, anon, { auth: { persistSession: false } });
-    const { error } = await sb.from("contact_submissions").insert({
-      full_name: data.full_name, email: data.email, message: data.message,
-      phone: data.phone || null, business_name: data.business_name || null,
+    const {getRequest}=await import('@tanstack/react-start/server');
+    const {primaryRuntime}=await import('./primary-runtime.server');
+    const runtime=primaryRuntime(getRequest());
+    if(!await runtime.isActive())throw new Error('Contact service is unavailable');
+    await runtime.db.begin(async tx=>{
+      await tx`select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claim.role','anon',true),set_config('afyadawa.rpc_definer','off',true)`;
+      await tx`insert into public.contact_submissions(full_name,email,message,phone,business_name) values(${data.full_name},${data.email},${data.message},${data.phone||null},${data.business_name||null})`;
     });
-    if (error) throw new Error("Could not save message");
 
     const key = process.env['RESEND_API_KEY'];
     if (!key) throw new Error("RESEND_API_KEY is not configured");

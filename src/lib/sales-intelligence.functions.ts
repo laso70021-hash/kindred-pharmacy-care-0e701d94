@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { CloudHikeClient } from "@/lib/cloudhike-client.types";
+import { requireCloudHikeAuth } from "@/lib/cloudhike-auth-middleware";
 import {
   calculateIntelligence,
   REPORT_THEMES,
@@ -51,7 +51,7 @@ function calculate(data: RecordData): IntelligenceDocument {
 
 /** Caller-authenticated SQL scope and one deterministic server calculation engine. No service key. */
 export const generateIntelligenceReport = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -65,7 +65,7 @@ export const generateIntelligenceReport = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: document, error } = await (context.supabase as SupabaseClient).rpc(
+    const { data: document, error } = await (context.cloudhike as CloudHikeClient).rpc(
       "create_intelligence_report",
       {
         _pharmacy: data.pharmacyId,
@@ -79,7 +79,7 @@ export const generateIntelligenceReport = createServerFn({ method: "POST" })
     return calculate(document as RecordData);
   });
 export const loadIntelligenceReport = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((input: unknown) =>
     z
       .object({ id: z.string().uuid(), export: z.boolean().default(false) })
@@ -87,7 +87,7 @@ export const loadIntelligenceReport = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: document, error } = await (context.supabase as SupabaseClient).rpc(
+    const { data: document, error } = await (context.cloudhike as CloudHikeClient).rpc(
       data.export ? "get_intelligence_report_export" : "get_intelligence_report",
       { _id: data.id },
     );
@@ -105,7 +105,7 @@ export interface ArchivedIntelligenceReport {
 
 /** Metadata only. RLS and the authenticated creator constrain archive discovery. */
 export const listIntelligenceReports = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudHikeAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -116,7 +116,7 @@ export const listIntelligenceReports = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await (context.supabase as SupabaseClient)
+    const { data: rows, error } = await (context.cloudhike as CloudHikeClient)
       .from("generated_business_reports")
       .select("id,kind,theme,filters,created_at")
       .eq("pharmacy_id", data.pharmacyId)

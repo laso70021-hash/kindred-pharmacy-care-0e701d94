@@ -371,6 +371,7 @@ export interface MyInvitation {
 }
 
 export interface WsProduct {
+  new_stock_until?: string | null;
   id: string;
   name: string;
   generic_name: string;

@@ -27,8 +27,14 @@ export function canvasKpis(products: WsProduct[], batches: WsBatch[]) {
 }
 
 export function canvasRows(products: WsProduct[], batches: WsBatch[], filter: CanvasFilter): CanvasRow[] {
+  const grouped = new Map<string, WsBatch[]>();
+  for (const batch of batches) {
+    if (batch.quantity <= 0) continue;
+    const own = grouped.get(batch.product_id);
+    if (own) own.push(batch); else grouped.set(batch.product_id, [batch]);
+  }
   return products.flatMap(p => {
-    const own = batches.filter(b => b.product_id === p.id && b.quantity > 0);
+    const own = grouped.get(p.id) ?? [];
     const eligible = own.filter(b => filter === 'expired' ? b.days_to_expiry < 0 : b.days_to_expiry >= 0 && (filter !== 'expiring' || b.days_to_expiry <= EXPIRING_SOON_DAYS));
     if (filter === 'instock' && (!p.is_active || p.stock <= 0)) return [];
     if (filter === 'out' && (!p.is_active || p.stock > 0)) return [];

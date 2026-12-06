@@ -1,4 +1,4 @@
-import { supabase as typed } from '@/integrations/supabase/client';
+import { cloudhike as typed } from '@/lib/cloudhike-browser-client';
 import type { TransferStatus } from './stock-transfers';
 // Tables are newer than the generated types; keep the cast local to this file.
 const db = typed as unknown as { from: (t: string) => any; rpc: (f: string, a: object) => any };

@@ -1,8 +1,8 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfflineOperation } from "@/lib/offline-store";
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { getSession: vi.fn() }, rpc: vi.fn() },
+vi.mock("@/lib/cloudhike-browser-client", () => ({
+  cloudhike: { auth: { getSession: vi.fn() }, rpc: vi.fn() },
 }));
 let store: typeof import("@/lib/offline-store");
 let sync: typeof import("@/lib/offline-sync");
@@ -146,4 +146,14 @@ it("removes retired financial snapshots and acknowledged sale payloads without d
  const rows=await store.offlineOperations('user-a');
  expect(rows.find(row=>row.id===pending.id)?.payload).toEqual(pending.payload);
  expect(rows.find(row=>row.id===synced.id)?.payload).toEqual({});
+});
+
+it("confirms checkout using the native promise-based RPC adapter",async()=>{
+ const item=operation();await store.addOfflineOperation(item);
+ const {cloudhike}=await import('@/lib/cloudhike-browser-client');
+ vi.mocked(cloudhike.auth.getSession).mockResolvedValue({data:{session:{user:{id:item.userId}}},error:null} as any);
+ vi.mocked(cloudhike.rpc).mockResolvedValue({data:{id:'native-confirmed-sale',synced_at:new Date().toISOString()},error:null} as any);
+ await sync.syncOfflineOperations(item.userId);
+ expect((await store.offlineOperations(item.userId))[0]).toMatchObject({status:'synced',serverId:'native-confirmed-sale'});
+ expect(cloudhike.rpc).toHaveBeenCalledWith('sync_offline_operation',expect.objectContaining({_id:item.id,_pharmacy:item.pharmacyId,_branch:item.branchId,_payload:item.payload}));
 });

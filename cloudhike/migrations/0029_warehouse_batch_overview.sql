@@ -1,0 +1,24 @@
+DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM afyadawa_primary.workspace_state WHERE singleton AND runtime_environment IN ('local','development')) THEN RAISE EXCEPTION 'Verified development target required'; END IF; END $$;
+CREATE FUNCTION public.warehouse_batch_overview(_pharmacy uuid,_branch uuid,_filter text DEFAULT 'all',_search text DEFAULT '',_offset integer DEFAULT 0,_export boolean DEFAULT false) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE prior text:=coalesce(current_setting('afyadawa.rpc_definer',true),'off');result jsonb;
+BEGIN
+ IF _branch IS NULL OR NOT can_access_branch(_pharmacy,_branch) OR NOT(has_business_permission(_pharmacy,_branch,'inventory.view',false) OR has_business_permission(_pharmacy,_branch,'warehouse.fulfill',false) OR has_business_permission(_pharmacy,_branch,'quality.manage',false)) THEN RAISE EXCEPTION 'Assigned branch and inventory or warehouse permission required' USING ERRCODE='42501'; END IF;
+ IF _filter IS NULL OR _filter NOT IN ('all','expiring30','expiring90','expired','quarantined','recalled','cold') OR _offset IS NULL OR _offset<0 THEN RAISE EXCEPTION 'Choose a valid expiry filter and page'; END IF;
+ IF _export AND NOT has_business_permission(_pharmacy,_branch,'reports.export',false) THEN RAISE EXCEPTION 'reports.export is required to export batch reports' USING ERRCODE='42501'; END IF;
+ PERFORM set_config('afyadawa.rpc_definer','on',true);
+ WITH base AS MATERIALIZED(
+ SELECT b.id,b.product_id,p.name,p.sku,p.generic_name,p.strength,p.storage_requirement,b.batch_number,b.expiry_date,b.received_date,b.quantity,b.quality_status,b.quality_reason,b.expiry_date-current_date days_remaining,
+ coalesce((SELECT string_agg(l.code,', ' ORDER BY l.code) FROM afyadawa_private.batch_locations bl JOIN afyadawa_private.warehouse_locations l ON l.id=bl.location_id WHERE bl.batch_id=b.id),'') locations
+ FROM inventory_batches b JOIN products p ON p.id=b.product_id WHERE b.pharmacy_id=_pharmacy AND b.branch_id=_branch AND b.quantity>0),
+ matched AS MATERIALIZED(SELECT * FROM base WHERE concat_ws(' ',name,sku,batch_number,generic_name) ILIKE '%'||left(coalesce(_search,''),120)||'%' AND CASE _filter WHEN 'expiring30' THEN days_remaining BETWEEN 0 AND 30 WHEN 'expiring90' THEN days_remaining BETWEEN 31 AND 90 WHEN 'expired' THEN days_remaining<0 WHEN 'quarantined' THEN quality_status IN ('quarantined','damaged') WHEN 'recalled' THEN quality_status='recalled' WHEN 'cold' THEN storage_requirement IN ('refrigerated','frozen') ELSE true END)
+ SELECT jsonb_build_object(
+ 'metrics',(SELECT jsonb_build_object('total',count(*),'expiring30',count(*) FILTER(WHERE days_remaining BETWEEN 0 AND 30),'expiring90',count(*) FILTER(WHERE days_remaining BETWEEN 31 AND 90),'expired',count(*) FILTER(WHERE days_remaining<0),'held',count(*) FILTER(WHERE quality_status IN ('quarantined','damaged','recalled')),'quarantined',count(*) FILTER(WHERE quality_status IN ('quarantined','damaged')),'recalled',count(*) FILTER(WHERE quality_status='recalled'),'cold',count(*) FILTER(WHERE storage_requirement IN ('refrigerated','frozen'))) FROM base),
+ 'segments',(SELECT jsonb_build_array(jsonb_build_object('label','Expired','count',count(*) FILTER(WHERE days_remaining<0)),jsonb_build_object('label','≤ 30 Days','count',count(*) FILTER(WHERE days_remaining BETWEEN 0 AND 30)),jsonb_build_object('label','31–90 Days','count',count(*) FILTER(WHERE days_remaining BETWEEN 31 AND 90)),jsonb_build_object('label','91–180 Days','count',count(*) FILTER(WHERE days_remaining BETWEEN 91 AND 180)),jsonb_build_object('label','> 180 Days','count',count(*) FILTER(WHERE days_remaining>180))) FROM base),
+ 'matched',(SELECT count(*) FROM matched),
+ 'rows',(SELECT coalesce(jsonb_agg(to_jsonb(page)),'[]') FROM(SELECT * FROM matched ORDER BY expiry_date,id LIMIT 50 OFFSET _offset)page),
+ 'fefo',(SELECT coalesce(jsonb_agg(to_jsonb(pick)),'[]') FROM(SELECT id,product_id,name,sku,batch_number,expiry_date,quantity,locations FROM base WHERE quality_status='released' AND days_remaining>=0 ORDER BY expiry_date,id LIMIT 5)pick)
+ ) INTO result;
+ PERFORM set_config('afyadawa.rpc_definer',prior,true);RETURN result;
+EXCEPTION WHEN OTHERS THEN PERFORM set_config('afyadawa.rpc_definer',prior,true);RAISE;END $$;
+REVOKE ALL ON FUNCTION public.warehouse_batch_overview(uuid,uuid,text,text,integer,boolean) FROM PUBLIC;
+UPDATE afyadawa_primary.source_metadata SET document=jsonb_set(document,'{functions}',document->'functions'||(SELECT jsonb_agg(jsonb_build_object('schema','public','name',p.proname,'signature',p.oid::regprocedure::text,'identityArguments',pg_get_function_identity_arguments(p.oid),'arguments',pg_get_function_arguments(p.oid),'returnType',pg_get_function_result(p.oid),'definition',pg_get_functiondef(p.oid),'privileges',jsonb_build_array('authenticated'))) FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname='warehouse_batch_overview')) WHERE singleton;

@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Dashboard role assignment and upgrade visibility
 
 Inspected and corrected on 28 November 2026. This change addresses all supported dashboard roles, rather than overriding one user's screen based on a global label.
@@ -39,14 +43,14 @@ Managers receive a business-specific subscription section on their account page 
 
 ## Applied database changes
 
-Applied through the authorized Supabase connection to `jegvtxmdxdpedqfptwiv`, without editing generated types or the protected local migrations directory:
+Applied through the authorized the retired backend connection to `jegvtxmdxdpedqfptwiv`, without editing generated types or the protected local migrations directory:
 
 - `20261128133212_assign_dashboard_roles_in_business_scope` — `dashboard-role-assignment.sql`.
 - `20261128133216_allow_subscription_proof_only_for_owners_and_managers` — `dashboard-manager-billing.sql`.
 - `20261128133506_prevent_stale_invitations_from_reverting_role_assignments` — `dashboard-role-retire-invitations.sql`.
 - `20261128134621_scope_delivery_rider_role_conflicts_to_the_assigned_business` — `dashboard-rider-role-scope.sql`.
 
-No new role table or profile role column was introduced. The `UserProfile.business_assignments` field is an admin display model derived in `pharmacy-service.ts`, not a database profile column or authorization source. The internal provider-role synchronizer is not callable by browser roles. Administrator RPCs check actual platform authority; the refresh RPC is scoped to the authenticated identity. The security advisor lists four additional intentionally authenticated, guarded RPC endpoints; anonymous exposure and RLS advisory counts are unchanged. See the [Supabase advisory explanation](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+No new role table or profile role column was introduced. The `UserProfile.business_assignments` field is an admin display model derived in `pharmacy-service.ts`, not a database profile column or authorization source. The internal provider-role synchronizer is not callable by browser roles. Administrator RPCs check actual platform authority; the refresh RPC is scoped to the authenticated identity. The security advisor lists four additional intentionally authenticated, guarded RPC endpoints; anonymous exposure and RLS advisory counts are unchanged. See the the archived provider advisory (historical only).
 
 The digest of owner relationships, memberships and global role records was identical immediately before/after the migrations and rollback tests (`4d89410df8e702b015de8e5755af31db`). Applying the fix did not choose a new real business owner or rewrite existing staff assignments. An administrator must save the intended business assignment explicitly; a previous global owner label is not treated as permission to transfer a particular business.
 

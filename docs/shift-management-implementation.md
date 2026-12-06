@@ -1,3 +1,7 @@
+> Historical implementation record. Earlier execution results describe the retired backend at the time of writing; they do not prove CloudHike verification. Current development, authentication, storage, migrations and tests use CloudHike exclusively. See `docs/backend-and-workspace-guidance.md`.
+
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Shift management correction — 28 November 2026
 
 The existing Shifts module now uses explicit manual starts, a server-synchronized personal status, owner review of excessive hours, and branch-scoped team visibility. The migrations did not rewrite historical start/end times or sales ownership.
@@ -30,7 +34,7 @@ The existing Shifts module now uses explicit manual starts, a server-synchronize
 
 ## Database and security
 
-Applied through the user-authorized Supabase connection to project `jegvtxmdxdpedqfptwiv`. The protected local migration directory and generated types were not edited. Reviewed SQL records are retained alongside this document.
+Applied through the user-authorized the retired backend connection to project `jegvtxmdxdpedqfptwiv`. The protected local migration directory and generated types were not edited. Reviewed SQL records are retained alongside this document.
 
 Application order:
 
@@ -46,7 +50,7 @@ Existing `employee_shifts`, `shift_events`, memberships, profiles, sales, cash m
 
 The restrictive `shift_permission` policy now also permits a current business member to read their own legacy branchless shift. This does not grant access to another employee's shift or another branch's finance data. A trigger also blocks delegated settings managers and platform-admin sessions from changing owner shift rules through direct table updates. New RPCs check the authenticated actor, actual ownership/permissions, tenant, branch and current subscription as appropriate. Email claiming is service-role-only. The outbox is RLS-protected, owner-readable and service-written; browser roles cannot insert or update delivery records.
 
-The security-advisor baseline had 80 authenticated SECURITY DEFINER endpoints. The new guarded endpoints and removal of two legacy authenticated start grants produce 90. These are intentional authenticated RPC entry points, not anonymous grants; negative authorization tests cover the new write paths. Anonymous exposure, existing RLS notices and existing Auth advisory counts did not increase. See the [Supabase advisory explanation](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+The security-advisor baseline had 80 authenticated SECURITY DEFINER endpoints. The new guarded endpoints and removal of two legacy authenticated start grants produce 90. These are intentional authenticated RPC entry points, not anonymous grants; negative authorization tests cover the new write paths. Anonymous exposure, existing RLS notices and existing Auth advisory counts did not increase. See the the archived provider advisory (historical only).
 
 The native `afyadawa-shift-reminders` pg_cron job runs every five minutes. Its first observed run at 12:25 UTC on 28 November succeeded. Reminders record deduplicated events/notifications; they do not change shift start/end timestamps or status.
 
@@ -84,6 +88,6 @@ Live browser visual inspection could not run because both computer-use runtimes 
 - `src/lib/shifts.ts`, `shift-service.ts`, `shift-management.ts`, `shift.functions.ts`, `shift-email.server.ts`, `analytics.ts`.
 - `src/routes/api/public/ai-reports.ts`.
 - `src/test/shift-close.test.ts`, `shift-management.test.ts`, `shift-status.test.tsx`, `shift-server-clock.test.tsx`, `shift-email.test.ts`, `shift-team-and-signout.test.tsx`, `shift-page.test.tsx`.
-- `supabase/tests/shift-management.sql` and the SQL review records listed above.
+- `cloudhike/tests/shift-management.sql` and the SQL review records listed above.
 
 Unrelated pending Covlo changes and the pre-existing offline migration are not part of this shift change.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import type { WholesaleOrder } from '@/lib/pharmacy-service';
 import { BRAND } from '@/lib/brand';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
@@ -11,7 +11,7 @@ import { Modal, primaryBtn, ghostBtn } from './ws-ui';
 export function OrderDocument({ order: o, type, onClose }: { order: WholesaleOrder; type: OrderDocType; onClose: () => void }) {
   const [fmt, setFmt] = useState<'a4' | 'thermal'>('a4');
   const { data: parties } = useQuery({ queryKey: ['order-parties', o.supplier_id, o.buyer_pharmacy_id], queryFn: async () => {
-    const { data } = await supabase.from('pharmacies').select('id, name, phone, email, address, city, tax_number').in('id', [o.supplier_id, o.buyer_pharmacy_id]);
+    const { data } = await cloudhike.from('pharmacies').select('id, name, phone, email, address, city, tax_number').in('id', [o.supplier_id, o.buyer_pharmacy_id]);
     return { sup: data?.find((p) => p.id === o.supplier_id), buy: data?.find((p) => p.id === o.buyer_pharmacy_id) };
   } });
   const print = () => {

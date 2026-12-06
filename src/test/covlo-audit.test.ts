@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
+vi.mock("@/lib/cloudhike-server-client.server", () => ({ cloudhikeAdmin: db }));
 import {
   admitCovloRequest,
   covloTokenReservation,

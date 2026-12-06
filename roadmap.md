@@ -1,3 +1,5 @@
+> Current backend: **CloudHike.dev**, project `swahivophamacy` (`8d809c8f-b170-4bad-a3e9-bdd6a330a550`). All new database/auth/storage changes must target CloudHike. Historical provider instructions below are superseded. Existing file paths and compatibility identifiers retain their actual names; do not reconnect the retired provider. See [the backend guide](/docs/backend-and-workspace-guidance.md).
+
 # Roadmap — Role dashboards + Supplier Marketplace
 
 # Employee shift scheduling (Nov 30)
@@ -9,7 +11,7 @@
 # Inventory isolation repair (Nov 23)
 - [x] Central authorized branch scope and scoped inventory queries/selectors.
 - [x] Consistent available-stock calculations and one product row per scope.
-- [x] Database authorization migrations, transfer safeguards and 13 unit/regression tests passed; live signed-in browser check unavailable on external Supabase.
+- [x] Database authorization migrations, transfer safeguards and 13 unit/regression tests passed; live signed-in browser check unavailable on external CloudHike.
 
 Reference: 19 uploaded designs + "COMPLETE SUPPLIER MARKETPLACE" brief. Keep the existing SWAHIVO look; add features, never rebuild.
 
@@ -29,19 +31,19 @@ Reference: 19 uploaded designs + "COMPLETE SUPPLIER MARKETPLACE" brief. Keep the
 - [x] 12. Logo upload for main business and each branch (existing + new accounts), used on receipts
 - [x] 13. Covlo ("Kovlo") AI assistant — chat, quick save, reports, order/service tracking; per-role advice (owner, pharmacist, cashier, manager, accountant, supplier, rider)
 - [x] 14. Covlo for suppliers: platform-wide demand forecast, trending products, next-batch suggestions
-- [x] 15. AI Prescription Assistant: scan/type/browser speech → catalogue matches, written dosage, unexpired branch stock; explicit review into existing queue (authenticated live verification unavailable on external Supabase)
-- [x] 16. Plan feature gating: assigned Supabase flags checked for Covlo, prescription AI, AI imports, scheduled reports, demand forecasts and delivery updates; upgrade prompts; existing branch/staff limits retained. Tests passed; authenticated end-to-end check unavailable on external Supabase.
+- [x] 15. AI Prescription Assistant: scan/type/browser speech → catalogue matches, written dosage, unexpired branch stock; explicit review into existing queue (authenticated live verification unavailable on external CloudHike)
+- [x] 16. Plan feature gating: assigned CloudHike flags checked for Covlo, prescription AI, AI imports, scheduled reports, demand forecasts and delivery updates; upgrade prompts; existing branch/staff limits retained. Tests passed; authenticated end-to-end check unavailable on external CloudHike.
 - [ ] 17. Landing-page audit: implement features promised but missing
 - [x] 18. AI runs on OpenRouter (openai/gpt-6.1-terra); no canned answers; floating Covlo bubble
 - [x] 21. Rebrand to Afyadawa: logos (white on dashboards), favicon, storefront and laptop photos, afyadawa.co.tz
-- [ ] 22. Push to GitHub — user connects GitHub in Lovable (automatic sync)
+- [ ] 22. Push to GitHub using the repository's configured remote and ordinary forward commits; any coding platform or local Git tools may be used.
 - [ ] 19. Demo test accounts with emails/passwords for Paman and Novea — blocked: user to confirm test email addresses
 - [x] 20. Invite link shareable via WhatsApp in addition to email
 
 # Delivery backend workflow (Nov 17)
 - [x] Global branding: forward migration applied; Afyadawa support email/website verified with unrelated-setting digests unchanged.
-- [x] Product RPCs: forward migration applied; private tenant images, transactional opening stock and 26 SQL tests verified. Hosted authenticated browser import remains unverified on external Supabase.
-- [x] Central pickup sources: branch links, 10 active jobs refreshed, address-change triggers, POS/manual RPCs; 15 SQL tests passed and live public tracking verified. Hosted authenticated checkout/Realtime receipt remains unverified on external Supabase.
+- [x] Product RPCs: forward migration applied; private tenant images, transactional opening stock and 26 SQL tests verified. Hosted authenticated browser import remains unverified on external CloudHike.
+- [x] Central pickup sources: branch links, 10 active jobs refreshed, address-change triggers, POS/manual RPCs; 15 SQL tests passed and live public tracking verified. Hosted authenticated checkout/Realtime receipt remains unverified on external CloudHike.
 - [x] Inspect live schema; apply additive dispatch, assignment, rider transitions, exceptions, GPS, audit and notification migration.
-- [x] Run 9 isolated SQL tests; verify live historical digests, grants and Realtime publication. Hosted rider/subscription end-to-end verification unavailable on external Supabase.
+- [x] Run 9 isolated SQL tests; verify live historical digests, grants and Realtime publication. Hosted rider/subscription end-to-end verification unavailable on external CloudHike.
 - [x] Document exact RPC calls, legacy mapping, provider requirements and verification limits in docs/delivery-backend.md; React UI unchanged.

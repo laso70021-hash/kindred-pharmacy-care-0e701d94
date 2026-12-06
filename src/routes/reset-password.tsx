@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudhike } from "@/lib/cloudhike-browser-client";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -24,11 +24,12 @@ function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.hash.slice(1)).has("native_reset")) setReady(true);
     const isRecovery = window.location.hash.includes("type=recovery");
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: sub } = cloudhike.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") setReady(true);
     });
-    supabase.auth.getSession().then(({ data }) => {
+    cloudhike.auth.getSession().then(({ data }) => {
       if (data.session && isRecovery) setReady(true);
       else if (data.session) setReady(true);
     });
@@ -38,7 +39,7 @@ function ResetPasswordPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await cloudhike.auth.updateUser({ password });
     setBusy(false);
     if (error) {
       toast.error(error.message);
@@ -64,7 +65,8 @@ function ResetPasswordPage() {
                 id="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"

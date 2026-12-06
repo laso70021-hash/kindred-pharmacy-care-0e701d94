@@ -4,6 +4,8 @@ export interface OfflineOperation {
   userId: string;
   pharmacyId: string | null;
   branchId: string | null;
+  /** Device-only attendance attribution; not a client authority for server sale writes. */
+  shiftId?: string | null;
   kind: OfflineKind;
   payload: Record<string, unknown>;
   capturedAt: string;
@@ -16,11 +18,19 @@ export interface OfflineOperation {
   confirmedAt?: number;
   rejectionCode?: string;
 }
-const databaseName = `afyadawa-offline-${import.meta.env["VITE_SUPABASE_PROJECT_ID"] || "default"}-v1`;
+// Keep the deployed device database name: a provider cleanup must never orphan
+// pending receipts, sales or expenses already saved on this device.
+const databaseName = "afyadawa-offline-default-v1";
 let database: Promise<IDBDatabase> | undefined;
 function openDatabase() {
   if (!database)
     database = new Promise<IDBDatabase>((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        settled = true;
+        database = undefined;
+        reject(new Error('Device storage did not open. Close other tabs using this app and retry.'));
+      }, 5000);
       const request = indexedDB.open(databaseName, 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore("cache", { keyPath: "key" });
@@ -28,8 +38,17 @@ function openDatabase() {
           .createObjectStore("outbox", { keyPath: "id" })
           .createIndex("userId", "userId");
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        if (settled) { request.result.close(); return; }
+        settled = true;
+        clearTimeout(timer);
+        request.result.onversionchange = () => { request.result.close(); database = undefined; };
+        resolve(request.result);
+      };
       request.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         database = undefined;
         reject(request.error);
       };
@@ -186,6 +205,7 @@ export async function replaceRejectedOperation(
         userId,
         pharmacyId: old.pharmacyId,
         branchId: old.branchId,
+        ...(old.shiftId ? {shiftId:old.shiftId} : {}),
         kind: old.kind,
         payload,
         capturedAt: old.capturedAt,

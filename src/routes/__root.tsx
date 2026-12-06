@@ -128,6 +128,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
     if (import.meta.env.DEV) void cleanupDevWorker();
+    void import('../lib/performance-browser').then(m=>m.startPerformanceMonitoring()).catch(()=>{});
   }, []);
 
   return (

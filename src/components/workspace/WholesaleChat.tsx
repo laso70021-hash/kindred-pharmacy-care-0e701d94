@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageCircle, Send, X } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { cloudhike } from '@/lib/cloudhike-browser-client';
 import { WholesaleService, type WholesaleMessage } from '@/lib/pharmacy-service';
 import { useAuth } from '@/hooks/useAuth';
 import { errorText, inputCls, primaryBtn } from './ws-ui';
 import { toast } from 'sonner';
+import { nativeChatPresence } from '@/lib/cloudhike-browser-client';
 
 /** Live presence of the other business in a buyer⇄supplier thread. One shared room per pair. */
 export function usePartnerOnline(buyerId: string, supplierId: string, side: 'buyer' | 'supplier', enabled = true) {
@@ -12,12 +13,10 @@ export function usePartnerOnline(buyerId: string, supplierId: string, side: 'buy
   const [online, setOnline] = useState(false);
   useEffect(() => {
     if (!enabled || !user || !buyerId || !supplierId) return;
-    const ch = supabase.channel(`wh-presence:${buyerId}:${supplierId}`, { config: { presence: { key: `${side}:${user.id}` } } });
-    ch.on('presence', { event: 'sync' }, () => {
-      const other = side === 'buyer' ? 'supplier' : 'buyer';
-      setOnline(Object.keys(ch.presenceState()).some((k) => k.startsWith(`${other}:`)));
-    }).subscribe((st) => { if (st === 'SUBSCRIBED') void ch.track({ at: Date.now() }); });
-    return () => { void supabase.removeChannel(ch); };
+    let live=true, running=false;
+    const refresh=async()=>{if(running||document.hidden)return;running=true;try{const r=await nativeChatPresence(buyerId,supplierId,side);if(live)setOnline(!r.error&&r.data===true);}finally{running=false;}};
+    void refresh();const timer=window.setInterval(()=>void refresh(),15000);
+    return () => { live=false;window.clearInterval(timer);void nativeChatPresence(buyerId,supplierId,side,true); };
   }, [buyerId, supplierId, side, enabled, user]);
   return online;
 }
@@ -42,14 +41,10 @@ export function WholesaleChat({ buyerId, supplierId, side, myName, partnerName, 
 
   useEffect(() => {
     let live = true;
-    WholesaleService.messages(buyerId, supplierId).then((m) => live && setMsgs(m)).catch(() => {});
-    const ch = supabase.channel(`wh-msgs-${buyerId}-${supplierId}-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wholesale_messages', filter: `buyer_pharmacy_id=eq.${buyerId}` }, (p) => {
-        const m = p.new as WholesaleMessage;
-        if (m.supplier_id !== supplierId) return;
-        setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-      }).subscribe();
-    return () => { live = false; void supabase.removeChannel(ch); };
+    let loading=false;
+    const refresh=async()=>{if(loading||document.hidden)return;loading=true;try{const m=await WholesaleService.messages(buyerId,supplierId);if(live)setMsgs(m);}catch{}finally{loading=false;}};
+    void refresh();const timer=window.setInterval(()=>void refresh(),5000);
+    return () => { live = false; window.clearInterval(timer); };
   }, [buyerId, supplierId]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
 
@@ -92,3 +87,4 @@ export function WholesaleChat({ buyerId, supplierId, side, myName, partnerName, 
     </div>
   );
 }
+

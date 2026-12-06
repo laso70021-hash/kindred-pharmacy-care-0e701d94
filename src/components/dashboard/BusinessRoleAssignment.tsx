@@ -22,8 +22,8 @@ export function BusinessRoleAssignment({ user, initialRole, users, actorId, onCl
   return <Modal title={`Assign dashboard role — ${user.full_name || user.email}`} onClose={onClose} contained>
     <form className="min-h-0 flex flex-col" onSubmit={async e=>{e.preventDefault();setBusy(true);try{
       await PharmacyService.assignBusinessRole({userId:user.id,pharmacyId:business,role,branchIds:owner?[]:branches,organization:owner?true:organization,active:owner?true:active,replacementOwnerId:replacement,removePlatformAdmin:removeAdmin});
-      await qc.invalidateQueries({queryKey:['workspaces']});await qc.invalidateQueries({queryKey:['my-business']});
-      toast.success('Business assignment saved. The user dashboard refreshes within 15 seconds or on returning to the app.');onSaved();onClose();
+      void qc.invalidateQueries({queryKey:['workspaces']});void qc.invalidateQueries({queryKey:['my-business']});void qc.invalidateQueries({queryKey:['admin-role-context',user.id]});
+      toast.success('Business assignment saved. Open dashboards are refreshing automatically.');onSaved();onClose();
     }catch(err){toast.error(errorText(err));}finally{setBusy(false);}}}>
       <div className="min-h-0 overflow-y-auto p-4 space-y-4">
         <p className="text-xs text-slate-500">Dashboard access is assigned per business. Changing this assignment does not change roles in other businesses. Staff role changes apply the selected role’s default access profile and clear stale branch overrides.</p>

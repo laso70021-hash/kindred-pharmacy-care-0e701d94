@@ -1,0 +1,34 @@
+import postgres from 'postgres';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+if(process.env.CLOUDHIKE_AUTH_DEVELOPMENT!=='1')throw Error('Development only');
+const db=postgres(process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL,{max:1,prepare:false,connect_timeout:15,onnotice(){},connection:{statement_timeout:30000}});
+const rollback=Error('ROLLBACK_FIXTURES');let checks=0;
+try{await db.begin(async tx=>{
+ const [marker]=await tx`select runtime_environment from afyadawa_primary.workspace_state where singleton`;assert.equal(marker.runtime_environment,'development');
+ await tx`select set_config('afyadawa.rpc_definer','on',true)`;
+ const [admin]=await tx`select user_id from public.user_roles where role='super_admin' limit 1`;
+ const [plan]=await tx`select id,slug from public.subscription_plans where is_active is not false and price_tzs_monthly>0 order by display_order limit 1`;
+ const user=randomUUID(),business=randomUUID(),ends=new Date(Date.now()+3600000).toISOString();
+ await tx`select set_config('request.jwt.claim.sub',${admin.user_id},true),set_config('request.jwt.claim.role','authenticated',true)`;
+ await tx`insert into auth.users(id,email,created_at,updated_at,email_confirmed_at) values(${user},${'trial-'+user+'@example.invalid'},now(),now(),now())`;
+ await tx`insert into public.profiles(id,email,full_name) values(${user},${'trial-'+user+'@example.invalid'},'Rollback trial owner')`;
+ await tx`insert into public.pharmacies(id,name,owner_id,plan_id,status,trial_ends_at,billing_choice,business_type) values(${business},'Rollback trial business',${user},${plan.id},'trial',${ends},'trial','supplier')`;
+ await tx`select set_config('request.jwt.claim.sub',${user},true),set_config('afyadawa.rpc_definer','off',true)`;
+ const [before]=await tx`select status,trial_ends_at,plan_id from pharmacies where id=${business}`;assert.equal(before.status,'trial');checks++;
+ const [quote]=await tx`select public.subscription_checkout_quote(${business},${plan.slug},12) q`;assert.ok(Number(quote.q.amount)>0);checks++;
+ const path=user+'/'+randomUUID()+'.pdf';
+ await tx`insert into afyadawa_primary.file_links(bucket,path,object_key,owner_id,sha256,size) values('payment-receipts',${path},${'rollback/'+path},${user},${'0'.repeat(64)},1)`;
+ const [payment]=await tx`select public.submit_subscription_checkout(${business},${plan.slug},12,'mpesa','ROLLBACK-ONLY',${path},${quote.q.amount}) id`;assert.ok(payment.id);checks++;
+ const [after]=await tx`select status,trial_ends_at,plan_id,public.pharmacy_is_current(id) current,public.can_write_pharmacy(id,array[]::public.user_role[]) writable from pharmacies where id=${business}`;
+ assert.equal(after.status,'trial');assert.equal(after.trial_ends_at.getTime(),before.trial_ends_at.getTime());assert.equal(after.plan_id,before.plan_id);checks+=3;
+ assert.equal(after.current,true);assert.equal(after.writable,true);checks+=2;
+ const [proof]=await tx`select status from public.subscription_payments where id=${payment.id}`;assert.equal(proof.status,'pending');checks++;
+ await tx`select set_config('afyadawa.rpc_definer','on',true),set_config('request.jwt.claim.sub',${admin.user_id},true)`;
+ await tx`update pharmacies set trial_ends_at=now()-interval '1 second' where id=${business}`;
+ await tx`select set_config('afyadawa.rpc_definer','off',true),set_config('request.jwt.claim.sub',${user},true)`;
+ const [expired]=await tx`select id,public.pharmacy_is_current(id) current,public.can_write_pharmacy(id,array[]::public.user_role[]) writable from pharmacies where id=${business}`;
+ assert.equal(expired.id,business);assert.equal(expired.current,false);assert.equal(expired.writable,false);checks+=3;
+ const [access]=await tx`select public.business_access_snapshot(${business}) a`;assert.ok(access.a);checks++;
+ console.log(JSON.stringify({passed:checks,paymentRemainsPending:true,trialContinues:true,expiredDashboardReadable:true,expiredWritesDenied:true,allFixturesRolledBack:true}));throw rollback;
+});}catch(e){if(e!==rollback){console.error({code:e.code,message:e.message,where:e.where});process.exitCode=1;}}finally{await db.end({timeout:2});}

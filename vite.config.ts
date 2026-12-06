@@ -1,3 +1,4 @@
+import type { NitroConfig } from "nitro/types";
 import { VitePWA } from "vite-plugin-pwa";
 // @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
 // or the app will break with duplicate plugins:
@@ -12,6 +13,7 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   vite: {
+    server: { watch: { ignored: ["**/tmp/**", "**/.local-stock/**"] } },
     plugins: [
       VitePWA({
         registerType: "prompt",
@@ -44,7 +46,16 @@ export default defineConfig({
             url,
             revision: process.env["VERCEL_GIT_COMMIT_SHA"] || String(Date.now()),
           })),
-          globPatterns: ["**/*.{js,css,woff2,png,jpg,svg,ico,webmanifest}", "offline.html"],
+          globPatterns: [
+            "**/*.{js,css,woff2,png,jpg,svg,ico,webmanifest,mp3,webp,avif}",
+            "offline.html",
+          ],
+          globIgnores: [
+            "**/brand/hero-pharmacist.png",
+            "**/brand/storefront.png",
+            "**/brand/laptop_dashboard.png",
+            "**/brand/hero_storefront.png",
+          ],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -79,13 +90,20 @@ export default defineConfig({
       }),
     ],
   },
-  // On Netlify builds, target Netlify (static assets in dist/, SSR as a Netlify Function).
-  // On Vercel builds (VERCEL=1 is set by Vercel), emit the Vercel Build Output API
-  // format (.vercel/output) so SSR runs as a Vercel Function.
-  // Lovable's own builds ignore this and keep their Cloudflare target.
-  ...(process.env["NETLIFY"] ? { nitro: { preset: "netlify" } } : {}),
-  ...(process.env["VERCEL"] ? { nitro: { preset: "vercel" } } : {}),
-  ...(process.env["LOCAL_PREVIEW"] === '1' ? { nitro: { preset: 'node-server' } } : {}),
+  nitro: {
+    ...(process.env["NETLIFY"] ? { preset: "netlify" } : {}),
+    ...(process.env["VERCEL"] ? { preset: "vercel" } : {}),
+    ...(process.env["LOCAL_PREVIEW"] === "1" ? { preset: "node-server" } : {}),
+    ...({
+      routeRules: {
+        "/assets/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+        "/brand/**": {
+          headers: { "cache-control": "public, max-age=86400, stale-while-revalidate=604800" },
+        },
+        "/api/**": { headers: { "cache-control": "no-store" } },
+      },
+    } satisfies Pick<NitroConfig, "routeRules">),
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
