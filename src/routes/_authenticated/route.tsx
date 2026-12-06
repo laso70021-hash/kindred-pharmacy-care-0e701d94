@@ -14,27 +14,27 @@ export const Route = createFileRoute("/_authenticated")({
       if (saved) return { user: saved.user };
       throw redirect({ to: "/auth" });
     }
+    const recoverNetworkFailure = async () => {
+      const status = await continuityRequest<{ backend: string; enabled: boolean }>("status").catch(
+        () => null,
+      );
+      if (status?.enabled) throw redirect({ to: "/continuity" });
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (!sessionError && sessionData.session) return { user: sessionData.session.user };
+      if (sessionError && !isNetworkFailure(sessionError)) throw redirect({ to: "/auth" });
+      const saved = await readOfflineIdentity().catch(() => null);
+      if (saved) return { user: saved.user };
+      throw redirect({ to: "/auth" });
+    };
     let result: Awaited<ReturnType<typeof supabase.auth.getUser>>;
     try {
       result = await authRequest(supabase.auth.getUser(), 6000);
-    } catch {
-      const status = await continuityRequest<{ backend: string; enabled: boolean }>("status").catch(
-        () => null,
-      );
-      if (status?.enabled) throw redirect({ to: "/continuity" });
+    } catch (error) {
+      if (isNetworkFailure(error)) return recoverNetworkFailure();
       throw redirect({ to: "/auth" });
     }
     const { data, error } = result;
-    if (error && isNetworkFailure(error)) {
-      const status = await continuityRequest<{ backend: string; enabled: boolean }>("status").catch(
-        () => null,
-      );
-      if (status?.enabled) throw redirect({ to: "/continuity" });
-    }
-    if (error && isNetworkFailure(error)) {
-      const saved = await readOfflineIdentity().catch(() => null);
-      if (saved) return { user: saved.user };
-    }
+    if (error && isNetworkFailure(error)) return recoverNetworkFailure();
     if (!data.user) {
       const path = window.location.pathname + window.location.search + window.location.hash;
       if (isShiftReportPath(path)) sessionStorage.setItem("afyadawa-shift-return", path);
