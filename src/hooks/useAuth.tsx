@@ -15,6 +15,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { preferredDashboardAfterChange, type DashboardRoleStamp } from "@/lib/dashboard-roles";
 import { ShiftService } from "@/lib/shift-service";
 const ShiftSignOutPrompt = lazy(() =>
@@ -285,12 +286,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await queryClient.cancelQueries();
     queryClient.clear();
     await clearOfflineIdentity(user?.id).catch(() => {});
-    await fetch("/api/continuity", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "logout", scope: "global" }),
-      signal: AbortSignal.timeout(4000),
-    }).catch(() => {});
+    await fetchWithTimeout(
+      "/api/continuity",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout", scope: "global" }),
+      },
+      4000,
+    ).catch(() => {});
     if (user?.id) localStorage.removeItem(`afyadawa:continuity:prepared:${user.id}`);
     await supabase.auth.signOut({ scope: navigator.onLine ? "global" : "local" });
     setUser(null);

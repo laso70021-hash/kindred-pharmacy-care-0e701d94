@@ -3,6 +3,7 @@ import { offlineOperations, patchOfflineOperation, type OfflineOperation } from 
 import { continuityRequest, isContinuityOperation } from "./continuity";
 import { authRequest } from "./auth-request";
 import { readOfflineIdentity } from "./offline-auth";
+import { withTimeoutSignal } from "./fetch-with-timeout";
 const running = new Map<string, Promise<void>>();
 export const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError ||
@@ -107,21 +108,23 @@ export function syncOfflineOperations(userId: string) {
           });
         return result;
       }
-      const { data, error } = await (supabase.rpc as any)("sync_offline_operation_v2", {
-        _id: operation.id,
-        _pharmacy: operation.pharmacyId,
-        _branch: operation.branchId,
-        _kind: operation.kind,
-        _payload: operation.payload,
-        _captured_at: operation.capturedAt,
-      }).abortSignal(AbortSignal.timeout(25000));
-      if (error) throw error;
-      if (data?.status === "rejected")
-        throw Object.assign(new Error(String(data.message ?? "Sale rejected")), {
-          code: String(data.code ?? "P0001"),
-          confirmedRejected: true,
-        });
-      return data as { id: string; synced_at: string };
+      return withTimeoutSignal(25000, async (signal) => {
+        const { data, error } = await (supabase.rpc as any)("sync_offline_operation_v2", {
+          _id: operation.id,
+          _pharmacy: operation.pharmacyId,
+          _branch: operation.branchId,
+          _kind: operation.kind,
+          _payload: operation.payload,
+          _captured_at: operation.capturedAt,
+        }).abortSignal(signal);
+        if (error) throw error;
+        if (data?.status === "rejected")
+          throw Object.assign(new Error(String(data.message ?? "Sale rejected")), {
+            code: String(data.code ?? "P0001"),
+            confirmedRejected: true,
+          });
+        return data as { id: string; synced_at: string };
+      });
     },
   }).finally(() => running.delete(userId));
   running.set(userId, job);
