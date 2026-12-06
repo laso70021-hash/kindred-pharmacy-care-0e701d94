@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 
 /** v8 UUIDs cannot have been submitted by retired direct-to-Supabase clients. */
 export function continuityOperationId() {
@@ -67,16 +68,19 @@ export async function continuityRequest<T>(
   input: object = {},
   token?: string,
 ): Promise<T> {
-  const response = await fetch("/api/continuity", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  const response = await fetchWithTimeout(
+    "/api/continuity",
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ action, ...input }),
     },
-    body: JSON.stringify({ action, ...input }),
-    signal: AbortSignal.timeout(action === "login" ? 90_000 : 25_000),
-  }).catch((error: unknown) => {
+    action === "login" ? 90_000 : 25_000,
+  ).catch((error: unknown) => {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
       throw new Error(
         action === "login"
