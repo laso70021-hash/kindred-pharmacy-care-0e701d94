@@ -19,7 +19,7 @@ import { PlanFeatureGate } from './PlanFeatureGate';
 const RecordsTab = lazy(() => import('./RecordsTab').then(m => ({default:m.RecordsTab})));
 const AIReportsTab = lazy(() => import('./AIReportsTab').then(m => ({default:m.AIReportsTab})));
 const SalesReportsTab = lazy(() => import('./SalesReportsTab').then(m => ({default:m.SalesReportsTab})));
-const ImportsTab = lazy(() => import('./ImportsTab').then(m => ({default:m.ImportsTab})));
+const ImportsTab = lazy(() => import('./BulkImportTab').then(m => ({default:m.BulkImportTab})));
 import { BRAND } from '@/lib/brand';
 import { useAuth } from '@/hooks/useAuth';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';

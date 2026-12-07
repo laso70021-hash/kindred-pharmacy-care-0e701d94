@@ -41,3 +41,5 @@ into Production and redeploy. Keep it out of Git. The previous email transport
 remains a temporary fallback until these settings are present.
 
 The branch isolation and configurable staff-access implementation is documented in [the access audit](docs/branch-access-audit.md). Its database regression suite is `cloudhike/tests/branch-access.sql`; it runs in a transaction and rolls back its isolated fixtures.
+
+See [bulk product import](docs/bulk-import.md) for pharmacy and supplier import setup, receipt review and verification.

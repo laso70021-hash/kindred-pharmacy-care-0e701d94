@@ -7,6 +7,8 @@ const source = parseEnv(await readFile(".env.local", "utf8"));
 const production = parseEnv(await readFile(".env.cloudhike.production.source", "utf8"));
 source.CLOUDHIKE_AUTH_URL = production.AUTH_URL;
 source.CLOUDHIKE_AUTH_PUBLISHABLE_KEY = production.AUTH_PUBLISHABLE_KEY;
+source.JOBS_API_URL = production.JOBS_API_URL;
+source.JOBS_API_KEY = production.JOBS_API_KEY;
 source.EMAIL_API_URL = production.EMAIL_API_URL;
 source.EMAIL_API_KEY = production.EMAIL_API_KEY;
 assert.ok([production.DATABASE_URL, production.DIRECT_URL].includes(source.CLOUDHIKE_DATABASE_URL));
@@ -56,7 +58,7 @@ const values = {
   VITE_PERFORMANCE_SAMPLE_RATE: source.VITE_PERFORMANCE_SAMPLE_RATE ?? "0.1",
   PERFORMANCE_LOG_ENABLED: "0",
 };
-for (const key of ["CLOUDHIKE_VAPID_PUBLIC_KEY", "RESEND_API_KEY"]) if (source[key]) values[key] = source[key];
+for (const key of ["CLOUDHIKE_VAPID_PUBLIC_KEY", "RESEND_API_KEY","JOBS_API_URL","JOBS_API_KEY","GOOGLE_SHEETS_CLIENT_ID","GOOGLE_SHEETS_CLIENT_SECRET","BULK_IMPORT_SCAN_URL","BULK_IMPORT_SCAN_TOKEN","OPENROUTER_MODEL"]) if (source[key]) values[key] = source[key];
 const output =
   "# PRIVATE: import into Vercel Production, then redeploy. Never commit.\n# Application credentials copied from .env.local; managed Auth settings from this CloudHike production project.\n# Google credentials remain managed in CloudHike Auth Providers.\n# CloudHike Auth must allow return to https://kindred-pharmacy-care-0e701d94.vercel.app\n\n" +
   Object.entries(values)

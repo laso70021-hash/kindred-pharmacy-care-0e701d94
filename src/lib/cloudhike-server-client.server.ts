@@ -8,9 +8,10 @@ import { executeCloudQuery } from "./cloudhike-query.server";
 import { nativeStorage } from "./cloudhike-storage.server";
 import { nativeWorkerIdentity } from "./cloudhike-worker.server";
 
-export async function nativeRequestIdentity(request = getRequest()) {
+export async function nativeRequestIdentity(request?: Request) {
   const worker = nativeWorkerIdentity();
   if (worker) return worker;
+  request ??= getRequest();
   const runtime = primaryRuntime(request);
   const actor = await runtime.sessions.authenticate(primarySessionToken(request));
   return { runtime, actor };

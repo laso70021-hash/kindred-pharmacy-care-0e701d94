@@ -1,5 +1,5 @@
 /** All platform AI goes through OpenRouter with one model. Server-only. */
-export const AI_MODEL = "openai/gpt-5.6-terra";
+export const AI_MODEL = process.env["OPENROUTER_MODEL"]?.trim() || "openai/gpt-5.6-terra";
 
 export class GatewayError extends Error {
   code: string;
@@ -31,6 +31,7 @@ export type ResponseRequest = {
   input: string | Msg[];
   text?: { format: Format };
   maxOutputTokens?: number;
+  temperature?: 0;
 };
 type OutputContent = { type: "output_text"; text: string } | { type: "refusal"; refusal: string };
 export type ResponseResult = {
@@ -77,6 +78,7 @@ export async function generateResponse(req: ResponseRequest): Promise<ResponseRe
     signal: AbortSignal.timeout(90000),
     body: JSON.stringify({
       model: AI_MODEL,
+      ...(req.temperature === 0 ? {temperature:0} : {}),
       messages,
       max_tokens: Math.min(12000, Math.max(1, Math.floor(req.maxOutputTokens ?? 4096))),
       ...(response_format ? { response_format } : {}),

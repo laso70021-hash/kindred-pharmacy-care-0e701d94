@@ -23,8 +23,11 @@ import { Route as ApiCloudhikeWorkspaceRouteImport } from './routes/api/cloudhik
 import { Route as ApiPerformanceRouteImport } from './routes/api/performance'
 import { Route as TrackIdRouteImport } from './routes/track/$id'
 import { Route as ApiCloudhikeAuthGoogleCallbackRouteImport } from './routes/api/cloudhike-auth.google-callback'
+import { Route as ApiImportsProgressRouteImport } from './routes/api/imports.progress'
+import { Route as ApiImportsWorkerRouteImport } from './routes/api/imports.worker'
 import { Route as ApiPublicAiReportsRouteImport } from './routes/api/public/ai-reports'
 import { Route as ApiPublicPlansRouteImport } from './routes/api/public/plans'
+import { Route as ApiImportsGoogleCallbackRouteImport } from './routes/api/imports.google.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -97,6 +100,16 @@ const ApiCloudhikeAuthGoogleCallbackRoute =
     path: '/google-callback',
     getParentRoute: () => ApiCloudhikeAuthRoute,
   } as any)
+const ApiImportsProgressRoute = ApiImportsProgressRouteImport.update({
+  id: '/api/imports/progress',
+  path: '/api/imports/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiImportsWorkerRoute = ApiImportsWorkerRouteImport.update({
+  id: '/api/imports/worker',
+  path: '/api/imports/worker',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAiReportsRoute = ApiPublicAiReportsRouteImport.update({
   id: '/api/public/ai-reports',
   path: '/api/public/ai-reports',
@@ -107,6 +120,12 @@ const ApiPublicPlansRoute = ApiPublicPlansRouteImport.update({
   path: '/api/public/plans',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiImportsGoogleCallbackRoute =
+  ApiImportsGoogleCallbackRouteImport.update({
+    id: '/api/imports/google/callback',
+    path: '/api/imports/google/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -122,8 +141,11 @@ export interface FileRoutesByFullPath {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/imports/progress': typeof ApiImportsProgressRoute
+  '/api/imports/worker': typeof ApiImportsWorkerRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
+  '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -139,8 +161,11 @@ export interface FileRoutesByTo {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/imports/progress': typeof ApiImportsProgressRoute
+  '/api/imports/worker': typeof ApiImportsWorkerRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
+  '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -158,8 +183,11 @@ export interface FileRoutesById {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/imports/progress': typeof ApiImportsProgressRoute
+  '/api/imports/worker': typeof ApiImportsWorkerRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
+  '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -177,8 +205,11 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/imports/progress'
+    | '/api/imports/worker'
     | '/api/public/ai-reports'
     | '/api/public/plans'
+    | '/api/imports/google/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -194,8 +225,11 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/imports/progress'
+    | '/api/imports/worker'
     | '/api/public/ai-reports'
     | '/api/public/plans'
+    | '/api/imports/google/callback'
   id:
     | '__root__'
     | '/'
@@ -212,8 +246,11 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/imports/progress'
+    | '/api/imports/worker'
     | '/api/public/ai-reports'
     | '/api/public/plans'
+    | '/api/imports/google/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -227,8 +264,11 @@ export interface RootRouteChildren {
   ApiCloudhikeWorkspaceRoute: typeof ApiCloudhikeWorkspaceRoute
   ApiPerformanceRoute: typeof ApiPerformanceRoute
   TrackIdRoute: typeof TrackIdRoute
+  ApiImportsProgressRoute: typeof ApiImportsProgressRoute
+  ApiImportsWorkerRoute: typeof ApiImportsWorkerRoute
   ApiPublicAiReportsRoute: typeof ApiPublicAiReportsRoute
   ApiPublicPlansRoute: typeof ApiPublicPlansRoute
+  ApiImportsGoogleCallbackRoute: typeof ApiImportsGoogleCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -331,6 +371,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCloudhikeAuthGoogleCallbackRouteImport
       parentRoute: typeof ApiCloudhikeAuthRoute
     }
+    '/api/imports/progress': {
+      id: '/api/imports/progress'
+      path: '/api/imports/progress'
+      fullPath: '/api/imports/progress'
+      preLoaderRoute: typeof ApiImportsProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/imports/worker': {
+      id: '/api/imports/worker'
+      path: '/api/imports/worker'
+      fullPath: '/api/imports/worker'
+      preLoaderRoute: typeof ApiImportsWorkerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ai-reports': {
       id: '/api/public/ai-reports'
       path: '/api/public/ai-reports'
@@ -343,6 +397,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/plans'
       fullPath: '/api/public/plans'
       preLoaderRoute: typeof ApiPublicPlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/imports/google/callback': {
+      id: '/api/imports/google/callback'
+      path: '/api/imports/google/callback'
+      fullPath: '/api/imports/google/callback'
+      preLoaderRoute: typeof ApiImportsGoogleCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -385,8 +446,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCloudhikeWorkspaceRoute: ApiCloudhikeWorkspaceRoute,
   ApiPerformanceRoute: ApiPerformanceRoute,
   TrackIdRoute: TrackIdRoute,
+  ApiImportsProgressRoute: ApiImportsProgressRoute,
+  ApiImportsWorkerRoute: ApiImportsWorkerRoute,
   ApiPublicAiReportsRoute: ApiPublicAiReportsRoute,
   ApiPublicPlansRoute: ApiPublicPlansRoute,
+  ApiImportsGoogleCallbackRoute: ApiImportsGoogleCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

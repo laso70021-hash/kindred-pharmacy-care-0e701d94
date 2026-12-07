@@ -1,0 +1,18 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    volumes:
+      - definitions:/var/lib/clamav
+  scanner:
+    image: python:3.13-alpine
+    command: python /app/server.py
+    volumes:
+      - ./server.py:/app/server.py:ro
+    environment:
+      BULK_IMPORT_SCAN_TOKEN: ${BULK_IMPORT_SCAN_TOKEN:?Set a private scanner token}
+    ports:
+      - 127.0.0.1:8089:8089
+    depends_on:
+      - clamav
+volumes:
+  definitions:
