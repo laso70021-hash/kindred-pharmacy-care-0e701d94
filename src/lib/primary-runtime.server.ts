@@ -4,7 +4,7 @@ import { createPrimarySessions } from "./primary-session.server";
 import { createPrimaryGoogle } from "./primary-google.server";
 import { createPrimaryPermissions } from "./primary-permissions.server";
 import { nativeStaffInvitations } from "./native-staff-invitations.server";
-import { sendAppEmail } from "./resend.server";
+import { sendAppEmail } from "./cloudhike-email.server";
 import { nativeAccounts } from "./native-accounts.server";
 import { primaryConnectionParameters } from "./primary-database-options";
 import { createCloudhikeGoogle } from "./cloudhike-google.server";

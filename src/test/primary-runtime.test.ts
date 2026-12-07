@@ -10,7 +10,7 @@ vi.mock("@/lib/primary-google.server", () => ({ createPrimaryGoogle: vi.fn() }))
 vi.mock("@/lib/primary-permissions.server", () => ({ createPrimaryPermissions: vi.fn() }));
 vi.mock("@/lib/native-accounts.server", () => ({ nativeAccounts: vi.fn() }));
 vi.mock("@/lib/native-staff-invitations.server", () => ({ nativeStaffInvitations: vi.fn() }));
-vi.mock("@/lib/resend.server", () => ({ sendAppEmail: vi.fn() }));
+vi.mock("@/lib/cloudhike-email.server", () => ({ sendAppEmail: vi.fn() }));
 import { primaryRuntime } from "@/lib/primary-runtime.server";
 
 beforeEach(() => {

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sendAppEmail } from "@/lib/resend.server";
+import { sendAppEmail } from "@/lib/cloudhike-email.server";
 const request = vi.fn();
 beforeEach(() => {
   vi.stubEnv("EMAIL_API_URL", "https://email.example.test/api");
   vi.stubEnv("EMAIL_API_KEY", "private-test-key");
   vi.stubEnv("EMAIL_FROM", "");
-  vi.stubEnv("RESEND_API_KEY", "legacy-test-key");
   vi.stubGlobal("fetch", request);
   request.mockReset();
 });
@@ -27,6 +26,7 @@ it("routes all shared transactional emails to CloudHike using server-only creden
   expect(request).toHaveBeenCalledOnce();
   const [url, options] = request.mock.calls[0]!;
   expect(url).toBe("https://email.example.test/api/send");
+  expect(options.headers["Idempotency-Key"]).toBe("message-key");
   expect(options.headers["x-api-key"]).toBe("private-test-key");
   expect(JSON.parse(options.body)).toMatchObject({
     to: "recipient@example.test",
@@ -36,6 +36,16 @@ it("routes all shared transactional emails to CloudHike using server-only creden
     html: "<p>HTML</p>",
   });
   expect(options.body).not.toContain("private-test-key");
+});
+it.each([
+  ["previous-project@cloudhike.dev", undefined],
+  ["support@pharmacy.example", "support@pharmacy.example"],
+])("selects the reset email sender for %s", async (setting, expected) => {
+  vi.stubEnv("EMAIL_FROM", setting);
+  request.mockResolvedValue(Response.json({ results: [{ id: "delivery", status: "queued" }] }));
+  await sendAppEmail("user@example.test", "Reset your Afyadawa password", "Reset link", "reset-key");
+  expect(JSON.parse(request.mock.calls[0]![1].body).from).toBe(expected);
+  expect(request).toHaveBeenCalledOnce();
 });
 it("does not silently use another provider when CloudHike configuration is partial", async () => {
   vi.stubEnv("EMAIL_API_KEY", "");
@@ -55,10 +65,11 @@ it("does not call uncertain or rejected provider responses successful", async ()
     "did not confirm",
   );
 });
-it("preserves existing production email delivery before the new environment is imported", async () => {
+it("requires CloudHike credentials for delivery", async () => {
   vi.stubEnv("EMAIL_API_URL", "");
   vi.stubEnv("EMAIL_API_KEY", "");
-  request.mockResolvedValue(Response.json({ id: "legacy-delivery" }));
-  await sendAppEmail("a@example.test", "Subject", "Text", "key");
-  expect(request.mock.calls[0]![0]).toBe("https://api.resend.com/emails");
+  await expect(sendAppEmail("a@example.test", "Subject", "Text", "key")).rejects.toThrow(
+    "incomplete",
+  );
+  expect(request).not.toHaveBeenCalled();
 });
