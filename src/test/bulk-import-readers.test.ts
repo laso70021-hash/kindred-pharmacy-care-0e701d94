@@ -39,3 +39,26 @@ it("rejects mismatched binary formats and a missing or negative scanner verdict"
   );
   await expect(scanBulkFile(bytes)).rejects.toThrow("security scan");
 });
+it("reads real PDF stock text, renders a thin page and normalizes a phone image", async () => {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF();
+  doc.text(
+    "Stock list: disposable goods and accessories for warehouse receiving. Original product names and purchase prices.",
+    10,
+    15,
+  );
+  doc.text("Stock A1   24   120", 10, 35);
+  doc.addPage();
+  doc.text("Stock A2", 10, 10);
+  const images: Uint8Array[] = [];
+  const save = async (bytes: Uint8Array, ref: string) => {
+    images.push(bytes);
+    return ref;
+  };
+  const parsed = await parseBulkFile(new Uint8Array(doc.output("arraybuffer")), "paper.pdf", save);
+  expect(parsed.sources.some((s) => s.text.includes("Stock A1"))).toBe(true);
+  expect(parsed.sources.some((s) => s.imagePath)).toBe(true);
+  expect(images[0]![0]).toBe(255);
+  const image = await parseBulkFile(images[0]!, "phone.jpg", save);
+  expect(image.sources[0]?.imagePath).toBeTruthy();
+}, 30000);

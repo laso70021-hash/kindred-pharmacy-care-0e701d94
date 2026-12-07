@@ -39,8 +39,10 @@ export async function commitBulkImport(context: BulkContext, id: string) {
       throw new Error("This import is not ready to commit");
     await tx`select pg_advisory_xact_lock(hashtext(${job.pharmacy_id + "bulk-commit"}))`;
     if (job.fingerprint) {
+      await tx`select set_config('afyadawa.rpc_definer','on',true)`;
       const [previous] =
         await tx`select id from public.bulk_import_jobs where pharmacy_id=${job.pharmacy_id}::uuid and branch_id=${job.branch_id}::uuid and fingerprint=${job.fingerprint} and id<>${id}::uuid and committed_at is not null and undone_at is null limit 1`;
+      await tx`select set_config('afyadawa.rpc_definer','off',true)`;
       if (previous)
         throw new Error(
           "This file has already been imported into this branch. Open its history instead.",
@@ -76,7 +78,7 @@ export async function commitBulkImport(context: BulkContext, id: string) {
         (row.mode === "update_stock" &&
           (!match.product || match.product.id !== row.existing_product_id))
       ) {
-        await tx`update public.bulk_import_rows set mode='unresolved',errors_json='{"name":"Product catalog changed. Review the match again."}'::jsonb where id=${row.id}::uuid`;
+        await tx`update public.bulk_import_rows set mode='unresolved',existing_product_id=${match.product?.id ?? null}::uuid,match_label=${match.product?.name ?? "Review possible matches"},errors_json='{"name":"Product catalog changed. Review the match again."}'::jsonb where id=${row.id}::uuid`;
         failed++;
         continue;
       }

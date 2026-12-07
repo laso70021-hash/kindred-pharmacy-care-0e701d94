@@ -123,7 +123,8 @@ export const bulkImportCommand = createServerFn({ method: "POST" })
         await (await import("./bulk-import-storage.server")).finishBulkUpload(ctx, data.id);
         if (await (await import("./bulk-import-jobs.server")).queueBulk(ctx, data.id))
           return JSON.stringify("queued");
-        await (await import("./bulk-import-process.server")).processBulkDocument(ctx, data.id);
+        if (await (await import("./bulk-import-process.server")).processBulkDocument(ctx, data.id))
+          return JSON.stringify("continue");
         break;
       case "enrich":
         return JSON.stringify(

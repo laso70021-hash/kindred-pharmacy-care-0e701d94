@@ -61,7 +61,10 @@ export async function importDelivery(request: Request) {
   return withImportWorker(runtime, actor, async () => {
     const ctx = { runtime, actor };
     const job = await bulkTx(ctx, (tx) => ownBulkJob(tx, body.jobId, true), true);
-    if (job.status === "queued") await processBulkDocument(ctx, job.id);
+    if (job.status === "queued" && (await processBulkDocument(ctx, job.id))) {
+      await queueBulk(ctx, job.id);
+      return Response.json({ ok: true });
+    }
     if (await processBulkEnrichment(ctx, job.id)) await queueBulk(ctx, job.id);
     return Response.json({ ok: true });
   });

@@ -3,6 +3,9 @@ import {
   BULK_KEYS,
   BULK_LIMITS,
   bulkRowErrors,
+  learnedMarkup,
+  learnedQuantity,
+  suggestedSellingPrice,
   mappedBulkRow,
   normalizeBulkValue,
   emptyBulkValues,
@@ -61,8 +64,7 @@ export async function stageBulkSheet(
     );
     Object.assign(meta, sheet.cellEvidence?.[index]);
     const match = matchBulkProduct(values, refs.products);
-    const identity =
-      values.barcode || values.sku || `${values.name}|${values.strength}|${values.dosage_form}`;
+    const identity = JSON.stringify(BULK_KEYS.map((field) => values[field].trim()));
     const duplicate = !!values.name.trim() && seen.has(identity.toLowerCase());
     seen.add(identity.toLowerCase());
     const mode = duplicate ? "skip" : match.kind === "none" ? "new" : "unresolved";
@@ -98,6 +100,13 @@ export async function createBulkJob(
 ) {
   return bulkTx(context, async (tx) => {
     await authorizeBulk(tx, input.pharmacyId, input.branchId);
+    if (
+      input.kind === "upload" &&
+      (!process.env["BULK_IMPORT_SCAN_URL"] || !process.env["BULK_IMPORT_SCAN_TOKEN"])
+    )
+      throw new Error(
+        "File uploads need the platform scanner. Use Paste text or Blank sheet while the administrator connects it.",
+      );
     await tx`select pg_advisory_xact_lock(hashtext(${input.pharmacyId + "bulk-rate"}))`;
     const [rate] =
       await tx`select count(*)::int n from public.bulk_import_jobs where pharmacy_id=${input.pharmacyId}::uuid and created_at>now()-interval '1 hour'`;
@@ -196,6 +205,11 @@ export async function editBulkRows(
     if (!["review", "partial"].includes(job.status))
       throw new Error("Wait until the document is ready for review");
     const refs = await importReferences(tx, job.pharmacy_id, job.branch_id);
+    const examples = edits.some((e) => e.bulk)
+      ? ((await tx`select values_json,meta_json from public.bulk_import_rows where job_id=${id}::uuid and sheet_name=${job.selected_sheet} and status='review'`) as unknown as BulkRow[])
+      : [];
+    const markup = learnedMarkup(examples),
+      quantity = learnedQuantity(examples);
     const [count] =
       await tx`select count(*)::int n,max(row_index)::int last from public.bulk_import_rows where job_id=${id}::uuid and sheet_name=${job.selected_sheet}`;
     let next = Number(count?.["last"] ?? -1) + 1;
@@ -215,7 +229,17 @@ export async function editBulkRows(
         if (edit.values[key] === undefined) continue;
         values[key] = normalizeBulkValue(key, edit.values[key]);
         meta[key] = {
-          source: edit.bulk ? "user_bulk" : "user",
+          source: edit.bulk
+            ? !row?.values_json[key] &&
+              (meta[key]?.suggestion === values[key] ||
+                (key === "quantity" && quantity === values[key]) ||
+                (key === "selling_price" &&
+                  markup !== null &&
+                  values.cost_price !== "" &&
+                  String(suggestedSellingPrice(Number(values.cost_price), markup)) === values[key]))
+              ? "ai"
+              : "user_bulk"
+            : "user",
           original: meta[key]?.original ?? row?.values_json[key] ?? null,
           confidence: 1,
         };
@@ -252,7 +276,7 @@ export async function bulkHistory(context: BulkContext, pid: string, branch: str
     async (tx) => {
       await authorizeBulk(tx, pid, branch, false);
       const rows =
-        await tx`select * from public.bulk_import_jobs where pharmacy_id=${pid}::uuid and branch_id=${branch}::uuid order by created_at desc limit 50`;
+        await tx`select id,pharmacy_id,branch_id,created_by,file_name,file_type,status,step,progress,revision,selected_sheet,sheet_names,summary_json,warnings_json,error_message,created_at,committed_at,undone_at,scan_status from public.bulk_import_jobs where pharmacy_id=${pid}::uuid and branch_id=${branch}::uuid and public.can_access_bulk_import(id,false) order by created_at desc limit 50`;
       return rows.map((row) => publicBulkJob(row as never));
     },
     true,

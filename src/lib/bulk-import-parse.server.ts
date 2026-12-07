@@ -111,6 +111,7 @@ export async function scanBulkFile(bytes: Uint8Array) {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" },
     body: Buffer.from(bytes),
+    redirect: "error",
     signal: AbortSignal.timeout(90000),
   });
   if (!response.ok)

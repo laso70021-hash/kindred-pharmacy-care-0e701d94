@@ -123,21 +123,31 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
   });
 
   const [progress, setProgress] = useState("");
-  const status = review.data?.job.status;
+  const status = review.data?.job.status,
+    step = review.data?.job.step;
   useEffect(() => {
     setProgress("");
-    if (!id || !status || !["uploading", "queued", "processing"].includes(status)) return;
+    if (
+      !id ||
+      !status ||
+      (!["uploading", "queued", "processing"].includes(status) &&
+        !(status === "review" && step === 3))
+    )
+      return;
     const stream = new EventSource("/api/imports/progress?id=" + encodeURIComponent(id));
     stream.onmessage = (event) => {
       const data = JSON.parse(event.data);
       setProgress(data.progress);
-      if (["review", "failed", "partial"].includes(data.status)) {
+      if (
+        (data.status === "review" && data.step === 4) ||
+        ["failed", "partial"].includes(data.status)
+      ) {
         stream.close();
         void cache.invalidateQueries({ queryKey: ["bulk-review", ws.id, branch, id] });
       }
     };
     return () => stream.close();
-  }, [id, status, branch, ws.id, cache]);
+  }, [id, status, step, branch, ws.id, cache]);
   const view = review.data,
     rows = view?.rows.filter((r) => r.status === "review") ?? [];
 
@@ -193,7 +203,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
 
   async function enrich(job: string) {
     while (await api<boolean>({ action: "enrich", id: job })) {
-      setBusy("Matching categories and formsâ€¦");
+      setBusy("Matching categories and forms…");
     }
   }
 
@@ -225,11 +235,15 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
         });
         await api({ action: "part", id: job.id, index: offset / BULK_LIMITS.partBytes, bytes });
       }
-      if ((await api<string | boolean>({ action: "finish", id: job.id })) === "queued") return;
+      let outcome: string | boolean;
+      do {
+        outcome = await api<string | boolean>({ action: "finish", id: job.id });
+      } while (outcome === "continue");
+      if (outcome === "queued") return;
     }
 
     if (kind !== "blank") {
-      setBusy("Fixing names and spellingâ€¦");
+      setBusy("Fixing names and spelling…");
       await enrich(job.id);
     }
   }
@@ -240,7 +254,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
   }
 
   function change(r: BulkRow, k: BulkField, value: string, bulk = false) {
-    void run("Savingâ€¦", async () => {
+    void run("Saving…", async () => {
       await edit([{ id: r.id, revision: r.revision, values: { [k]: value }, bulk }]);
       if (k === "name") await enrich(id);
     });
@@ -264,7 +278,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
       pinned: "left",
       valueGetter: (p) =>
         p.data
-          ? String(p.data.row_index + 1) + " " + (Object.keys(errors(p.data)).length || "âœ“")
+          ? String(p.data.row_index + 1) + " " + (Object.keys(errors(p.data)).length || "✓")
           : "",
     },
     ...fields.map((f): ColDef<BulkRow> => ({
@@ -277,7 +291,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
       valueFormatter: (p) =>
         p.value ||
         (p.data && suggest(p.data, f.key)
-          ? "â†¹ " + suggest(p.data, f.key)
+          ? "↹ " + suggest(p.data, f.key)
           : p.data && errors(p.data)[f.key]
             ? "Required"
             : ""),
@@ -344,7 +358,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
               <button
                 className="btn"
                 key={t}
-                onClick={() => void run("Downloadingâ€¦", () => template(t))}
+                onClick={() => void run("Downloading…", () => template(t))}
               >
                 {t === "csv" ? "CSV" : "Excel"} template
               </button>
@@ -369,7 +383,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
             onDrop={(e) => {
               e.preventDefault();
               const f = e.dataTransfer.files[0];
-              if (f) void run("Reading documentâ€¦", () => start("upload", f));
+              if (f) void run("Reading document…", () => start("upload", f));
             }}
           >
             <div className="dz">
@@ -390,7 +404,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                 </button>
                 <button
                   className="btn"
-                  onClick={() => void run("Opening sheetâ€¦", () => start("blank"))}
+                  onClick={() => void run("Opening sheet…", () => start("blank"))}
                 >
                   Blank sheet
                 </button>
@@ -468,7 +482,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                   <button
                     className="btn pri"
                     disabled={!paste.trim() || !!busy}
-                    onClick={() => void run("Reading documentâ€¦", () => start("paste"))}
+                    onClick={() => void run("Reading document…", () => start("paste"))}
                   >
                     Read with Covlo
                   </button>
@@ -476,7 +490,55 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
               )}
             </div>
             <aside className="side">
-              <h3>Stock receipt review</h3>
+              <h3>Try an example</h3>
+              {["Supplier stock list", "Workbook with 3 sheets", "Filled product template"].map(
+                (title, index) => (
+                  <button
+                    key={title}
+                    className="ex"
+                    onClick={() =>
+                      void run("Downloading example…", async () => {
+                        const x = await import("xlsx"),
+                          book = x.utils.book_new();
+                        const source =
+                          index === 0
+                            ? [
+                                ["Product", "Qty", "Buying price"],
+                                ...Array.from({ length: 18 }, (_, i) => [
+                                  "Example stock item " + (i + 1),
+                                  i % 6 === 0 ? "" : i + 1,
+                                  i === 3 ? "" : 100 + i * 10,
+                                ]),
+                              ]
+                            : [
+                                [...BULK_KEYS],
+                                BULK_KEYS.map(
+                                  (k) =>
+                                    (
+                                      ({
+                                        name: "Example stock item",
+                                        quantity: "3",
+                                        cost_price: "100",
+                                        selling_price: "150",
+                                        category_name: "Replace with your category",
+                                      }) as Record<string, string>
+                                    )[k] ?? "",
+                                ),
+                              ];
+                        for (const tab of index === 1
+                          ? ["Warehouse A", "Warehouse B", "Warehouse C"]
+                          : ["Products"])
+                          x.utils.book_append_sheet(book, x.utils.aoa_to_sheet(source), tab);
+                        x.writeFile(book, title + ".xlsx");
+                      })
+                    }
+                  >
+                    <b>{title}</b>
+                    <small>Download sample workbook</small>
+                  </button>
+                ),
+              )}
+
               <p className="note">
                 Rows with missing batch or expiry details create product records. Their quantities
                 become available after you verify the receipt.
@@ -497,7 +559,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = "";
-                  if (f) void run("Reading documentâ€¦", () => start("upload", f));
+                  if (f) void run("Reading document…", () => start("upload", f));
                 }}
               />
             ))}
@@ -505,8 +567,19 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
         ) : (
           <>
             <div className="bar">
-              <b>{view?.job.file_name ?? "Loading worksheetâ€¦"}</b>
+              <b>{view?.job.file_name ?? "Loading worksheet…"}</b>
               <span className="chip">{view?.job.file_type || view?.job.status}</span>
+              {view && (
+                <span className="chip">
+                  Covlo corrected {corrected.length} rows, filled{" "}
+                  {rows.reduce(
+                    (n, r) =>
+                      n + Object.values(r.meta_json).filter((m) => m?.source === "ai").length,
+                    0,
+                  )}{" "}
+                  cells
+                </span>
+              )}
               <button className="link" disabled={!!busy} onClick={() => setId("")}>
                 Replace file
               </button>
@@ -515,7 +588,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                   aria-label="Worksheet"
                   value={view?.job.selected_sheet}
                   onChange={(e) =>
-                    void run("Opening sheetâ€¦", async () => {
+                    void run("Opening sheet…", async () => {
                       await api({ action: "sheet", id, sheet: e.target.value });
                     })
                   }
@@ -538,7 +611,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
               <>
                 <details className="card map">
                   <summary>
-                    Column mapping Â· {view.mapping.filter((m) => m.target).length} of{" "}
+                    Column mapping · {view.mapping.filter((m) => m.target).length} of{" "}
                     {view.headers.length} columns matched
                   </summary>
                   <div className="mapbody">
@@ -549,7 +622,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                           disabled={!!busy || !!view.job.committed_at}
                           value={m.target ?? ""}
                           onChange={(e) =>
-                            void run("Rebuilding worksheetâ€¦", async () => {
+                            void run("Rebuilding worksheet…", async () => {
                               await api({
                                 action: "map",
                                 id,
@@ -594,13 +667,13 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                       <button
                         className="btn sm"
                         disabled={!!busy}
-                        onClick={() => void run("Adding rowâ€¦", () => edit([{ values: {} }]))}
+                        onClick={() => void run("Adding row…", () => edit([{ values: {} }]))}
                       >
                         Add row
                       </button>
                     </div>
                     <div className="legend">
-                      Filled by Covlo Â· Corrected Â· Needs info Â· â†¹ Tab accepts a suggestion
+                      Filled by Covlo · Corrected · Needs info · ↹ Tab accepts a suggestion
                     </div>
                     <div
                       style={{ height: "min(58vh,540px)", minHeight: 240 }}
@@ -615,7 +688,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                           .replace(/\r/g, "")
                           .replace(/\n$/, "")
                           .split("\n");
-                        void run("Pasting cellsâ€¦", () =>
+                        void run("Pasting cells…", () =>
                           edit(
                             lines.map((s, i) => {
                               const row = shown[focus.rowIndex + i];
@@ -670,7 +743,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                         className="btn pri"
                         disabled={!ready.length || !!busy}
                         onClick={() =>
-                          void run("Importing ready rowsâ€¦", async () => {
+                          void run("Importing ready rows…", async () => {
                             await api({ action: "commit", id });
                             await cache.invalidateQueries({ queryKey: ["ws", ws.id] });
                           })
@@ -710,7 +783,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                         className="btn sm"
                         disabled={!!busy || !missing.some((r) => suggest(r, panel))}
                         onClick={() =>
-                          void run("Applying suggestionsâ€¦", () =>
+                          void run("Applying suggestions…", () =>
                             edit(
                               missing
                                 .filter((r) => suggest(r, panel))
@@ -738,7 +811,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                       className="btn sm"
                       disabled={!fill || !missing.length || !!busy}
                       onClick={() =>
-                        void run("Filling cellsâ€¦", () =>
+                        void run("Filling cells…", () =>
                           edit(
                             missing.map((r) => ({
                               id: r.id,
@@ -778,22 +851,32 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                 </div>
 
                 {rows
-                  .filter((r) => r.mode === "unresolved")
+                  .filter((r) => r.mode === "unresolved" || r.mode === "skip")
                   .map((r) => (
                     <div className="card ibar" key={r.id}>
-                      {r.values_json.name} Â· {r.match_label}
-                      {(["update_stock", "skip"] as const).map((mode) => (
+                      {r.values_json.name} · {r.match_label}
+                      {(
+                        (r.mode === "skip" && !r.existing_product_id
+                          ? ["new", "skip"]
+                          : ["update_stock", "skip"]) as ("new" | "skip" | "update_stock")[]
+                      ).map((mode) => (
                         <button
                           className="btn"
                           key={mode}
                           disabled={!!busy || (mode === "update_stock" && !r.existing_product_id)}
                           onClick={() =>
-                            void run("Saving matchâ€¦", () =>
+                            void run("Saving match…", () =>
                               edit([{ id: r.id, revision: r.revision, values: {}, mode }]),
                             )
                           }
                         >
-                          {mode === "skip" ? "Skip" : "Update stock"}
+                          {mode === "new"
+                            ? "Include row"
+                            : mode === "skip"
+                              ? r.mode === "skip"
+                                ? "Skipped"
+                                : "Skip"
+                              : "Update stock"}
                         </button>
                       ))}
                     </div>
@@ -806,7 +889,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                       className="btn"
                       disabled={!!busy}
                       onClick={() =>
-                        void run("Reversing importâ€¦", async () => {
+                        void run("Reversing import…", async () => {
                           await api({ action: "undo", id });
                           await cache.invalidateQueries({ queryKey: ["ws", ws.id] });
                         })
@@ -824,7 +907,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                     onSubmit={(e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
-                      void run("Receiving stockâ€¦", async () => {
+                      void run("Receiving stock…", async () => {
                         await api({
                           action: "receive",
                           id,
@@ -836,7 +919,7 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
                     }}
                   >
                     <b>
-                      {r.name} Â· {r.quantity} held
+                      {r.name} · {r.quantity} held
                     </b>
                     <input
                       className="f"
@@ -865,19 +948,39 @@ function ImportWorkspace({ ws }: { ws: Workspace }) {
 
         <section className="card p-4">
           <h2>Import history</h2>
-          {history.isLoading
-            ? "Loading historyâ€¦"
-            : history.data?.length
-              ? history.data.map((j) => (
-                  <button key={j.id} className="ex" disabled={!!busy} onClick={() => setId(j.id)}>
-                    <b>{j.file_name}</b>
-                    <small>
-                      {new Date(j.created_at).toLocaleDateString()} Â· Products Â· {j.status} Â·{" "}
-                      {j.summary_json["saved"] ?? 0} saved
-                    </small>
-                  </button>
-                ))
-              : "No imports for this branch yet."}
+          {history.isLoading ? (
+            "Loading history…"
+          ) : history.data?.length ? (
+            <div className="scroll">
+              <table className="grid">
+                <thead>
+                  <tr>
+                    {["Date", "File", "Module", "Saved", "Failed", "Result"].map((x) => (
+                      <th key={x}>{x}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.data.map((j) => (
+                    <tr key={j.id}>
+                      <td>{new Date(j.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <button className="link" disabled={!!busy} onClick={() => setId(j.id)}>
+                          {j.file_name}
+                        </button>
+                      </td>
+                      <td>Products</td>
+                      <td>{j.summary_json["saved"] ?? 0}</td>
+                      <td>{j.summary_json["failed"] ?? 0}</td>
+                      <td>{j.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            "No imports for this branch yet."
+          )}
         </section>
       </div>
     </div>

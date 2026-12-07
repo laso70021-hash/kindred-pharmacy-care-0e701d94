@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/imports/progress")({
                 );
                 if (
                   ["failed", "committed", "undone"].includes(job.status) ||
-                  (job.status === "review" && !job.lease_until)
+                  (job.status === "review" && job.step === 4 && !job.lease_until)
                 )
                   break;
                 await new Promise((r) => setTimeout(r, 1200));
