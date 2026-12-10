@@ -60,8 +60,8 @@ export function InventoryTab({
     enabled: editable || canCreate || canReceive,
   });
   const { data: refs = {} } = useQuery({
-    queryKey: key("entry-refs"),
-    queryFn: () => EntryService.references(pid),
+    queryKey: key("entry-refs", branch),
+    queryFn: () => EntryService.references(pid, undefined, branch),
     enabled: editable || canCreate || canReceive,
   });
   const [view, setView] = useState<"table" | "grid" | "batches">(initialView);
@@ -87,6 +87,7 @@ export function InventoryTab({
     void qc.invalidateQueries({ queryKey: ["ws", pid, "products"] });
     void qc.invalidateQueries({ queryKey: ["ws", pid, "batches"] });
     void qc.invalidateQueries({ queryKey: ["ws", pid, "entry-products"] });
+    void qc.invalidateQueries({ queryKey: ["ws", pid, "entry-refs"] });
   };
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -188,7 +189,9 @@ export function InventoryTab({
             <div className="flex flex-wrap gap-2">
               <button
                 className={ghostBtn}
-                disabled={!canReceive || !refs["product_sku"]?.length || !branches.length}
+                disabled={
+                  !canReceive || !branch || !refs["product_sku"]?.length || !branches.length
+                }
                 onClick={() => setReceiving("")}
               >
                 <PackagePlus className="w-4 h-4" /> Receive Stock
@@ -527,7 +530,8 @@ export function InventoryTab({
             const target = branches.find(
               (b) => b.code.toLowerCase() === row["branch_code"]?.trim().toLowerCase(),
             );
-            if (!target) throw new Error("Choose an available branch");
+            if (!target || target.id !== branch)
+              throw new Error("Choose the selected receiving branch");
             const saved = await offline.capture({
               pharmacyId: pid,
               branchId: target.id,

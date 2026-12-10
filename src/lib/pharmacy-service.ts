@@ -1227,30 +1227,78 @@ export class EntryService {
       return mapped;
     });
   }
-  private static async referenceRows(pid: string) {
-    const [categories,suppliers,branches,products] = await Promise.all(['categories','suppliers','branches','products'].map(async table => {
-      const { data,error } = table==='products' ? await allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : await allRows((a,b)=>cloudhike.from(table).select('*').eq('pharmacy_id',pid).order('id').range(a,b)); fail(error); return (data ?? []) as EntryRow[];
-    }));
-    return { categories: categories ?? [], suppliers: suppliers ?? [], branches: branches ?? [], products: products ?? [] };
-  }
-  static async references(pid: string,module?:EntryModule): Promise<EntryReferences> {
-    if(module==='branches'){
-      const {data,error}=await cloudhike.rpc('branch_manager_choices',{_pharmacy:pid});fail(error);
-      return {manager_id:data??[]};
-    }
-    if(module==='staff'){
-      const branches=await WorkspaceService.getBranches(pid);
-      return {branch_codes:branches.filter(b=>b.code).map(b=>({value:b.code,label:`${b.name} (${b.code})`}))};
-    }
-    const r = await this.referenceRows(pid);
-    const staff = await WorkspaceService.getStaff(pid);
+  private static async referenceRows(pid: string, branchId?: string) {
+    const [categories, suppliers, branches, products] = await Promise.all(
+      ["categories", "suppliers", "branches", "products"].map(async (table) => {
+        const { data, error } =
+          table === "products"
+            ? await allRows((a, b) =>
+                cloudhike.rpc("workspace_products", {
+                  _pharmacy: pid,
+                  _branches: branchId === undefined ? null : branchId ? [branchId] : [],
+                  _catalogue: branchId === undefined,
+                  _from: a,
+                  _to: b,
+                }),
+              )
+            : await allRows((a, b) =>
+                cloudhike.from(table).select("*").eq("pharmacy_id", pid).order("id").range(a, b),
+              );
+        fail(error);
+        return (data ?? []) as EntryRow[];
+      }),
+    );
     return {
-      category_name: r.categories.filter(x=>String(x['is_active'])!=='false').map(x=>({value:x['name'] ?? '',label:x['name'] ?? ''})),
-      supplier_name: r.suppliers.filter(x=>String(x['is_active'])!=='false').map(x=>({value:x['name'] ?? '',label:x['name'] ?? ''})),
-      product_sku: r.products.filter(x=>x['sku']).map(x=>({value:x['sku'] ?? '',label:`${x['name']} (${x['sku']})`})),
-      branch_code: r.branches.filter(x=>String(x['is_active'])!=='false' && x['code']).map(x=>({value:x['code'] ?? '',label:`${x['name']} (${x['code']})`})),
-      branch_codes: r.branches.filter(x=>x['code']).map(x=>({value:x['code'] ?? '',label:`${x['name']} (${x['code']})`})),
-      manager_id: staff.filter(x=>x.role==='manager' && x['is_active']).map(x=>({value:x.user_id,label:x.full_name})),
+      categories: categories ?? [],
+      suppliers: suppliers ?? [],
+      branches: branches ?? [],
+      products: products ?? [],
+    };
+  }
+  static async references(
+    pid: string,
+    module?: EntryModule,
+    branchId?: string,
+  ): Promise<EntryReferences> {
+    if (module === "branches") {
+      const { data, error } = await cloudhike.rpc("branch_manager_choices", { _pharmacy: pid });
+      fail(error);
+      return { manager_id: data ?? [] };
+    }
+    if (module === "staff") {
+      const branches = await WorkspaceService.getBranches(pid);
+      return {
+        branch_codes: branches
+          .filter((b) => b.code)
+          .map((b) => ({ value: b.code, label: `${b.name} (${b.code})` })),
+      };
+    }
+    const r = await this.referenceRows(pid, branchId);
+    const staff = branchId === undefined ? await WorkspaceService.getStaff(pid) : [];
+    return {
+      category_name: r.categories
+        .filter((x) => String(x["is_active"]) !== "false")
+        .map((x) => ({ value: x["name"] ?? "", label: x["name"] ?? "" })),
+      supplier_name: r.suppliers
+        .filter((x) => String(x["is_active"]) !== "false")
+        .map((x) => ({ value: x["name"] ?? "", label: x["name"] ?? "" })),
+      product_sku: r.products
+        .filter((x) => x["sku"])
+        .map((x) => ({ value: x["sku"] ?? "", label: `${x["name"]} (${x["sku"]})` })),
+      branch_code: r.branches
+        .filter(
+          (x) =>
+            String(x["is_active"]) !== "false" &&
+            x["code"] &&
+            (branchId === undefined || x["id"] === branchId),
+        )
+        .map((x) => ({ value: x["code"] ?? "", label: `${x["name"]} (${x["code"]})` })),
+      branch_codes: r.branches
+        .filter((x) => x["code"])
+        .map((x) => ({ value: x["code"] ?? "", label: `${x["name"]} (${x["code"]})` })),
+      manager_id: staff
+        .filter((x) => x.role === "manager" && x["is_active"])
+        .map((x) => ({ value: x.user_id, label: x.full_name })),
     };
   }
   static async save(pid: string,module: EntryModule,row: EntryRow,id?: string): Promise<string> {

@@ -25,7 +25,7 @@ try {
   const oldLimit=(await tx`select * from afyadawa_primary.login_limits where key_hash=${globalKey} for update`)[0];
   for(const kind of ['supplier','pharmacy']){
    if(process.env.AFYADAWA_LAYOUT_KIND && kind!==process.env.AFYADAWA_LAYOUT_KIND) continue;
-   const [tenant]=await tx`select p.id,p.owner_id,b.id branch,r.id role,r.permissions from pharmacies p join branches b on b.pharmacy_id=p.id and b.is_active join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id=${kind==='supplier'?'7df2d4e7-df3d-48ad-8a7c-381315edc574':'e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200'} order by b.is_main desc limit 1`;
+   const [tenant]=await tx`select p.id,p.owner_id,b.id branch,r.id role,r.permissions from pharmacies p join branches b on b.pharmacy_id=p.id and b.is_active join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id=${process.env.AFYADAWA_LAYOUT_TENANT??(kind==='supplier'?'7df2d4e7-df3d-48ad-8a7c-381315edc574':'e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200')} order by b.is_main desc limit 1`;
    assert.ok(tenant,'Demo business required');
    const email=`layout-check-${randomUUID()}@example.invalid`,password=randomBytes(24).toString('base64url');
    const signup=await accounts.signUp({email,password,fullName:'Temporary layout verification'});
@@ -119,6 +119,23 @@ try {
     await page.waitForFunction(label=>document.querySelector('.af-workspace header h1')?.textContent.trim()===label,{timeout:30000},label);
     await page.waitForSelector('[aria-label="Loading workspace module"]',{hidden:true,timeout:90000});
     await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access|Loading inventory|Loading corrections|Loading petty cash|Loading purchasing report|Loading historical valuation|Loading price history|Loading vendor payables/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
+    if(process.env.AFYADAWA_BRANCH_STOCK_CHECK && label==='Current stock') {
+      for(const [branchId,sku] of [['1f578333-8486-4476-8c8b-a4c8d702f706','PH-374148'],['0e881404-a90b-43a2-883f-715cf60bb069','374148']]) {
+        await page.waitForSelector('.af-workspace header select[aria-label="Branch"]',{timeout:90000});
+        await page.select('.af-workspace header select[aria-label="Branch"]',branchId);
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('main button')).some(b=>b.textContent.trim()==='Receive Stock'&&!b.disabled),{timeout:120000});
+        await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Receive Stock').click());
+        await page.waitForSelector('[role="dialog"]');
+        const choices=await page.$eval('[role="dialog"]',d=>{
+          const field=label=>Array.from(d.querySelectorAll('label')).find(l=>l.textContent.trim().startsWith(label))?.querySelector('select');
+          return {products:Array.from(field('Product SKU')?.options??[]).map(o=>({value:o.value,text:o.textContent})),branches:Array.from(field('Branch code')?.options??[]).filter(o=>o.value).map(o=>o.value)};
+        });
+        assert.deepEqual(choices.products.filter(o=>o.text.startsWith('AGYCIN (')).map(o=>o.value),[sku],'Stock picker must show only the selected branch identity');
+        assert.equal(choices.branches.length,1,'Stock form must be pinned to the selected branch');
+        await page.screenshot({path:`${out}/${actor.kind}-${size}-branch-${sku}-choices.png`});
+        await page.evaluate(()=>document.querySelector('[role="dialog"] button[aria-label="Close"]').click());
+      }
+    }
     if(process.env.AFYADAWA_PHARMACY_LAYOUT && actor.kind==='pharmacy') {
       if(label==='Supplier orders') {
         await page.waitForSelector('[aria-label="Supplier order list"]',{timeout:90000});
@@ -205,7 +222,7 @@ try {
     const pending=Array.from(requests.values()).map(r=>({name:r.name,seconds:Math.round((Date.now()-r.started)/1000)}));
     results.push({kind:actor.kind,size,label,loadingError,pending,...snapshot});
     writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
-    if(process.env.AFYADAWA_PHASE_TWO||process.env.AFYADAWA_PHARMACY_LAYOUT) {
+    if(process.env.AFYADAWA_PHASE_TWO||process.env.AFYADAWA_PHARMACY_LAYOUT||process.env.AFYADAWA_BRANCH_STOCK_CHECK) {
       // The harness blocks server functions, including AI insights. Core page alerts must still fail.
       const checkedErrors=label==='Dashboard'&&process.env.AFYADAWA_PHARMACY_LAYOUT?snapshot.errors.filter(e=>!e.includes('Insights will be checked again automatically')):snapshot.errors;
       assert.deepEqual(checkedErrors,[],'Workspace alerts');
