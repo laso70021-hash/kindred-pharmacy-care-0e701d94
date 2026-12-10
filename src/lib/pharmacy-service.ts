@@ -1,3 +1,10 @@
+export interface StockCorrection {
+  id:string; batch_id:string; product_name:string; batch_number:string; previous_quantity:number;
+  counted_quantity:number; reason:string; status:'pending'|'approved'|'rejected'; created_at:string;
+  requester_name:string|null; can_review:boolean;
+}
+export interface PettyCashEntry { id:string;kind:'received'|'paid_out';amount:number;entry_date:string;description:string;reference:string;revision:number;history:{at:string;previous:unknown;updated:{kind:string;amount:number;entry_date:string;description:string;reference:string}}[] }
+export interface PettyCashSnapshot {opening:number;received:number;paid_out:number;total:number;entries:PettyCashEntry[]}
 import { newStockUntil } from './new-stock';
 import { notifyRoleChange } from './role-refresh';
 import { adminOverviewRecordsSchema, type AdminOverviewRecords } from './admin-overview-records';
@@ -1787,6 +1794,34 @@ export class WorkspaceService {
   }
 
   // ---------- money ----------
+  static async pettyCash(pharmacyId:string,branchId:string,from:string|null,to:string|null,offset=0):Promise<PettyCashSnapshot> {
+    const {data,error}=await cloudhike.rpc('business_petty_cash',{_pharmacy:pharmacyId,_branch:branchId,_from:from,_to:to,_offset:offset});fail(error);
+    return {...data,opening:Number(data.opening),received:Number(data.received),paid_out:Number(data.paid_out),total:Number(data.total),entries:data.entries.map((e:PettyCashEntry)=>({...e,amount:Number(e.amount)}))};
+  }
+
+  static async savePettyCash(pharmacyId:string,branchId:string,entry:PettyCashEntry|null,payload:{kind:'received'|'paid_out';amount:number;entry_date:string;description:string;reference:string},request:string):Promise<string> {
+    const {data,error}=await cloudhike.rpc('save_business_petty_cash',{_pharmacy:pharmacyId,_branch:branchId,_id:entry?.id??null,_revision:entry?.revision??null,_payload:payload,_request:request});fail(error);return data;
+  }
+  static async stockCorrections(pharmacyId: string, branchId: string | null, offset = 0): Promise<StockCorrection[]> {
+    const {data,error}=await cloudhike.rpc('supplier_stock_corrections',{_pharmacy:pharmacyId,_branch:branchId,_offset:offset});fail(error);return data??[];
+  }
+
+  static async requestStockCorrection(batchId:string,quantity:number,reason:string,request:string):Promise<string> {
+    const {data,error}=await cloudhike.rpc('request_supplier_stock_correction',{_batch:batchId,_quantity:quantity,_reason:reason,_key:request});fail(error);return data;
+  }
+
+  static async submitStockCount(pharmacyId:string,batch:WsBatch,quantity:number,reason:string,request:string):Promise<string> {
+    const {data,error}=await cloudhike.rpc('submit_workspace_stock_count',{_pharmacy:pharmacyId,_batch:batch.id,_expected:batch.quantity,_quantity:quantity,_reason:reason,_request:request});fail(error);return data;
+  }
+
+  static async reviewStockCorrection(id:string,approve:boolean,note:string):Promise<void> {
+    const {error}=await cloudhike.rpc('review_supplier_stock_correction',{_id:id,_approve:approve,_note:note});fail(error);
+  }
+
+  static async updateExpense(pharmacyId:string,id:string,input:{category:string;amount:number;description:string;expense_date:string}):Promise<void> {
+    const {data,error}=await cloudhike.from('expenses').update(input).eq('pharmacy_id',pharmacyId).eq('id',id).select('id').single();fail(error);if(!data)throw new Error('Expense unavailable.');
+  }
+
   static async getSales(pharmacyId: string, branchIds: string[] | null = null): Promise<WsSale[]> {
     if (branchIds?.length === 0) return [];
     const { data, error } = await allRows((a,b) => { let query = cloudhike

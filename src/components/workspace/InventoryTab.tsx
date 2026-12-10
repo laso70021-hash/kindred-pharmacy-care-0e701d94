@@ -25,10 +25,12 @@ export function InventoryTab({
   ws,
   userId,
   onImport,
+  initialView = 'grid',
 }: {
   ws: Workspace;
   userId: string;
   onImport?: (() => void) | undefined;
+  initialView?: 'table' | 'grid' | 'batches';
 }) {
   const pid = ws.id;
   const offline = useOffline(),
@@ -53,7 +55,7 @@ export function InventoryTab({
     queryFn: () => EntryService.references(pid),
     enabled: editable || canCreate || canReceive,
   });
-  const [view, setView] = useState<"table" | "grid" | "batches">("grid");
+  const [view, setView] = useState<"table" | "grid" | "batches">(initialView);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);

@@ -34,7 +34,7 @@ try {
    await accounts.redeem(messages.at(-1)[2].split('#native_verify=')[1]);
    await tx`select set_config('afyadawa.rpc_definer','on',true),set_config('request.jwt.claim.sub',${tenant.owner_id},true)`;
    actor.accessRoleId=randomUUID();
-   await tx`insert into pharmacy_access_roles(id,pharmacy_id,name,code,legacy_role,permissions) values(${actor.accessRoleId},${tenant.id},'Layout verification staff',${'layout-check-'+actor.accessRoleId},'manager',${[...new Set([...tenant.permissions,'crm.view','crm.manage'])]})`;
+   await tx`insert into pharmacy_access_roles(id,pharmacy_id,name,code,legacy_role,permissions) values(${actor.accessRoleId},${tenant.id},'Layout verification staff',${'layout-check-'+actor.accessRoleId},'manager',${[...new Set([...tenant.permissions,'crm.view','crm.manage','finance.reconcile','reports.finance','shifts.finance'])]})`;
    actor.membership=(await tx`insert into pharmacy_memberships(pharmacy_id,user_id,role,access_role_id,branch_ids,organization_access,is_active) values(${tenant.id},${actor.id},'manager',${actor.accessRoleId},'{}'::uuid[],true,true) returning id`)[0].id;
    assert.equal((await tx`select count(*)::int n from user_roles where user_id=${actor.id} and role='super_admin'`)[0].n,0);
    await tx`delete from afyadawa_primary.login_limits where key_hash=${hash('signup:'+email)}`;
@@ -95,15 +95,20 @@ try {
   await page.waitForSelector('.af-workspace',{timeout:60000});
   await page.waitForFunction(()=>!document.querySelector('main')?.textContent.includes('Checking branch access'),{timeout:60000});
   console.log('Workspace ready:',actor.kind);
+  await page.waitForFunction(()=>document.querySelector('.af-workspace header h1')?.textContent.trim()==='POS',{timeout:30000});
   assert.equal(await page.evaluate(()=>document.body.innerText.includes('Return to admin dashboard')),false);
   for(const [size,width,height] of [['desktop',1440,1000],['phone',390,844]]){
    if(process.env.AFYADAWA_SKIP_SUPPLIER_DESKTOP && actor.kind==='supplier' && size==='desktop') continue;
    await page.setViewport({width,height});
-   const available=actor.kind==='supplier'?['Cashier (POS)','Purchase Orders','Customer Statements','Deliveries & Tracking','Overview']:['Cashier (POS)','Purchase approvals','Deliveries & Tracking','Overview'];
-   const labels=(process.env.AFYADAWA_LAYOUT_PAGES?.split('|')??available).filter(label=>available.includes(label)&&(!process.env.AFYADAWA_SKIP_OVERVIEW||label!=='Overview'));
+   const available=actor.kind==='supplier'?['POS','Purchase Orders','Customer Statements','Deliveries & Tracking','Dashboard','Current stock','Stock details / batches','Stock valuation','Price list','Stock adjustment','Stock count','Petty cash','Expenses','Invoices']:['POS','Purchase approvals','Deliveries & Tracking','Dashboard','Current stock','Stock details / batches','Stock valuation','Price list','Stock adjustment','Stock count','Petty cash','Expenses','Documents'];
+   const labels=(process.env.AFYADAWA_LAYOUT_PAGES?.split('|')??available).filter(label=>available.includes(label)&&(!process.env.AFYADAWA_SKIP_OVERVIEW||label!=='Dashboard'));
    for(const label of labels){
     if(width<1280)await page.click('button[aria-label="Open navigation"]');
     const targets=await page.$$(`nav button[aria-label="${label}"]`);
+    for(const candidate of targets){
+      const group=await candidate.evaluate(button=>{const group=button.closest('[role="group"]');return group?.hidden?group.id:null;});
+      if(group){const controls=await page.$$('button[aria-controls]');for(const toggle of controls){if(await toggle.evaluate((b,id)=>b.getAttribute('aria-controls')===id,group)&&await toggle.isVisible()){await toggle.click();break;}}}
+    }
     let target;
     for(const candidate of targets) if(await candidate.isVisible()) { target=candidate;break; }
     assert.ok(target,`Visible navigation required: ${label}`);
@@ -111,10 +116,10 @@ try {
     if(width<1280) await page.waitForSelector('[role="dialog"]:has(nav)',{hidden:true,timeout:10000});
     await page.waitForFunction(label=>document.querySelector('.af-workspace header h1')?.textContent.trim()===label,{timeout:30000},label);
     await page.waitForSelector('[aria-label="Loading workspace module"]',{hidden:true,timeout:90000});
-    await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
+    await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access|Loading inventory|Loading corrections|Loading petty cash|Loading purchasing report/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
     let loadingError=null;
     if(label==='Purchase Orders'||label==='Purchase approvals') await page.waitForFunction(()=>!(/Loading purchasing records|Loading purchase requests/.test(document.querySelector('main')?.innerText||'')),{timeout:120000});
-    if(label==='Overview') {
+    if(label==='Dashboard') {
       await page.waitForSelector('.business-overview',{timeout:90000});
       await page.waitForFunction(()=>Array.from(document.querySelectorAll('.bd-kpi .bd-value')).every(e=>!e.textContent.includes('Loading')),{timeout:90000}).catch(error=>{loadingError=error.message;});
     }
@@ -150,7 +155,7 @@ try {
     await page.waitForFunction(()=>!document.querySelector('main')?.textContent.includes('Checking branch access'),{timeout:60000});
     const snapshot=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth, title:document.querySelector('.af-workspace header h1')?.textContent, dialogs:Array.from(document.querySelectorAll('[role="dialog"]')).map(d=>({width:d.getBoundingClientRect().width,screen:innerWidth})),errors:Array.from(document.querySelectorAll('main [role="alert"]')).map(e=>e.textContent)}));
     const file=`${actor.kind}-${size}-${label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`;
-    await page.screenshot({path:`${out}/${file}.png`,fullPage:['Overview','Customer Statements','Purchase Orders','Purchase approvals'].includes(label)});
+    await page.screenshot({path:`${out}/${file}.png`,fullPage:['Dashboard','Customer Statements','Purchase Orders','Purchase approvals'].includes(label)});
     const pending=Array.from(requests.values()).map(r=>({name:r.name,seconds:Math.round((Date.now()-r.started)/1000)}));
     results.push({kind:actor.kind,size,label,loadingError,pending,...snapshot});
     writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
@@ -162,6 +167,7 @@ try {
  }
  writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
 } catch(error) {
+ console.error('Layout verification failed:',error.message);
  if(browser) for(const context of browser.browserContexts()) for(const page of await context.pages()) { console.log('Failed page:',page.url()); await page.screenshot({path:out+'/failure.png',fullPage:true}).catch(()=>{}); }
  throw error;
 } finally {

@@ -11,7 +11,9 @@ const BusinessDashboard = lazy(() =>
 const ProcurementTab = lazy(() =>
   import("./ProcurementTab").then((m) => ({ default: m.ProcurementTab })),
 );
-const SupplierPurchasingTab = lazy(() => import('./SupplierPurchasingTab').then(m=>({default:m.SupplierPurchasingTab})));
+const SupplierPurchasingTab = lazy(() =>
+  import("./SupplierPurchasingTab").then((m) => ({ default: m.SupplierPurchasingTab })),
+);
 import type { ProcurementDraftLine } from "@/lib/procurement";
 import { BusinessBilling } from "@/components/account/BusinessBilling";
 import { TrialCountdownBadge } from "./TrialCountdownBadge";
@@ -46,7 +48,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIncomingSupplierOrders } from "@/hooks/useIncomingSupplierOrders";
 import { useBusinessChatPresence } from "@/hooks/useBusinessChatPresence";
 import { useUnreadBusinessMessages } from "@/hooks/useUnreadBusinessMessages";
-const CustomerStatementsTab = lazy(() => import("./CustomerStatementsTab").then(m => ({default:m.CustomerStatementsTab})));
+const CustomerStatementsTab = lazy(() =>
+  import("./CustomerStatementsTab").then((m) => ({ default: m.CustomerStatementsTab })),
+);
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -96,11 +100,15 @@ const MarketplaceTab = lazy(() =>
   import("./MarketplaceTab").then((m) => ({ default: m.MarketplaceTab })),
 );
 import type { ReturnSourceLink } from "@/lib/sales-returns";
-const SalesReturnsTab = lazy(() => import("./SalesReturnsTab").then(m => ({default:m.SalesReturnsTab})));
+const SalesReturnsTab = lazy(() =>
+  import("./SalesReturnsTab").then((m) => ({ default: m.SalesReturnsTab })),
+);
 const OrdersTab = lazy(() => import("./OrdersTab").then((m) => ({ default: m.OrdersTab })));
 const PosTab = lazy(() => import("./PosTab").then((m) => ({ default: m.PosTab })));
-const SupplierPosTab=lazy(()=>import('./SupplierPosTab').then(m=>({default:m.SupplierPosTab})));
-import {SupplierOrderArrival} from './SupplierOrderArrival';
+const SupplierPosTab = lazy(() =>
+  import("./SupplierPosTab").then((m) => ({ default: m.SupplierPosTab })),
+);
+import { SupplierOrderArrival } from "./SupplierOrderArrival";
 const BusinessSalesTab = lazy(() =>
   import("./BusinessSalesTab").then((m) => ({ default: m.BusinessSalesTab })),
 );
@@ -118,7 +126,7 @@ const StockAlertsTab = lazy(() =>
 );
 import { RoleHome } from "./RoleHome";
 const CovloTab = lazy(() => import("./CovloTab").then((m) => ({ default: m.CovloTab })));
-import { SupplierOrderLive } from '@/hooks/useSupplierOrderPush';
+import { SupplierOrderLive } from "@/hooks/useSupplierOrderPush";
 const MarketDemandTab = lazy(() =>
   import("./MarketDemandTab").then((m) => ({ default: m.MarketDemandTab })),
 );
@@ -161,7 +169,25 @@ import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
 import { AdminWorkspaceBanner } from "./AdminWorkspaceBanner";
 import { hasPermission, hasCovloAccess } from "@/lib/access";
-import { accessibleWorkspaceTab } from "@/lib/workspace-navigation";
+import {
+  accessibleWorkspaceTab,
+  arrangeWorkspaceNavigation,
+  INVENTORY_WORKSPACE_PAGES,
+  workspaceStartTab,
+} from "@/lib/workspace-navigation";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
+const PurchasingReportsTab = lazy(() =>
+  import("./PurchasingReportsTab").then((m) => ({ default: m.PurchasingReportsTab })),
+);
+const AccountingReportsTab = lazy(() =>
+  import("./AccountingReportsTab").then((m) => ({ default: m.AccountingReportsTab })),
+);
+const PettyCashTab = lazy(() =>
+  import("./PettyCashTab").then((m) => ({ default: m.PettyCashTab })),
+);
+const InventoryWorkspaceTab = lazy(() =>
+  import("./InventoryWorkspaceTab").then((m) => ({ default: m.InventoryWorkspaceTab })),
+);
 import { WorkspaceModuleBoundary } from "./WorkspaceModuleBoundary";
 
 const sub = () => () => {};
@@ -182,11 +208,11 @@ export function PharmacyWorkspace({
   realWs = useWorkspaceSubscription(realWs);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
-  const [tab, setTabRaw] = useState("overview");
-  const [posOrder,setPosOrder]=useState<{id:string;version:number}>();
-  const purchasingNavigationGuard = useRef<null|(()=>boolean)>(null);
+  const [tab, setTabRaw] = useState(workspaceStartTab);
+  const [posOrder, setPosOrder] = useState<{ id: string; version: number }>();
+  const purchasingNavigationGuard = useRef<null | (() => boolean)>(null);
   const { data: previewProfiles = [] } = useQuery({
     queryKey: ["access-profiles", realWs.id],
     queryFn: () => AccessService.profiles(realWs.id),
@@ -208,9 +234,19 @@ export function PharmacyWorkspace({
         }
       : {}),
   };
-  const singleBranch = ["pos", "cash-sales", "credit-sales", "purchase-orders", "purchasing", "goods-receiving", "purchase-returns", "imports"].includes(
-    tab,
-  );
+  const singleBranch = [
+    "pos",
+    "cash-sales",
+    "credit-sales",
+    "purchase-orders",
+    "purchasing",
+    "goods-receiving",
+    "purchase-returns",
+    "imports",
+    "petty-cash",
+    "report-purchasing",
+    "report-accounting",
+  ].includes(tab);
   const scope = useInventoryScope(selectionWs, singleBranch, false);
   const ws: Workspace = { ...selectionWs, active_branch_id: scope.branch || null };
   const canPreview = realWs.role === "owner" || realWs.role === "admin";
@@ -221,14 +257,13 @@ export function PharmacyWorkspace({
     () => false,
   );
 
-  const [navigationGroups, setNavigationGroups] = useState<Record<string, boolean>>({
-    Sales: true,
-    Customers: true,
-  });
   const [selectedCustomer, setSelectedCustomer] = useState<string>();
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState<string>();
-  const [returnSource,setReturnSource] = useState<ReturnSourceLink>();
-  const openReturn = (source:ReturnSourceLink) => {setReturnSource(source);setTabRaw("sales-returns");};
+  const [returnSource, setReturnSource] = useState<ReturnSourceLink>();
+  const openReturn = (source: ReturnSourceLink) => {
+    setReturnSource(source);
+    setTabRaw("sales-returns");
+  };
   const [ordersSide, setOrdersSide] = useState<"buyer" | "supplier" | undefined>(undefined);
   useEffect(() => {
     const open = () => {
@@ -237,8 +272,10 @@ export function PharmacyWorkspace({
         window.location.hash.startsWith("#imports/connected/")
       )
         setTabRaw("imports");
-      else if (window.location.hash === "#sales-returns") {setReturnSource(undefined);setTabRaw("sales-returns");}
-      else if (window.location.hash.startsWith("#shifts/")) setTabRaw("shifts");
+      else if (window.location.hash === "#sales-returns") {
+        setReturnSource(undefined);
+        setTabRaw("sales-returns");
+      } else if (window.location.hash.startsWith("#shifts/")) setTabRaw("shifts");
       else if (window.location.hash === "#settings/business-hours") setTabRaw("settings");
     };
     open();
@@ -247,8 +284,9 @@ export function PharmacyWorkspace({
   }, []);
   const [alertView, setAlertView] = useState<"restock" | "expiry">("restock");
   const setTab = (t: string) => {
-    if(t!==tab && purchasingNavigationGuard.current && !purchasingNavigationGuard.current()) return;
-    if (["sales-returns","delivery-notes"].includes(t)) setReturnSource(undefined);
+    if (t !== tab && purchasingNavigationGuard.current && !purchasingNavigationGuard.current())
+      return;
+    if (["sales-returns", "delivery-notes"].includes(t)) setReturnSource(undefined);
     if (t === "orders") {
       setOrdersSide(undefined);
       setSelectedCustomerOrder(undefined);
@@ -361,10 +399,20 @@ export function PharmacyWorkspace({
         hasPermission(ws, "sales.history", null) &&
         (item.id !== "customers-add" || hasPermission(ws, "crm.manage", null))
       );
-    if (["sales-returns","delivery-notes"].includes(item.id))
-      return (hasPermission(ws,"sales.history",ws.active_branch_id??null)&&hasPermission(ws,"prices.selling",ws.active_branch_id??null)) || (hasPermission(ws,"procurement.view",ws.active_branch_id??null)&&hasPermission(ws,"prices.buying",ws.active_branch_id??null));
-    if (["purchasing","goods-receiving","purchase-returns"].includes(item.id))
-      return ws.business_type==='supplier' && hasPermission(ws,'procurement.view',ws.active_branch_id??null) && hasPermission(ws,'prices.buying',ws.active_branch_id??null) && hasPermission(ws,'prices.selling',ws.active_branch_id??null);
+    if (["sales-returns", "delivery-notes"].includes(item.id))
+      return (
+        (hasPermission(ws, "sales.history", ws.active_branch_id ?? null) &&
+          hasPermission(ws, "prices.selling", ws.active_branch_id ?? null)) ||
+        (hasPermission(ws, "procurement.view", ws.active_branch_id ?? null) &&
+          hasPermission(ws, "prices.buying", ws.active_branch_id ?? null))
+      );
+    if (["purchasing", "goods-receiving", "purchase-returns"].includes(item.id))
+      return (
+        ws.business_type === "supplier" &&
+        hasPermission(ws, "procurement.view", ws.active_branch_id ?? null) &&
+        hasPermission(ws, "prices.buying", ws.active_branch_id ?? null) &&
+        hasPermission(ws, "prices.selling", ws.active_branch_id ?? null)
+      );
     if (item.id === "purchase-orders")
       return hasPermission(ws, "procurement.manage", ws.active_branch_id ?? null);
     if (item.id === "rx-capture")
@@ -423,8 +471,20 @@ export function PharmacyWorkspace({
       Icon: Users2,
       show: true,
     },
-    { s: "Customers", id: "customers-statements", label: "Customer Statements", Icon: FileText, show: hasPermission(ws,"finance.reconcile",null) },
-    { s: "PURCHASING ORDERS", id: "purchasing", label: "Purchase Orders", Icon: ShoppingCart, show: true },
+    {
+      s: "Customers",
+      id: "customers-statements",
+      label: "Customer Statements",
+      Icon: FileText,
+      show: hasPermission(ws, "finance.reconcile", null),
+    },
+    {
+      s: "PURCHASING ORDERS",
+      id: "purchasing",
+      label: "Purchase Orders",
+      Icon: ShoppingCart,
+      show: true,
+    },
     {
       s: "PURCHASING ORDERS",
       id: "purchase-orders",
@@ -432,8 +492,20 @@ export function PharmacyWorkspace({
       Icon: ClipboardList,
       show: true,
     },
-    { s: "PURCHASING ORDERS", id: "goods-receiving", label: "Goods Receiving", Icon: Boxes, show: true },
-    { s: "PURCHASING ORDERS", id: "purchase-returns", label: "Purchase Returns", Icon: FileText, show: true },
+    {
+      s: "PURCHASING ORDERS",
+      id: "goods-receiving",
+      label: "Goods Receiving",
+      Icon: Boxes,
+      show: true,
+    },
+    {
+      s: "PURCHASING ORDERS",
+      id: "purchase-returns",
+      label: "Purchase Returns",
+      Icon: FileText,
+      show: true,
+    },
     { s: "PURCHASING ORDERS", id: "suppliers", label: "Suppliers", Icon: Store, show: true },
     { s: "Inventory", id: "inventory", label: "Product Catalogue", Icon: Boxes, show: true },
     {
@@ -536,8 +608,20 @@ export function PharmacyWorkspace({
       Icon: Pill,
       show: ws.business_type === "pharmacy" && can(ws, "sell", "active"),
     },
-    { s: "Sales & Dispensing", id: "delivery-notes", label: "Delivery Notes", Icon: FileText, show: true },
-    { s: "Sales & Dispensing", id: "sales-returns", label: "Sales & Purchase Returns", Icon: FileText, show: true },
+    {
+      s: "Sales & Dispensing",
+      id: "delivery-notes",
+      label: "Delivery Notes",
+      Icon: FileText,
+      show: true,
+    },
+    {
+      s: "Sales & Dispensing",
+      id: "sales-returns",
+      label: "Sales & Purchase Returns",
+      Icon: FileText,
+      show: true,
+    },
     { s: "Sales & Dispensing", id: "documents", label: "Documents", Icon: FileText, show: true },
     {
       s: "Orders",
@@ -643,7 +727,79 @@ export function PharmacyWorkspace({
       show: ws.role === "owner" || ws.role === "admin",
     },
   ].filter(permittedModule);
-  const nav = ws.business_type === "supplier" ? supplierNav : pharmacyNav;
+  const existingNav = ws.business_type === "supplier" ? supplierNav : pharmacyNav;
+  const inventoryPages = Object.entries(INVENTORY_WORKSPACE_PAGES)
+    .filter(
+      ([, page]) =>
+        hasPermission(ws, "inventory.view", ws.active_branch_id ?? null) &&
+        hasPermission(ws, page.permission, ws.active_branch_id ?? null),
+    )
+    .map(([id, page]) => ({
+      id,
+      s: "Inventory Workspace",
+      label: page.label,
+      Icon: Boxes,
+      show: true,
+    }));
+  const accountingPages =
+    ws.business_type === "supplier" &&
+    !existingNav.some((n) => n.id === "expenses") &&
+    hasPermission(ws, "reports.finance", null)
+      ? [{ id: "expenses", s: "Accounting", label: "Expenses", Icon: DollarSign, show: true }]
+      : [];
+  const pettyCashPages =
+    hasPermission(ws, "reports.finance", ws.active_branch_id ?? null) &&
+    hasPermission(ws, "finance.reconcile", ws.active_branch_id ?? null)
+      ? [{ id: "petty-cash", s: "Accounting", label: "Petty cash", Icon: Wallet, show: true }]
+      : [];
+  const reportPages = hasPermission(ws, "reports.view", ws.active_branch_id ?? null)
+    ? [
+        {
+          id: "report-sales",
+          s: "Reports",
+          label: "Sales reports",
+          Icon: BarChart3,
+          show: existingNav.some((n) => n.id === "sales-reports"),
+        },
+        {
+          id: "report-purchasing",
+          s: "Reports",
+          label: "Purchasing reports",
+          Icon: BarChart3,
+          show:
+            hasPermission(ws, "procurement.view", ws.active_branch_id ?? null) &&
+            hasPermission(ws, "prices.buying", ws.active_branch_id ?? null) &&
+            (ws.business_type !== "supplier" ||
+              hasPermission(ws, "prices.selling", ws.active_branch_id ?? null)),
+        },
+        {
+          id: "report-inventory",
+          s: "Reports",
+          label: "Inventory reports",
+          Icon: BarChart3,
+          show: hasPermission(ws, "inventory.view", ws.active_branch_id ?? null),
+        },
+        {
+          id: "report-accounting",
+          s: "Reports",
+          label: "Accounting reports",
+          Icon: BarChart3,
+          show: pettyCashPages.length > 0 && hasPermission(ws, "reports.finance", null),
+        },
+      ].filter((n) => n.show)
+    : [];
+  const categoryPages =
+    !existingNav.some((n) => n.id === "categories") && hasPermission(ws, "products.edit", null)
+      ? [{ id: "categories", s: "Settings", label: "Product categories", Icon: Boxes, show: true }]
+      : [];
+  const nav = arrangeWorkspaceNavigation([
+    ...existingNav,
+    ...inventoryPages,
+    ...accountingPages,
+    ...pettyCashPages,
+    ...reportPages,
+    ...categoryPages,
+  ]);
   const sidebarNav = nav;
   const canViewMessages = nav.some((item) => item.id === "messages");
   const unreadChat = useUnreadBusinessMessages(ws, userId, canViewMessages);
@@ -704,77 +860,30 @@ export function PharmacyWorkspace({
           )}
         </button>
       </div>
-      <nav
-        aria-label="Workspace navigation"
-        className={`${collapsed ? "p-2" : "p-3"} space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain`}
-      >
-        {sidebarNav.map((n, i) => (
-          <div key={n.id}>
-            {n.s !== sidebarNav[i - 1]?.s &&
-              (ws.business_type === "supplier" &&
-              ["Sales", "Customers"].includes(n.s) &&
-              !collapsed ? (
-                <button
-                  data-navigation-toggle="true"
-                  className="w-full flex justify-between px-3 pt-3 pb-1 text-xs font-bold text-slate-300"
-                  aria-expanded={navigationGroups[n.s] !== false}
-                  onClick={() => setNavigationGroups((g) => ({ ...g, [n.s]: g[n.s] === false }))}
-                >
-                  {n.s}
-                  <span aria-hidden="true">{navigationGroups[n.s] === false ? "▸" : "▾"}</span>
-                </button>
-              ) : (
-                <div
-                  className={
-                    collapsed
-                      ? "sr-only"
-                      : "px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"
-                  }
-                >
-                  {n.s}
-                </div>
-              ))}
-            <div
-              hidden={
-                !collapsed &&
-                ws.business_type === "supplier" &&
-                ["Sales", "Customers"].includes(n.s) &&
-                navigationGroups[n.s] === false
+      <WorkspaceNavigation
+        items={sidebarNav}
+        active={tab}
+        collapsed={collapsed}
+        onNavigate={setTab}
+        badges={{
+          ...(unreadMessages
+            ? {
+                messages: {
+                  count: unreadMessages.count,
+                  label: `${unreadMessages.count} unread messages`,
+                },
               }
-            >
-              <button
-                aria-label={n.label}
-                aria-current={tab === n.id ? "page" : undefined}
-                title={collapsed ? n.label : undefined}
-                onClick={() => setTab(n.id)}
-                className={`relative w-full flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold ${collapsed ? "justify-center px-2" : "px-3"} ${tab === n.id ? "bg-blue-600 text-white" : "hover:bg-slate-800 hover:text-white"}`}
-              >
-                <n.Icon className="w-4 h-4 shrink-0" />{" "}
-                <span className={collapsed ? "sr-only" : ""}>{n.label}</span>
-                {n.id === "messages" && !!unreadMessages?.count && (
-                  <span
-                    aria-label={`${unreadMessages.count} unread messages`}
-                    className={`${collapsed ? "absolute right-0 top-0" : "ml-auto"} min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white`}
-                  >
-                    {unreadMessages.count > 99 ? "99+" : unreadMessages.count}
-                  </span>
-                )}
-                {incomingOrders &&
-                  ["orders", "notifications"].includes(n.id) &&
-                  incomingOrders.count > 0 && (
-                    <span
-                      aria-label={`${incomingOrders.count} incoming pharmacy orders`}
-                      className={`${collapsed ? "absolute right-0 top-0" : "ml-auto"} min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white`}
-                    >
-                      {incomingOrders.count > 99 ? "99+" : incomingOrders.count}
-                    </span>
-                  )}
-              </button>
-
-            </div>
-          </div>
-        ))}
-      </nav>
+            : {}),
+          ...(incomingOrders
+            ? {
+                orders: {
+                  count: incomingOrders.count,
+                  label: `${incomingOrders.count} incoming pharmacy orders`,
+                },
+              }
+            : {}),
+        }}
+      />
       <div className={`${collapsed ? "p-2" : "p-3"} border-t border-slate-800 shrink-0`}>
         <div
           className={
@@ -946,7 +1055,7 @@ export function PharmacyWorkspace({
                       value={viewAs ?? ""}
                       onChange={(e) => {
                         setViewAs((e.target.value || null) as WorkspaceRole | null);
-                        setTabRaw("overview");
+                        setTabRaw(workspaceStartTab());
                         setProfileOpen(false);
                       }}
                       className="w-full rounded-lg border border-slate-200 p-2 text-sm"
@@ -1018,7 +1127,7 @@ export function PharmacyWorkspace({
               <button
                 onClick={() => {
                   setViewAs(null);
-                  setTabRaw("overview");
+                  setTabRaw(workspaceStartTab());
                 }}
                 className="px-3 py-1 rounded-lg bg-amber-600 text-white"
               >
@@ -1058,13 +1167,39 @@ export function PharmacyWorkspace({
             />
           )}
           <WorkspaceAccessFrame expired={ws.status === "expired" && readOnly && tab !== "billing"}>
-            {scope.ready&&ws.business_type==='supplier'&&<SupplierOrderLive ws={ws} userId={userId}/>}
-            {scope.ready&&ws.business_type==='supplier'&&nav.some(n=>n.id==='pos')&&<SupplierOrderArrival ws={ws} onCheckout={id=>{setPosOrder(old=>({id,version:(old?.version??0)+1}));setTab('pos');}}/>}
+            {scope.ready && ws.business_type === "supplier" && (
+              <SupplierOrderLive ws={ws} userId={userId} />
+            )}
+            {scope.ready && ws.business_type === "supplier" && nav.some((n) => n.id === "pos") && (
+              <SupplierOrderArrival
+                ws={ws}
+                onCheckout={(id) => {
+                  setPosOrder((old) => ({ id, version: (old?.version ?? 0) + 1 }));
+                  setTab("pos");
+                }}
+              />
+            )}
             {!scope.ready ? (
-              scope.error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-                Branch access could not load. {scope.error instanceof Error ? scope.error.message : "Please try again."}
-                <button type="button" className="ml-3 rounded-lg border px-3 py-2" onClick={() => void qc.invalidateQueries({ queryKey: ["ws", ws.id, "branches"] })}>Retry branch access</button>
-              </div> : <p className="text-sm text-slate-500">Checking branch access…</p>
+              scope.error ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+                >
+                  Branch access could not load.{" "}
+                  {scope.error instanceof Error ? scope.error.message : "Please try again."}
+                  <button
+                    type="button"
+                    className="ml-3 rounded-lg border px-3 py-2"
+                    onClick={() =>
+                      void qc.invalidateQueries({ queryKey: ["ws", ws.id, "branches"] })
+                    }
+                  >
+                    Retry branch access
+                  </button>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">Checking branch access…</p>
+              )
             ) : !nav.some((item) => item.id === tab) ? (
               <div
                 role="alert"
@@ -1104,7 +1239,7 @@ export function PharmacyWorkspace({
                         allowedTabs={nav.map((n) => n.id)}
                       />
                     ))}
-                  {tab === "purchase-orders" && ws.business_type!=='supplier' && (
+                  {tab === "purchase-orders" && ws.business_type !== "supplier" && (
                     <ProcurementTab
                       key={`${ws.id}:${ws.role}:${ws.access?.revision ?? ""}`}
                       ws={ws}
@@ -1120,10 +1255,30 @@ export function PharmacyWorkspace({
                       }}
                     />
                   )}
-                  {ws.business_type==='supplier' && ['purchasing','purchase-orders','goods-receiving','purchase-returns'].includes(tab) && <SupplierPurchasingTab
-                    key={`${ws.id}:${ws.role}:${ws.access?.revision??''}:${scope.branch}:${tab}`}
-                    ws={ws} userId={userId} page={tab==='purchase-orders'?'purchase-approvals':tab as 'purchasing'|'goods-receiving'|'purchase-returns'}
-                    seed={tab==='purchase-orders'?purchaseSeed:null} navigationGuard={purchasingNavigationGuard} onNavigate={t=>{setPurchaseSeed(null);setTab(t);}} />}
+                  {ws.business_type === "supplier" &&
+                    [
+                      "purchasing",
+                      "purchase-orders",
+                      "goods-receiving",
+                      "purchase-returns",
+                    ].includes(tab) && (
+                      <SupplierPurchasingTab
+                        key={`${ws.id}:${ws.role}:${ws.access?.revision ?? ""}:${scope.branch}:${tab}`}
+                        ws={ws}
+                        userId={userId}
+                        page={
+                          tab === "purchase-orders"
+                            ? "purchase-approvals"
+                            : (tab as "purchasing" | "goods-receiving" | "purchase-returns")
+                        }
+                        seed={tab === "purchase-orders" ? purchaseSeed : null}
+                        navigationGuard={purchasingNavigationGuard}
+                        onNavigate={(t) => {
+                          setPurchaseSeed(null);
+                          setTab(t);
+                        }}
+                      />
+                    )}
                   {tab === "availability" && <InventoryAvailability ws={ws} />}
                   {tab === "payments" && <SupplierPayments ws={ws} />}
                   {tab === "reports" &&
@@ -1148,21 +1303,44 @@ export function PharmacyWorkspace({
                   {tab === "messages" && <BusinessMessagesTab ws={ws} />}
                   {tab === "invoices" && <DocumentsTab ws={ws} onReturn={openReturn} />}
                   {tab === "sales-reports" && (
-                    <BusinessSalesTab ws={ws} range={range} onRangeChange={setRange} onReturn={openReturn} />
+                    <BusinessSalesTab
+                      ws={ws}
+                      range={range}
+                      onRangeChange={setRange}
+                      onReturn={openReturn}
+                    />
                   )}
                   {tab === "cash-sales" && (
                     <SupplierManualSalesTab ws={ws} kind="cash" hideHeading onReturn={openReturn} />
                   )}
                   {tab === "credit-sales" && (
-                    <SupplierManualSalesTab ws={ws} kind="credit" hideHeading onReturn={openReturn} />
+                    <SupplierManualSalesTab
+                      ws={ws}
+                      kind="credit"
+                      hideHeading
+                      onReturn={openReturn}
+                    />
                   )}
-                  {tab === "customers-statements" && <CustomerStatementsTab ws={ws} initialCustomerId={selectedCustomer} onViewOrder={id=>{setSelectedCustomerOrder(id);setOrdersSide("supplier");setTabRaw("orders");}}/>}
+                  {tab === "customers-statements" && (
+                    <CustomerStatementsTab
+                      ws={ws}
+                      initialCustomerId={selectedCustomer}
+                      onViewOrder={(id) => {
+                        setSelectedCustomerOrder(id);
+                        setOrdersSide("supplier");
+                        setTabRaw("orders");
+                      }}
+                    />
+                  )}
                   {tab.startsWith("customers") && tab !== "customers-statements" && (
                     <SupplierCustomersTab
                       key={`${tab}:${selectedCustomer ?? ""}`}
                       ws={ws}
                       initialCustomerId={selectedCustomer}
-                      onStatement={id=>{setSelectedCustomer(id);setTab("customers-statements");}}
+                      onStatement={(id) => {
+                        setSelectedCustomer(id);
+                        setTab("customers-statements");
+                      }}
                       onViewOrder={(id) => {
                         setSelectedCustomerOrder(id);
                         setOrdersSide("supplier");
@@ -1198,6 +1376,54 @@ export function PharmacyWorkspace({
                       allowedTabs={nav.map((n) => n.id)}
                     />
                   )}
+                  {tab === "report-sales" && (
+                    <BusinessSalesTab
+                      ws={ws}
+                      range={range}
+                      onRangeChange={setRange}
+                      onReturn={openReturn}
+                    />
+                  )}
+                  {tab === "report-purchasing" && (
+                    <PurchasingReportsTab
+                      key={`${ws.id}:${scope.branch}`}
+                      ws={ws}
+                      range={range}
+                      onRangeChange={setRange}
+                    />
+                  )}
+                  {tab === "report-inventory" && (
+                    <InventoryWorkspaceTab
+                      key={`${ws.id}:${scope.branch}:report`}
+                      ws={ws}
+                      userId={userId}
+                      page={
+                        hasPermission(ws, "inventory.valuation", scope.branch || null)
+                          ? "stock-valuation"
+                          : "stock-details"
+                      }
+                    />
+                  )}
+                  {tab === "report-accounting" && (
+                    <AccountingReportsTab
+                      key={`${ws.id}:${scope.branch}`}
+                      ws={ws}
+                      userId={userId}
+                      range={range}
+                      onRangeChange={setRange}
+                    />
+                  )}
+                  {tab === "petty-cash" && (
+                    <PettyCashTab key={`${ws.id}:${scope.branch}`} ws={ws} />
+                  )}
+                  {Object.hasOwn(INVENTORY_WORKSPACE_PAGES, tab) && (
+                    <InventoryWorkspaceTab
+                      key={`${ws.id}:${tab}`}
+                      ws={ws}
+                      userId={userId}
+                      page={tab as keyof typeof INVENTORY_WORKSPACE_PAGES}
+                    />
+                  )}
                   {tab === "inventory" && (
                     <InventoryTab
                       ws={ws}
@@ -1222,8 +1448,30 @@ export function PharmacyWorkspace({
                       }
                     />
                   )}
-                  {tab === "pos" && ws.business_type==='supplier' && <SupplierPosTab ws={ws} initialOrder={posOrder?.id} openVersion={posOrder?.version} canCreateWholesale={['sales.create','sales.payments','procurement.manage','documents.invoice','prices.selling'].every(p=>hasPermission(ws,p,ws.active_branch_id??null,true))&&hasPermission(ws,'crm.view',null)} onNavigate={setTab} onReview={id=>{setOrdersSide('supplier');setSelectedCustomerOrder(id);setTabRaw('orders');}}/>}
-                  {tab === "pos" && ws.business_type!=='supplier' && (
+                  {tab === "pos" && ws.business_type === "supplier" && (
+                    <SupplierPosTab
+                      ws={ws}
+                      initialOrder={posOrder?.id}
+                      openVersion={posOrder?.version}
+                      canCreateWholesale={
+                        [
+                          "sales.create",
+                          "sales.payments",
+                          "procurement.manage",
+                          "documents.invoice",
+                          "prices.selling",
+                        ].every((p) => hasPermission(ws, p, ws.active_branch_id ?? null, true)) &&
+                        hasPermission(ws, "crm.view", null)
+                      }
+                      onNavigate={setTab}
+                      onReview={(id) => {
+                        setOrdersSide("supplier");
+                        setSelectedCustomerOrder(id);
+                        setTabRaw("orders");
+                      }}
+                    />
+                  )}
+                  {tab === "pos" && ws.business_type !== "supplier" && (
                     <PosTab
                       ws={ws}
                       onNavigate={setTab}
@@ -1277,12 +1525,26 @@ export function PharmacyWorkspace({
                       key={`${ordersSide ?? "default"}:${selectedCustomerOrder ?? ""}`}
                       ws={ws}
                       initialOrderId={selectedCustomerOrder}
-                      lockSide={ws.business_type==='supplier'}
+                      lockSide={ws.business_type === "supplier"}
                       onReturn={openReturn}
                       {...(ordersSide ? { initialSide: ordersSide } : {})}
                     />
                   )}
-                  {["sales-returns","delivery-notes"].includes(tab)&&<SalesReturnsTab key={`${tab}:${returnSource?.channel??""}:${returnSource?.id??""}`} ws={ws} mode={tab==="delivery-notes"?"delivery-notes":"returns"} initialSource={returnSource} onOpenOrder={(id,side)=>{setSelectedCustomerOrder(id);setOrdersSide(side);setTabRaw("orders");}} onSalesHistory={()=>setTab("sales-reports")} onDeliveryNotes={()=>setTab("delivery-notes")} />}
+                  {["sales-returns", "delivery-notes"].includes(tab) && (
+                    <SalesReturnsTab
+                      key={`${tab}:${returnSource?.channel ?? ""}:${returnSource?.id ?? ""}`}
+                      ws={ws}
+                      mode={tab === "delivery-notes" ? "delivery-notes" : "returns"}
+                      initialSource={returnSource}
+                      onOpenOrder={(id, side) => {
+                        setSelectedCustomerOrder(id);
+                        setOrdersSide(side);
+                        setTabRaw("orders");
+                      }}
+                      onSalesHistory={() => setTab("sales-reports")}
+                      onDeliveryNotes={() => setTab("delivery-notes")}
+                    />
+                  )}
                   {tab === "deliveries" && <DeliveriesTab ws={ws} />}
                   {tab === "branches" && <BranchesTab ws={ws} />}
                   {tab === "staff" && <StaffTab ws={ws} />}

@@ -1,39 +1,98 @@
-import {useOffline} from '@/components/pwa/OfflineProvider';
-import {needsLocalProjection} from '@/lib/offline-inventory';
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { Plus, Trash2 } from 'lucide-react';
-import { WorkspaceService } from '@/lib/pharmacy-service';
-import type { Workspace } from '@/lib/pharmacy-types';
-import { filterByRange, toDayKey, type DateRange } from '@/lib/date-range';
-import { can } from '@/lib/workspace';
-import { formatNumber, formatDateDeterministic } from '@/lib/utils';
-import { cardCls, Empty, Field, Modal, SectionHeader, errorText, ghostBtn, inputCls, primaryBtn } from './ws-ui';
+import { useOffline } from "@/components/pwa/OfflineProvider";
+import { useAuth } from "@/hooks/useAuth";
+import { hasPermission } from "@/lib/access";
+import { needsLocalProjection } from "@/lib/offline-inventory";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Plus, Trash2, Eye, Pencil } from "lucide-react";
+import { WorkspaceService } from "@/lib/pharmacy-service";
+import type { Workspace, WsExpense } from "@/lib/pharmacy-types";
+import { filterByRange, toDayKey, type DateRange } from "@/lib/date-range";
+import { can } from "@/lib/workspace";
+import { formatNumber, formatDateDeterministic } from "@/lib/utils";
+import {
+  cardCls,
+  Empty,
+  Field,
+  Modal,
+  SectionHeader,
+  errorText,
+  ghostBtn,
+  inputCls,
+  primaryBtn,
+} from "./ws-ui";
 
-const CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport', 'Licences & fees', 'Maintenance', 'Marketing', 'Other'];
+const CATEGORIES = [
+  "Rent",
+  "Salaries",
+  "Utilities",
+  "Transport",
+  "Licences & fees",
+  "Maintenance",
+  "Marketing",
+  "Other",
+];
 
-export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: string; range: DateRange | null }) {
+export function ExpensesTab({
+  ws,
+  userId,
+  range,
+  readOnly = false,
+}: {
+  ws: Workspace;
+  userId: string;
+  range: DateRange | null;
+  readOnly?: boolean;
+}) {
   const pid = ws.id;
-  const offline=useOffline();
+  const offline = useOffline();
+  const { user } = useAuth();
   const qc = useQueryClient();
-  const editable = can(ws, 'manageExpenses', ws.status);
-  const { data: recorded = [], isLoading,dataUpdatedAt } = useQuery({ queryKey: ['ws', pid, 'expenses'], queryFn: () => WorkspaceService.getExpenses(pid) });
+  const editable = !readOnly && can(ws, "manageExpenses", ws.status);
+  const {
+    data: recorded = [],
+    isLoading,
+    dataUpdatedAt,
+  } = useQuery({
+    queryKey: ["ws", pid, "expenses", user?.id ?? "", ws.role, ws.access?.revision ?? ""],
+    queryFn: () => WorkspaceService.getExpenses(pid),
+    enabled: hasPermission(ws, "reports.finance", null),
+  });
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<WsExpense | null>(null);
+  const [preview, setPreview] = useState<WsExpense | null>(null);
   const [busy, setBusy] = useState(false);
-  const pending=offline.operations.filter(o=>o.kind==='expense'&&o.pharmacyId===pid&&needsLocalProjection(o,dataUpdatedAt)&&!recorded.some(e=>e.id===(o.serverId??o.id))).map(o=>({id:o.id,category:String(o.payload['category']),amount:Number(o.payload['amount']),description:String(o.payload['description']||'')+' · Pending sync',expense_date:String(o.payload['expense_date']),created_at:o.capturedAt,pending:true}));
-  const all=[...pending,...recorded];
+  const pending = offline.operations
+    .filter(
+      (o) =>
+        o.kind === "expense" &&
+        o.pharmacyId === pid &&
+        needsLocalProjection(o, dataUpdatedAt) &&
+        !recorded.some((e) => e.id === (o.serverId ?? o.id)),
+    )
+    .map((o) => ({
+      id: o.id,
+      category: String(o.payload["category"]),
+      amount: Number(o.payload["amount"]),
+      description: String(o.payload["description"] || "") + " · Pending sync",
+      expense_date: String(o.payload["expense_date"]),
+      created_at: o.capturedAt,
+      pending: true,
+    }));
+  const all = [...pending, ...recorded];
   const expenses = filterByRange(all, (e) => e.expense_date, range);
   const total = expenses.reduce((a, e) => a + e.amount, 0);
   const byCategory = new Map<string, number>();
-  for (const e of expenses) byCategory.set(e.category, (byCategory.get(e.category) || 0) + e.amount);
+  for (const e of expenses)
+    byCategory.set(e.category, (byCategory.get(e.category) || 0) + e.amount);
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
     try {
       await fn();
       toast.success(ok);
-      void qc.invalidateQueries({ queryKey: ['ws', pid, 'expenses'] });
+      void qc.invalidateQueries({ queryKey: ["ws", pid, "expenses"] });
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -46,15 +105,26 @@ export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: stri
       <SectionHeader
         title="Expenses"
         subtitle={`TZS ${formatNumber(total)} in the selected dates`}
-        action={editable && <button className={primaryBtn} onClick={() => setAdding(true)}><Plus className="w-3.5 h-3.5" /> Add expense</button>}
+        action={
+          editable && (
+            <button className={primaryBtn} onClick={() => setAdding(true)}>
+              <Plus className="w-3.5 h-3.5" /> Add expense
+            </button>
+          )
+        }
       />
       {byCategory.size > 0 && (
         <div className="flex flex-wrap gap-2">
-          {[...byCategory.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => (
-            <span key={c} className="text-xs font-bold bg-white border border-slate-200 rounded-full px-3 py-1 text-slate-700">
-              {c}: TZS {formatNumber(v)}
-            </span>
-          ))}
+          {[...byCategory.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([c, v]) => (
+              <span
+                key={c}
+                className="text-xs font-bold bg-white border border-slate-200 rounded-full px-3 py-1 text-slate-700"
+              >
+                {c}: TZS {formatNumber(v)}
+              </span>
+            ))}
         </div>
       )}
       <div className={`${cardCls} p-5 overflow-x-auto`}>
@@ -70,37 +140,112 @@ export function ExpensesTab({ ws, userId, range }: { ws: Workspace; userId: stri
                 <th className="py-2">Category</th>
                 <th className="py-2">Description</th>
                 <th className="py-2 text-right">Amount</th>
-                {editable && <th className="py-2" />}
+                <th className="py-2">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {expenses.map((e) => (
                 <tr key={e.id}>
-                  <td className="py-2.5 text-slate-500">{formatDateDeterministic(e.expense_date)}</td>
+                  <td className="py-2.5 text-slate-500">
+                    {formatDateDeterministic(e.expense_date)}
+                  </td>
                   <td className="py-2.5 font-bold text-slate-900">{e.category}</td>
-                  <td className="py-2.5 text-slate-600">{e.description || '—'}</td>
-                  <td className="py-2.5 text-right font-bold text-rose-600">TZS {formatNumber(e.amount)}</td>
-                  {editable && (
-                    <td className="py-2.5 text-right">
-                      <button
-                        className={ghostBtn}
-                        aria-label="Delete expense" disabled={!!(e as {pending?:boolean}).pending||busy||!navigator.onLine}
-                        onClick={() => confirm('Delete this expense?') && void run(() => WorkspaceService.deleteExpense(e.id), 'Expense deleted')}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </td>
-                  )}
+                  <td className="py-2.5 text-slate-600">{e.description || "—"}</td>
+                  <td className="py-2.5 text-right font-bold text-rose-600">
+                    TZS {formatNumber(e.amount)}
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <button className={ghostBtn} onClick={() => setPreview(e)}>
+                      <Eye className="w-3 h-3" /> Preview
+                    </button>
+                    {editable && (
+                      <>
+                        <button
+                          className={ghostBtn}
+                          disabled={
+                            !!(e as { pending?: boolean }).pending || busy || !navigator.onLine
+                          }
+                          onClick={() => setEditing(e)}
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          className={ghostBtn}
+                          aria-label="Delete expense"
+                          disabled={
+                            !!(e as { pending?: boolean }).pending || busy || !navigator.onLine
+                          }
+                          onClick={() =>
+                            confirm("Delete this expense?") &&
+                            void run(() => WorkspaceService.deleteExpense(e.id), "Expense deleted")
+                          }
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      {adding && <ExpenseForm busy={busy} onClose={() => setAdding(false)} onSave={(input) => void run(async () => {
-        await offline.capture({pharmacyId:pid,branchId:null,kind:'expense',payload:input,summary:`Expense · ${input.category} · TZS ${formatNumber(input.amount)}`});
-        setAdding(false);
-      }, 'Expense saved; synchronization runs automatically')} />}
+      {adding && (
+        <ExpenseForm
+          busy={busy}
+          onClose={() => setAdding(false)}
+          onSave={(input) =>
+            void run(async () => {
+              await offline.capture({
+                pharmacyId: pid,
+                branchId: null,
+                kind: "expense",
+                payload: input,
+                summary: `Expense · ${input.category} · TZS ${formatNumber(input.amount)}`,
+              });
+              setAdding(false);
+            }, "Expense saved; synchronization runs automatically")
+          }
+        />
+      )}
+      {editing && (
+        <ExpenseForm
+          initial={editing}
+          busy={busy}
+          onClose={() => {
+            if (!busy) setEditing(null);
+          }}
+          onSave={(input) =>
+            void run(async () => {
+              await WorkspaceService.updateExpense(pid, editing.id, input);
+              setEditing(null);
+            }, "Expense updated")
+          }
+        />
+      )}
+      {preview && (
+        <Modal title="Expense preview" onClose={() => setPreview(null)} contained>
+          <dl className="overflow-auto p-5 space-y-3 text-sm">
+            <div>
+              <dt className="text-xs text-slate-500">Date</dt>
+              <dd>{formatDateDeterministic(preview.expense_date)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Category</dt>
+              <dd>{preview.category}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Amount</dt>
+              <dd>TZS {formatNumber(preview.amount)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Description</dt>
+              <dd>{preview.description || "—"}</dd>
+            </div>
+          </dl>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -109,19 +254,26 @@ function ExpenseForm({
   busy,
   onClose,
   onSave,
+  initial,
 }: {
   busy: boolean;
   onClose: () => void;
-  onSave: (input: { category: string; amount: number; description: string; expense_date: string }) => void;
+  onSave: (input: {
+    category: string;
+    amount: number;
+    description: string;
+    expense_date: string;
+  }) => void;
+  initial?: WsExpense;
 }) {
-  const [category, setCategory] = useState(CATEGORIES[0] ?? 'Other');
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-  const [date, setDate] = useState(() => toDayKey(new Date()));
+  const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0] ?? "Other");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [date, setDate] = useState(() => initial?.expense_date ?? toDayKey(new Date()));
   return (
-    <Modal title="Add expense" onClose={onClose}>
+    <Modal title={initial ? "Edit expense" : "Add expense"} onClose={onClose} contained>
       <form
-        className="space-y-3"
+        className="flex min-h-0 flex-col"
         onSubmit={(e) => {
           e.preventDefault();
           const value = Number(amount);
@@ -129,15 +281,54 @@ function ExpenseForm({
           onSave({ category, amount: value, description: description.trim(), expense_date: date });
         }}
       >
-        <Field label="Category">
-          <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-        </Field>
-        <Field label="Amount (TZS)"><input type="number" min={1} required className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-        <Field label="Date"><input type="date" required className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="Description"><input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
-        <button type="submit" disabled={busy} className={`${primaryBtn} w-full justify-center py-2.5`}>{busy ? 'Saving…' : 'Save expense'}</button>
+        <div className="overflow-auto p-5 space-y-3">
+          <Field label="Category">
+            <select
+              className={inputCls}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {[...new Set([...CATEGORIES, ...(initial ? [initial.category] : [])])].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Amount (TZS)">
+            <input
+              type="number"
+              min={1}
+              required
+              className={inputCls}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </Field>
+          <Field label="Date">
+            <input
+              type="date"
+              required
+              className={inputCls}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </Field>
+          <Field label="Description">
+            <input
+              className={inputCls}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        </div>
+        <footer className="shrink-0 border-t p-4">
+          <button
+            type="submit"
+            disabled={busy}
+            className={`${primaryBtn} w-full justify-center py-2.5`}
+          >
+            {busy ? "Saving…" : "Save expense"}
+          </button>
+        </footer>
       </form>
     </Modal>
   );

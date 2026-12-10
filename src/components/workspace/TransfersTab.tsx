@@ -12,7 +12,7 @@ import { formatDateDeterministic } from '@/lib/utils';
 import { Modal, Field, Empty, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from './ws-ui';
 import { useInventoryScope } from '@/hooks/useInventoryScope';
 
-export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) {
+export function TransfersTab({ ws, userId, initialStatus = 'all', title = 'Stock Transfers' }: { ws: Workspace; userId: string; initialStatus?: 'all' | TransferStatus; title?: string }) {
   const pid = ws.id;
   const role = ws.role as TransferRole;
   const ro = isReadOnly(ws.status, ws.role);
@@ -21,7 +21,7 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
   const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: key('transfers',branch), queryFn: () => StockTransferService.list(pid,branch||null), enabled:ready });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<'all' | TransferStatus>('all');
+  const [status, setStatus] = useState<'all' | TransferStatus>(initialStatus);
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<{ t: StockTransfer; mode: 'review' | 'receive' | 'view' } | null>(null);
   const bName = (id: string | null) => (id ? branches.find((b) => b.id === id)?.name ?? 'Branch' : 'Not chosen yet');
@@ -58,7 +58,7 @@ export function TransfersTab({ ws, userId }: { ws: Workspace; userId: string }) 
 
   return (
     <div className="space-y-4">
-      <SectionHeader title="Stock Transfers" subtitle="Request stock from another branch, approve, dispatch and receive it — every step is recorded."
+      <SectionHeader title={title} subtitle="Request stock from another branch, approve, dispatch and receive it — every step is recorded."
         action={<div className="flex gap-2">
           {(ws.access?hasPermission(ws,'inventory.transfer',ws.active_branch_id??null,true):canRequestTransfer(role)) && <button className={primaryBtn} disabled={ro || branches.length < 1} onClick={() => setCreating(true)}><Plus className="w-3.5 h-3.5" /> Request stock</button>}
           <button className={ghostBtn} onClick={() => void refetch()}><RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh</button>

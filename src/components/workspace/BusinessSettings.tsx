@@ -12,6 +12,12 @@ import {
   ArrowRight,
   Bike,
   Library,
+  Store,
+  Tags,
+  Shapes,
+  Upload,
+  Download,
+  CalendarClock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { EntryService } from "@/lib/pharmacy-service";
@@ -94,7 +100,7 @@ export function BusinessSettings({
     {
       title: "My Businesses",
       description: "Find and open businesses under your ownership.",
-      Icon: Building2,
+      Icon: Store,
       open: () => setPage("businesses"),
       show: owner,
     },
@@ -125,7 +131,7 @@ export function BusinessSettings({
     {
       title: "Working Hours & Shifts",
       description: "Set employee working durations, reminders and report delivery controls.",
-      Icon: Timer,
+      Icon: CalendarClock,
       open: () => setPage("shifts"),
       show: owner,
     },
@@ -143,6 +149,34 @@ export function BusinessSettings({
       Icon: Bike,
       open: () => setPage("riders"),
       show: allowedTabs.includes("staff"),
+    },
+    {
+      title: "Product categories",
+      description: "Organize the existing product catalogue into categories.",
+      Icon: Shapes,
+      open: () => onNavigate("categories"),
+      show: allowedTabs.includes("categories"),
+    },
+    {
+      title: "Prices",
+      description: "Review recorded buying and selling prices and edit product prices.",
+      Icon: Tags,
+      open: () => onNavigate("price-list"),
+      show: allowedTabs.includes("price-list"),
+    },
+    {
+      title: "Import stock",
+      description: "Validate product and batch files before saving them to your business.",
+      Icon: Upload,
+      open: () => onNavigate("imports"),
+      show: allowedTabs.includes("imports"),
+    },
+    {
+      title: "Export stock",
+      description: "Open current stock and export the products in your permitted branch scope.",
+      Icon: Download,
+      open: () => onNavigate("current-stock"),
+      show: allowedTabs.includes("current-stock"),
     },
   ].filter((c) => c.show);
   const titles: Record<Page, string> = {

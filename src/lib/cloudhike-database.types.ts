@@ -4678,6 +4678,16 @@ export type Database = {
         Returns: boolean;
       };
       business_permission_codes: { Args: { [key: string]: never }; Returns: string[] };
+      business_petty_cash: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _from?: string;
+          _to?: string;
+          _offset?: number;
+        };
+        Returns: Json;
+      };
       business_subdomain_base: { Args: { _name: string }; Returns: string };
       can_access_branch: { Args: { _pharmacy: string; _branch: string }; Returns: boolean };
       can_access_bulk_import: { Args: { _job: string; _write?: boolean }; Returns: boolean };
@@ -4985,6 +4995,10 @@ export type Database = {
         Args: { _pharmacy: string; _branch: string; _payload: Json; _request: string };
         Returns: string;
       };
+      create_workspace_document: {
+        Args: { _pharmacy: string; _type: string; _payload: Json; _request: string };
+        Returns: string;
+      };
       dashboard_pos_records: {
         Args: {
           _pharmacy: string;
@@ -5155,6 +5169,16 @@ export type Database = {
       document_action_access: {
         Args: { _pharmacy: string; _branch: string; _action: string };
         Returns: Json;
+      };
+      edit_workspace_document: {
+        Args: {
+          _pharmacy: string;
+          _document: string;
+          _updated_at: string;
+          _payload: Json;
+          _request: string;
+        };
+        Returns: string;
       };
       end_shift_sales_report: { Args: { _shift: string; _retry?: boolean }; Returns: Json };
       enforce_branch_rules: { Args: { [key: string]: never }; Returns: string };
@@ -5663,6 +5687,17 @@ export type Database = {
         Args: { _pharmacy: string; _configuration: Json };
         Returns: undefined;
       };
+      save_business_petty_cash: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _id: string;
+          _revision: number;
+          _payload: Json;
+          _request: string;
+        };
+        Returns: string;
+      };
       save_business_shelf: {
         Args: { _pharmacy: string; _row: Json; _id?: string };
         Returns: string;
@@ -5982,6 +6017,17 @@ export type Database = {
           _method: string;
           _reference: string;
           _receipt_path: string;
+        };
+        Returns: string;
+      };
+      submit_workspace_stock_count: {
+        Args: {
+          _pharmacy: string;
+          _batch: string;
+          _expected: number;
+          _quantity: number;
+          _reason: string;
+          _request: string;
         };
         Returns: string;
       };
