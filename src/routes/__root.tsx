@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AuthProvider } from "../hooks/useAuth";
+import {GuestCovloLauncher} from '@/components/common/GuestCovloLauncher';
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { retryModule } from '../lib/module-recovery';
@@ -135,7 +136,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthProvider>
-        <OfflineProvider><PwaStatus/><Outlet /><Toaster /></OfflineProvider>
+        <OfflineProvider><PwaStatus/><Outlet /><GuestCovloLauncher/><Toaster /></OfflineProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

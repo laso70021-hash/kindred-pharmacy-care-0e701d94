@@ -5,6 +5,8 @@ import type { DateRange } from './date-range';
 import { allocateSaleNet } from './sales-intelligence';
 import { businessHoursDraftSchema, businessHoursSnapshotSchema, businessHoursStatusSchema, type BusinessHoursDraft } from './business-hours-contract';
 import { z } from 'zod';
+import { orderStockSchema } from './order-stock';
+import type { SupplierCustomer, SupplierSaleProduct, SupplierSale, SupplierSaleSummary, SupplierSalePayload, SupplierSaleDraft } from './supplier-sales';
 import { businessProfileValues } from './business-profile';
 import type { BusinessDayReport } from './business-hours';
 import type { RecordedSubscription, RecordedAIRequest } from './admin-dashboard-metrics';
@@ -13,6 +15,7 @@ import {readOfflineCache,writeOfflineCache} from './offline-store';
 import {readOfflineIdentity} from './offline-auth';
 import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
 import { sendRecordEmail } from './management.functions';
+import { manageDemoBusinesses } from './demo-cleanup.functions';
 import { toast } from 'sonner';
 import { cloudhike as typedCloudHike } from '@/lib/cloudhike-browser-client';
 import {
@@ -58,6 +61,25 @@ import type { AdminRoleContext, BusinessRoleAssignment } from './dashboard-roles
 // Rows are mapped defensively below (the source app tolerated several schema
 // versions), so this layer reads through an untyped client.
 const cloudhike = typedCloudHike as unknown as CloudHikeClient;
+
+export class SupplierPurchasingService {
+ static async snapshot(business:string,branch:string):Promise<import('./supplier-purchasing').PurchasingSnapshot>{
+  const {data,error}=await cloudhike.rpc('supplier_purchasing_snapshot',{_business:business,_branch:branch});
+  if(error)throw new Error(error.message);return data;
+ }
+ static async action(business:string,branch:string,action:string,payload:Record<string,unknown>,request:string):Promise<string>{
+  const {data,error}=await cloudhike.rpc('supplier_purchasing_action',{_business:business,_branch:branch,_action:action,_payload:payload,_request:request});
+  if(error){if(error.code==='NATIVE_CONNECTION_FAILED')throw new TypeError(error.message);throw new Error(error.message);}return data;
+ }
+}
+
+export class AdminDemoService {
+ static async registry():Promise<import('./demo-cleanup').DemoRegistry>{return await manageDemoBusinesses({data:{action:'list'}}) as unknown as import('./demo-cleanup').DemoRegistry;}
+ static async mark(id:string,demo:boolean,confirmation:string){await manageDemoBusinesses({data:{action:'mark',id,demo,confirmation}});}
+ static async preview(ids:string[]):Promise<import('./demo-cleanup').DemoPreview>{return await manageDemoBusinesses({data:{action:'preview',ids}}) as unknown as import('./demo-cleanup').DemoPreview;}
+ static async remove(ids:string[],hash:string,request:string):Promise<import('./demo-cleanup').DemoCleanupResult>{return await manageDemoBusinesses({data:{action:'delete',ids,hash,confirmation:'DELETE DEMOS',request}}) as unknown as import('./demo-cleanup').DemoCleanupResult;}
+ static async cleanup(job:string):Promise<import('./demo-cleanup').DemoCleanupResult>{return await manageDemoBusinesses({data:{action:'cleanup',job}}) as unknown as import('./demo-cleanup').DemoCleanupResult;}
+}
 
 export class PharmacyService {
   static async checkoutSettings(): Promise<import('./subscription-checkout').CheckoutSettings> {
@@ -1038,6 +1060,7 @@ export class PharmacyService {
     return {
       id: d.id,
       name: d.name,
+      business_subdomain: d.business_subdomain,
       business_type: d.business_type === 'supplier' ? 'supplier' : 'pharmacy',
       owner_id: d.owner_id ?? null,
       owner_name: d.owner_name ?? null,
@@ -1322,7 +1345,14 @@ export class BusinessHoursService {
 }
 /** Daily, caller-scoped reads. RLS and permission RPCs remain authoritative. */
 export class DailyDashboardService {
-  static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod, options: {includeCosts?: boolean} = {}): Promise<DailyDashboardData> {
+  static async sellerNames(pharmacy:string,branches:string[]|null,actors:string[]):Promise<Record<string,string>> {
+    const results=await Promise.all(Array.from({length:Math.ceil(actors.length/200)},async(_,index)=>{
+      const {data,error}=await cloudhike.rpc('sales_ledger_employee_names',{_pharmacy:pharmacy,_branches:branches,_actors:actors.slice(index*200,(index+1)*200)});fail(error);
+      return Object.fromEntries(Object.entries(data??{}).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
+    }));return Object.assign({},...results);
+  }
+
+  static async load(ws: Workspace, userId: string, branch: string | null, branches: string[] | null, period: DashboardPeriod, options: {includeCosts?: boolean; includeCustomerNames?: boolean; includeSellerNames?: boolean} = {}): Promise<DailyDashboardData> {
     const auth = await typedCloudHike.auth.getUser();
     if (auth.error || auth.data.user?.id !== userId) throw new Error('Your session changed; reload the dashboard');
     const policy = dailyCapabilities(ws, branch);
@@ -1333,10 +1363,14 @@ export class DailyDashboardService {
         const { data, error } = await cloudhike.rpc('has_business_permission', { _pharmacy: ws.id, _branch: at, _permission: permission, _write: false });
         fail(error); return data === true;
       };
-      const [read, price, finance, costs] = await Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance'), check('prices.buying')]);
+      const [businessAccess, posAccess] = await Promise.all([
+        Promise.all([check(supplier ? 'procurement.view' : 'sales.history'), check('prices.selling'), check('reports.finance'), check('prices.buying')]),
+        supplier ? Promise.all([check('sales.history',branch),check('prices.selling',branch),check('reports.finance',branch),check('prices.buying',branch)]) : Promise.resolve(null),
+      ]);
+      const [read, price, finance, costs] = businessAccess;
       costAllowed = costs && options.includeCosts !== false;
       wholesaleAllowed = supplier && read && price;
-      const [posRead, posPrice, posFinance, posCost] = supplier ? await Promise.all([check('sales.history',branch),check('prices.selling',branch),check('reports.finance',branch),check('prices.buying',branch)]) : [read,price,finance,costs];
+      const [posRead, posPrice, posFinance, posCost] = posAccess ?? businessAccess;
       posAllowed=posRead && posPrice; posCosts=posCost && options.includeCosts !== false;
       wholesaleTeam = wholesaleAllowed && finance;
       salesAllowed = wholesaleAllowed || posAllowed;
@@ -1346,29 +1380,38 @@ export class DailyDashboardService {
     if (salesAllowed && (supplier || branches === null || branches.length > 0)) {
       if (wholesaleAllowed) {
         // branch_id belongs to the buyer, never to a supplier warehouse.
-        const result = await allRows((from, to) => {
-          let query = cloudhike.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,quantity)')
+        const [result, costResult, finance] = await Promise.all([allRows((from, to) => {
+          let query = cloudhike.from('wholesale_orders').select('id,order_number,total_amount,reviewed_at,reviewed_by,buyer_pharmacy_id,supplier_customer_id,contact_name,payment_method,status,wholesale_order_items(id,supplier_product_id,product_name,total_price,unit_price,quantity)')
             .eq('supplier_id', ws.id).in('status', ['confirmed','preparing','dispatched','in_transit','delivered','completed']).gte('reviewed_at', period.start).lt('reviewed_at', period.end);
           if (!wholesaleTeam) query = query.eq('reviewed_by', userId);
           return query.order('id').range(from, to);
-        }, 50);
+        }, 50),
+          costAllowed && wholesaleTeam
+            ? cloudhike.rpc('wholesale_product_profit_costs',{_pharmacy:ws.id,_starts_at:period.start,_ends_at:period.end})
+            : Promise.resolve({data:[],error:null}),
+          SupplierSalesService.finance(ws.id,period.start,period.end,wholesaleTeam?null:userId),
+        ]);
         fail(result.error);
+        fail(costResult.error);
         const costs = new Map<string, number>();
-        if (costAllowed && wholesaleTeam) {
-          const {data,error}=await cloudhike.rpc('wholesale_product_profit_costs',{_pharmacy:ws.id,_starts_at:period.start,_ends_at:period.end});fail(error);
-          for(const item of (data??[]) as {item_id:string;total_cost:number}[]) costs.set(item.item_id,Number(item.total_cost));
+        for(const item of (costResult.data??[]) as {item_id:string;total_cost:number}[]) costs.set(item.item_id,Number(item.total_cost));
+        const manualInvoices=new Map(finance.invoices.map(i=>[i.order_id,i]));
+        for (const row of result.data) if(!row.supplier_customer_id) payments.push({id:row.id,saleId:row.id,number:row.order_number,amount:Number(row.total_amount),method:row.payment_method??'Unrecorded',at:row.reviewed_at,status:row.status});
+        payments.push(...finance.payments);
+        for (const row of result.data) {
+          const manual=manualInvoices.get(row.id);const items=row.wholesale_order_items??[];
+          const net=manual?allocateSaleNet(Number(row.total_amount),Number(manual.tax),items.map((item:{total_price:number})=>Number(item.total_price))):null;
+          sales.push({ channel: 'wholesale', id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id??row.supplier_customer_id, customerName: row.contact_name || null, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: items.map((item: { supplier_product_id: string; product_name: string; total_price: number; unit_price?:number; quantity: number; id: string },index:number) => ({ productId: item.supplier_product_id, name: item.product_name, ...(item.unit_price!=null?{unitPrice:Number(item.unit_price)}:{}), amount: Number(item.total_price), netAmount:net?.[index]??Number(item.total_price), quantity: Number(item.quantity),cost:costs.get(item.id)??null })) });
         }
-        for (const row of result.data) payments.push({id:row.id,saleId:row.id,number:row.order_number,amount:Number(row.total_amount),method:row.payment_method??'Unrecorded',at:row.reviewed_at,status:row.status});
-        for (const row of result.data) sales.push({ channel: 'wholesale', id: row.id, number: row.order_number, total: Number(row.total_amount), at: row.reviewed_at, userId: row.reviewed_by, customerId: row.buyer_pharmacy_id, method: row.payment_method ?? 'Unrecorded', status: row.status, shiftId: null, items: (row.wholesale_order_items ?? []).map((item: { supplier_product_id: string; product_name: string; total_price: number; quantity: number; id: string }) => ({ productId: item.supplier_product_id, name: item.product_name, amount: Number(item.total_price), netAmount:Number(item.total_price), quantity: Number(item.quantity),cost:costs.get(item.id)??null })) });
       }
       if(posAllowed && (branches === null || branches.length > 0)) {
         const {data:posData,error:posError}=await (typedCloudHike as CloudHikeClient).rpc('dashboard_pos_records',{_pharmacy:ws.id,_branches:branches,_starts_at:period.start,_ends_at:period.end,_include_costs:posCosts});
         fail(posError);
-        const saleRows={data:(posData?.sales??[]) as {id:string;invoice_number:string;total:number;tax:number;created_at:string;cashier_id:string;customer_id:string|null;payment_method:string|null;payment_status:string;shift_id:string|null;sale_items:{product_id:string;total_price:number;quantity:number;report_product_name:string|null;report_unit_cost?:number|null}[]}[]};
+        const saleRows={data:(posData?.sales??[]) as {id:string;invoice_number:string;total:number;tax:number;created_at:string;cashier_id:string;customer_id:string|null;payment_method:string|null;payment_status:string;shift_id:string|null;sale_items:{product_id:string;total_price:number;unit_price?:number;quantity:number;report_product_name:string|null;report_unit_cost?:number|null}[]}[]};
         const paymentRows={data:(posData?.payments??[]) as {id:string;sale_id:string;amount:number;payment_method:string|null;paid_at:string;sales:{invoice_number:string;payment_status:string}}[]};
         for (const row of saleRows.data) {
           const net = allocateSaleNet(Number(row.total), Number(row.tax ?? 0), (row.sale_items ?? []).map(item => Number(item.total_price)));
-          sales.push({ channel: 'pos', id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map((item, index) => ({ productId: item.product_id, ...(item.report_product_name ? {name:item.report_product_name} : {}), amount: Number(item.total_price), netAmount: net[index] ?? 0, quantity: Number(item.quantity), cost: !posCosts || !('report_unit_cost' in item) || item.report_unit_cost == null ? null : Number(item.report_unit_cost) * Number(item.quantity) })) });
+          sales.push({ channel: 'pos', id: row.id, number: row.invoice_number, total: Number(row.total), at: row.created_at, userId: row.cashier_id, customerId: row.customer_id, method: row.payment_method ?? 'Unrecorded', status: row.payment_status, shiftId: row.shift_id, items: (row.sale_items ?? []).map((item, index) => ({ productId: item.product_id, ...(item.report_product_name ? {name:item.report_product_name} : {}), ...(item.unit_price!=null?{unitPrice:Number(item.unit_price)}:{}), amount: Number(item.total_price), netAmount: net[index] ?? 0, quantity: Number(item.quantity), cost: !posCosts || !('report_unit_cost' in item) || item.report_unit_cost == null ? null : Number(item.report_unit_cost) * Number(item.quantity) })) });
         }
         for (const row of paymentRows.data) {
           const sale = Array.isArray(row.sales) ? row.sales[0] : row.sales;
@@ -1392,6 +1435,26 @@ export class DailyDashboardService {
     if (policy.rider) {
       const result = await allRows((from,to) => cloudhike.from('deliveries').select('id,destination_address,status,created_at,updated_at').eq('pharmacy_id',ws.id).eq('rider_id',userId).order('id').range(from,to)); fail(result.error);
       deliveries = result.data.map(row => ({ id:row.id,label:row.destination_address,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at }));
+    }
+    if (options.includeCustomerNames && salesAllowed) {
+      const customerIds = [...new Set(sales.filter(row=>row.customerId).map(row=>row.customerId!))];
+      const buyerIds = new Set(sales.filter(row=>row.channel==='wholesale' && row.customerId).map(row=>row.customerId!));
+      const customerNames = new Map<string,string>(), businessNames = new Map<string,string>();
+      for(let i=0;i<customerIds.length;i+=200){
+        const ids=customerIds.slice(i,i+200);
+        const {data,error}=await cloudhike.from('customers').select('id,full_name').eq('pharmacy_id',ws.id).in('id',ids).range(0,199);fail(error);
+        for(const row of data??[]) customerNames.set(row.id,row.full_name);
+        const businesses=ids.filter(id=>buyerIds.has(id));
+        if(businesses.length){
+          const {data,error}=await cloudhike.from('pharmacies').select('id,name').in('id',businesses).range(0,199);fail(error);
+          for(const row of data??[]) businessNames.set(row.id,row.name);
+        }
+      }
+      for(const row of sales) row.customerName=(row.customerId ? (row.channel==='wholesale'?businessNames.get(row.customerId):undefined)??customerNames.get(row.customerId):null)??row.customerName??(row.customerId?'Customer unavailable':row.channel==='pos'?'Walk-in customer':'Customer not recorded');
+    }
+    if(options.includeSellerNames && sales.length){
+      const names=await this.sellerNames(ws.id,branches,[...new Set(sales.flatMap(s=>s.userId?[s.userId]:[]))]);
+      for(const sale of sales)sale.sellerName=sale.userId?names[sale.userId]??null:null;
     }
     const profitAllowed = salesAllowed && (!wholesaleAllowed || (costAllowed && wholesaleTeam)) && (!posAllowed || posCosts);
     return { sales, payments, salesAllowed, profitAllowed, team, prescriptions, deliveries };
@@ -1425,7 +1488,7 @@ export class WorkspaceService {
     const [{ data: rows, error }, { data: memberships }] = await Promise.all([
       cloudhike
         .from('pharmacies')
-        .select('id, name, business_type, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
+        .select('id, name, business_subdomain, business_type, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
         .order('created_at', { ascending: true }),
       cloudhike.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
     ]);
@@ -1450,6 +1513,7 @@ export class WorkspaceService {
           business_type: d.business_type === 'supplier' ? 'supplier' : 'pharmacy',
           city: d.city ?? null,
           role,
+          business_subdomain: d.business_subdomain,
           assigned_branch_ids: role === 'owner' || role === 'admin' ? null : branchesByPharmacy.get(d.id) ?? null,
           status: effectiveStatus(d),
           plan_name: plan.name || 'Starter',
@@ -1628,6 +1692,8 @@ export class WorkspaceService {
         name: p.name,
         generic_name: p.generic_name || '',
         category: p.categories?.name || 'Uncategorised',
+        unit_of_measurement: p.unit_of_measurement || '',
+        packaging: p.packaging || '',
         sku: p.sku || '',
         barcode: p.barcode || '',
         dosage_form: p.dosage_form || '',
@@ -1803,23 +1869,112 @@ export interface CatalogItem {
   name: string; generic_name: string; dosage_form: string; strength: string;
   unit_price: number; image_src: string | null; is_prescription_required: boolean; stock: number;
 }
+/** All supplier sales mapping stays here alongside the existing order service. */
+export class SalesReturnsService {
+ private static async call<T>(name:string,args:Record<string,unknown>):Promise<T>{const {data,error}=await cloudhike.rpc(name,args);fail(error);return data as T;}
+ static async snapshot(business:string,branch:string|null,start='1900-01-01T00:00:00Z',end='2100-01-01T00:00:00Z'):Promise<import('./sales-returns').SalesReturnWorkspace>{
+  const data=await this.call<import('./sales-returns').SalesReturnWorkspace>('sales_return_workspace',{_business:business,_branch:branch,_starts_at:start,_ends_at:end});
+  return {...data,sources:data.sources.map(s=>({...s,subtotal:Number(s.subtotal),tax:Number(s.tax),discount:Number(s.discount),total:Number(s.total),paid:Number(s.paid),credited:Number(s.credited),items:s.items.map(i=>({...i,quantity:Number(i.quantity),unit_price:Number(i.unit_price),amount:Number(i.amount),credited_total:Number(i.credited_total),batches:i.batches.map(b=>({...b,quantity:Number(b.quantity)}))}))})),returns:data.returns.map(r=>({...r,quantity:Number(r.quantity),credit:Number(r.credit),bought_quantity:Number(r.bought_quantity),refund_due:Number(r.refund_due),refund_paid:Number(r.refund_paid)}))};
+ }
+ static request(business:string,source:import('./sales-returns').ReturnSourceLink,item:string,batch:string,quantity:number,reason:string,request:string){return this.call<string>('request_sales_return',{_business:business,_channel:source.channel,_source:source.id,_item:item,_batch:batch,_quantity:quantity,_reason:reason,_request:request});}
+ static update(business:string,id:string,action:'accept'|'decline'|'approve'|'reject'|'cancel'|'ship'|'receive',note:string){return this.call<void>('update_sales_return',{_business:business,_return:id,_action:action,_note:note});}
+ static refund(business:string,id:string,amount:number,method:string,reference:string,request:string){return this.call<string>('record_sales_return_refund',{_business:business,_return:id,_amount:amount,_method:method,_reference:reference,_request:request});}
+}
+
+export class SupplierSalesService {
+ static async statement(pharmacy:string,customer:string,from:string|null,to:string|null){
+  const data=await this.call<unknown>('supplier_customer_statement',{_pharmacy:pharmacy,_customer:customer,_from:from,_to:to});
+  return (await import('./customer-statement')).customerStatementSchema.parse(data);
+ }
+ static posCustomers(supplier:string,warehouse:string){return this.call<{id:string;name:string;phone:string|null;address:string|null;connected:boolean}[]>('supplier_pos_customers',{_supplier:supplier,_warehouse:warehouse});}
+ private static async call<T>(name:string,args:Record<string,unknown>):Promise<T>{
+  const {data,error}=await (typedCloudHike as CloudHikeClient).rpc(name,args);if(error)throw Object.assign(new Error(error.message),{code:error.code});return data as T;
+ }
+ static async customers(pharmacy:string){
+  const rows=await this.call<SupplierCustomer[]>('supplier_customer_snapshot',{_pharmacy:pharmacy});
+  return rows.map(c=>({...c,credit_limit:Number(c.credit_limit),outstanding:Number(c.outstanding),committed:Number(c.committed),overdue:Number(c.overdue)}));
+ }
+ static saveCustomer(pharmacy:string,id:string|null,payload:object){return this.call<string>('save_supplier_customer',{_pharmacy:pharmacy,_customer:id,_payload:payload})}
+ static async catalog(pharmacy:string,branch:string){
+  const rows=await this.call<SupplierSaleProduct[]>('supplier_sale_catalog',{_pharmacy:pharmacy,_branch:branch});
+  const paths=new Map<string,string>();
+  for(let i=0;i<rows.length;i+=200){
+   const {data,error}=await cloudhike.from('products').select('id,image_url').eq('pharmacy_id',pharmacy).in('id',rows.slice(i,i+200).map(p=>p.id));
+   fail(error);
+   for(const p of data??[]) if(p.image_url) paths.set(p.id,p.image_url);
+  }
+  const signed=new Map((await signProductImages([...paths.values()])).map(p=>[p.path,p.signedUrl]));
+  return rows.map(p=>({...p,image_src:signed.get(paths.get(p.id)??'')??null}));
+ }
+ static configureProduct(pharmacy:string,branch:string,product:string,retail:number,wholesale:number,tax:number,inclusive:boolean){return this.call<void>('configure_supplier_sale_product',{_pharmacy:pharmacy,_branch:branch,_product:product,_retail:retail,_wholesale:wholesale,_tax:tax,_inclusive:inclusive})}
+ static sales(pharmacy:string,branch:string|null){return this.call<SupplierSale[]>('supplier_sales_snapshot',{_pharmacy:pharmacy,_branch:branch})}
+ static finance(pharmacy:string,start:string,end:string,actor:string|null){return this.call<{payments:DailyPayment[];invoices:{order_id:string;tax:number;discount:number;customer_id:string}[]}>('supplier_sales_finance_records',{_pharmacy:pharmacy,_starts_at:start,_ends_at:end,_actor:actor})}
+ static summary(order:string){return this.call<SupplierSaleSummary|null>('supplier_sale_order_summary',{_order:order})}
+ static receipt(payment:string){return this.call<{payment:import('./supplier-sales').SupplierInvoicePayment;invoice:import('./document-service').BizDoc;issuer:string;order_number:string;status:string;paid:number}>('supplier_payment_receipt',{_payment:payment})}
+ static create(pharmacy:string,branch:string,payload:SupplierSalePayload,request:string){return this.call<string>('create_supplier_sale',{_pharmacy:pharmacy,_branch:branch,_payload:payload,_request:request})}
+ static respond(order:string,accept:boolean){return this.call<void>('respond_supplier_sale',{_order:order,_accept:accept})}
+ static counterHandover(order:string){return this.call<void>('complete_supplier_counter_sale',{_order:order})}
+ static payment(order:string,amount:number,method:string,reference:string,paidAt:string,request:string){return this.call<string>('record_supplier_invoice_payment',{_order:order,_amount:amount,_method:method,_reference:reference,_paid_at:paidAt,_request:request})}
+ static drafts(pharmacy:string,branch:string){return this.call<SupplierSaleDraft[]>('supplier_sale_draft',{_pharmacy:pharmacy,_branch:branch,_id:null,_revision:null,_payload:null})}
+ static hold(pharmacy:string,branch:string,payload:SupplierSalePayload,draft?:SupplierSaleDraft){return this.call<SupplierSaleDraft>('supplier_sale_draft',{_pharmacy:pharmacy,_branch:branch,_id:draft?.id??null,_revision:draft?.revision??null,_payload:payload})}
+ static removeDraft(pharmacy:string,branch:string,draft:SupplierSaleDraft){return this.call<void>('supplier_sale_draft',{_pharmacy:pharmacy,_branch:branch,_id:draft.id,_revision:draft.revision,_payload:null})}
+}
+
 export interface WholesaleOrder {
+  supplier_customer_id?: string | null;
+  revision?: number;
   order_origin?: 'buyer' | 'supplier';
   id: string; order_number: string; buyer_pharmacy_id: string; buyer_name: string; supplier_id: string; supplier_name: string;
   branch_id: string | null; branch_name: string; status: 'quote_requested' | 'quoted' | 'cancelled' | 'payment_submitted' | 'confirmed' | 'preparing' | 'dispatched' | 'in_transit' | 'delivered' | 'completed' | 'rejected';
   total_amount: number; payment_method: string; payment_reference: string | null; receipt_path: string | null;
   supplier_note: string | null; created_at: string; reviewed_at: string | null;
   contact_name: string | null; contact_phone: string | null; delivery_address: string | null; delivery_note: string | null;
-  items: { id: string; product_name: string; quantity: number; unit_price: number; total_price: number }[];
+  buyer_location?: string | null; buyer_phone?: string | null;
+  items: { id: string; supplier_product_id?: string | null; product_name: string; quantity: number; unit_price: number; total_price: number }[];
 }
 
 export interface SupplierContact { id: string; name: string; city: string; phone: string; email: string; address: string }
 export interface ReceivingProduct {
   item_id: string; product_id: string | null; name: string; generic_name: string; strength: string; dosage_form: string; unit: string; packaging: string; selling_price: number | null; is_new: boolean; can_set_price: boolean;
 }
-export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string }
+export interface WholesaleMessage { id: string; buyer_pharmacy_id: string; supplier_id: string; sender_id: string; sender_side: 'buyer' | 'supplier'; sender_name: string | null; body: string; created_at: string; client_request?: string | null; reply_to?:string|null; reply?:{id:string;body:string;sender_name:string|null}|null; seen?:boolean }
+export interface BusinessChatSnapshot { messages: WholesaleMessage[]; online:boolean; typing:boolean }
+export interface BusinessConversation { buyerId:string; supplierId:string; side:'buyer'|'supplier'; name:string; last:string; at:string|null }
+export interface BusinessChatUnread { total:number; conversations:{buyerId:string;supplierId:string;side:'buyer'|'supplier';unread:number}[] }
 
 export class WholesaleService {
+  static async posInbox(supplier:string,warehouse:string):Promise<{id:string;revision:number;status:string;assigned_to:string|null;eligible:boolean;opened:boolean}[]> {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('supplier_pos_order_inbox',{_supplier:supplier,_warehouse:warehouse});fail(error);return data as {id:string;revision:number;status:string;assigned_to:string|null;eligible:boolean;opened:boolean}[];
+  }
+  static async posHandlers(supplier:string,warehouse:string,order:string):Promise<{assigned_to:string|null;staff:{id:string;name:string}[]}> {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('supplier_pos_order_handlers',{_supplier:supplier,_warehouse:warehouse,_order:order});fail(error);return data as {assigned_to:string|null;staff:{id:string;name:string}[]};
+  }
+  static async assignPosOrder(supplier:string,warehouse:string,order:string,user:string|null):Promise<void> {
+    const {error}=await (typedCloudHike as CloudHikeClient).rpc('assign_supplier_pos_order',{_supplier:supplier,_warehouse:warehouse,_order:order,_user:user});fail(error);
+  }
+  static async posCheckout(supplier:string,warehouse:string,order:WholesaleOrder,request:string):Promise<string>{
+    const {data,error}=await cloudhike.rpc('checkout_supplier_pos_order',{_supplier:supplier,_warehouse:warehouse,_order:order.id,_revision:order.revision??1,_request:request});fail(error);return String(data);
+  }
+  static async incomingCount(supplierId: string): Promise<number> {
+    const { data, error } = await cloudhike.rpc('incoming_supplier_order_count', { _supplier: supplierId });
+    fail(error);
+    return Number(data ?? 0);
+  }
+  static async acknowledgeOrders(supplierId: string, orders: WholesaleOrder[] | null = null): Promise<void> {
+    const { error } = await cloudhike.rpc('acknowledge_supplier_orders', { _supplier: supplierId, ...(orders ? {_orders:orders.map(o=>({id:o.id,revision:o.revision??1,status:o.status}))} : {}) });
+    fail(error);
+  }
+  static async amendments(pharmacyId:string,side:'buyer'|'supplier',branch:string|null=null):Promise<import('./order-amendments').OrderAmendment[]> {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('wholesale_amendment_snapshot',{_pharmacy:pharmacyId,_side:side,_branch:branch});fail(error);
+    return z.array((await import('./order-amendments')).orderAmendmentSchema).parse(data);
+  }
+  static async requestAmendment(order:WholesaleOrder,items:import('./order-amendments').OrderAmendmentLine[],note:string,request:string) {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('request_wholesale_amendment',{_order:order.id,_revision:order.revision??1,_items:items,_note:note,_request:request});fail(error);
+    return (await import('./order-amendments')).orderAmendmentSchema.parse(data);
+  }
+  static async reviewAmendment(id:string,decision:'accept'|'reject'|'withdraw',note:string,request:string) {
+    const {error}=await (typedCloudHike as CloudHikeClient).rpc('review_wholesale_amendment',{_id:id,_decision:decision,_note:note,_request:request});fail(error);
+  }
   static async customers(supplierId: string): Promise<{ business_id: string; business_name: string; branch_id: string; branch_name: string }[]> {
     const { data, error } = await cloudhike.rpc('supplier_order_customers', { _supplier: supplierId }); fail(error); return data ?? [];
   }
@@ -1865,17 +2020,19 @@ export class WholesaleService {
 
   static async orders(pharmacyId: string, side: 'buyer' | 'supplier', branch: string | null = null): Promise<WholesaleOrder[]> {
     const col = side === 'buyer' ? 'buyer_pharmacy_id' : 'supplier_id';
-    let query = cloudhike.from('wholesale_orders').select('*, wholesale_order_items(id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
+    let query = cloudhike.from('wholesale_orders').select('*, wholesale_order_items(id, supplier_product_id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
     if (side === 'buyer' && branch) query=query.eq('branch_id',branch);
     const {data,error}=await query.order('created_at',{ascending:false});
     fail(error);
     const rows = (data || []) as any[];
-    const ids = [...new Set(rows.flatMap((r) => [r.buyer_pharmacy_id, r.supplier_id]))];
+    const ids = [...new Set(rows.flatMap((r) => [r.buyer_pharmacy_id, r.supplier_id]).filter(Boolean))];
     const branchIds = [...new Set(rows.map((r) => r.branch_id).filter(Boolean))];
     const names = new Map<string, string>();
+    const businesses = new Map<string, { city: string | null; address: string | null; phone: string | null }>();
     if (ids.length) {
-      const { data: ph } = await cloudhike.from('pharmacies').select('id, name').in('id', ids);
-      for (const p of ph || []) names.set(p.id, p.name);
+      const { data: ph, error: businessError } = await cloudhike.from('pharmacies').select('id, name, city, address, phone').in('id', ids);
+      fail(businessError);
+      for (const p of ph || []) { names.set(p.id, p.name); businesses.set(p.id, p); }
     }
     const branches = new Map<string, string>();
     if (branchIds.length) {
@@ -1883,8 +2040,10 @@ export class WholesaleService {
       for (const b of br || []) branches.set(b.id, b.name);
     }
     return rows.map((r) => ({
-      id: r.id, order_origin: r.order_origin ?? 'buyer', order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id,
-      buyer_name: names.get(r.buyer_pharmacy_id) || 'Pharmacy', supplier_id: r.supplier_id,
+      id: r.id, supplier_customer_id:r.supplier_customer_id??null, revision:Number(r.revision), order_origin: r.order_origin ?? 'buyer', order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id??'',
+      buyer_name: names.get(r.buyer_pharmacy_id) || r.contact_name || 'Customer', supplier_id: r.supplier_id,
+      buyer_location: businesses.get(r.buyer_pharmacy_id)?.city || businesses.get(r.buyer_pharmacy_id)?.address || r.delivery_address || null,
+      buyer_phone: businesses.get(r.buyer_pharmacy_id)?.phone || r.contact_phone || null,
       supplier_name: names.get(r.supplier_id) || 'Supplier', branch_id: r.branch_id,
       branch_name: r.branch_id ? branches.get(r.branch_id) || 'Branch' : '—', status: r.status,
       total_amount: Number(r.total_amount || 0), payment_method: r.payment_method, payment_reference: r.payment_reference,
@@ -1897,6 +2056,11 @@ export class WholesaleService {
   static async review(orderId: string, decision: 'accept' | 'reject', note: string): Promise<void> {
     const { error } = await cloudhike.rpc('review_wholesale_order', { _order: orderId, _decision: decision, _note: note });
     fail(error);
+  }
+
+  static async stockCheck(orderId:string) {
+    const {data,error}=await cloudhike.rpc('wholesale_order_stock_check',{_order:orderId});
+    fail(error); return orderStockSchema.parse(data);
   }
 
   static async uploadReceipt(userId: string, file: File): Promise<string> {
@@ -1967,18 +2131,38 @@ export class WholesaleService {
     fail(error);
   }
 
-  static async messages(buyerId: string, supplierId: string): Promise<WholesaleMessage[]> {
-    const { data, error } = await (cloudhike.from as any)('wholesale_messages').select('*')
-      .eq('buyer_pharmacy_id', buyerId).eq('supplier_id', supplierId).order('created_at', { ascending: true }).limit(300);
-    fail(error);
-    return (data || []) as WholesaleMessage[];
+  static async messages(buyerId: string, supplierId: string, side:'buyer'|'supplier'='buyer'): Promise<WholesaleMessage[]> {
+    return (await WholesaleService.chatSnapshot(buyerId,supplierId,side)).messages;
+  }
+  static async chatSnapshot(buyer:string,supplier:string,side:'buyer'|'supplier'):Promise<BusinessChatSnapshot> {
+    const {data,error}=await cloudhike.rpc('business_chat_snapshot',{_buyer:buyer,_supplier:supplier,_side:side});fail(error);
+    const snapshot=data as unknown as BusinessChatSnapshot;
+    if(!snapshot||!Array.isArray(snapshot.messages)||typeof snapshot.online!=='boolean'||typeof snapshot.typing!=='boolean')throw new Error('Invalid conversation response');
+    return snapshot;
+  }
+  static async conversations(pharmacy:string):Promise<BusinessConversation[]> {
+    const {data,error}=await cloudhike.rpc('business_conversations',{_pharmacy:pharmacy});fail(error);
+    return z.array(z.object({buyerId:z.string(),supplierId:z.string(),side:z.enum(['buyer','supplier']),name:z.string(),last:z.string(),at:z.string().nullable()})).parse(data);
+  }
+  static async unreadMessages(pharmacy:string):Promise<BusinessChatUnread> {
+    const {data,error}=await cloudhike.rpc('business_chat_unread',{_pharmacy:pharmacy});fail(error);
+    return z.object({total:z.number().int().nonnegative(),conversations:z.array(z.object({buyerId:z.string(),supplierId:z.string(),side:z.enum(['buyer','supplier']),unread:z.number().int().nonnegative()}))}).parse(data);
+  }
+  static async chatActivity(buyer:string,supplier:string,side:'buyer'|'supplier',client:string,typing:boolean,seen:string[]=[]):Promise<void> {
+    const {error}=await cloudhike.rpc('update_business_chat_activity',{_buyer:buyer,_supplier:supplier,_side:side,_client:client,_typing:typing,_seen:seen});fail(error);
+  }
+  static async chatHeartbeat(pharmacy:string,client:string,active=true):Promise<void> {
+    const {error}=await cloudhike.rpc('business_chat_heartbeat',{_pharmacy:pharmacy,_client:client,_active:active});fail(error);
+  }
+  static async partnerOnline(buyer:string,supplier:string,side:'buyer'|'supplier'):Promise<boolean> {
+    const {data,error}=await cloudhike.rpc('business_partner_online',{_buyer:buyer,_supplier:supplier,_side:side});fail(error);return data===true;
+  }
+  static async sendChatMessage(buyer:string,supplier:string,side:'buyer'|'supplier',body:string,request:string,reply:string|null):Promise<string> {
+    const {data,error}=await cloudhike.rpc('send_business_chat_message',{_buyer:buyer,_supplier:supplier,_side:side,_body:body,_request:request,...(reply?{_reply:reply}:{})});fail(error);return String(data);
   }
 
   static async sendMessage(m: { buyerId: string; supplierId: string; side: 'buyer' | 'supplier'; senderId: string; senderName: string; body: string }): Promise<void> {
-    const { error } = await (cloudhike.from as any)('wholesale_messages').insert({
-      buyer_pharmacy_id: m.buyerId, supplier_id: m.supplierId, sender_side: m.side, sender_id: m.senderId, sender_name: m.senderName, body: m.body,
-    });
-    fail(error);
+    await WholesaleService.sendChatMessage(m.buyerId,m.supplierId,m.side,m.body,crypto.randomUUID(),null);
   }
 
   static async receiptUrl(path: string): Promise<string> {
@@ -1990,6 +2174,10 @@ export class WholesaleService {
 
 /** New procurement workflow uses caller-authenticated transactional RPCs; no direct table writes. */
 export class ProcurementService {
+  static async submitOrder(id:string,revision:number,request:string) {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('submit_procurement_order',{_id:id,_expected_revision:revision,_request:request});fail(error);
+    return (await import('./procurement')).procurementRequestSchema.parse(data);
+  }
   static async snapshot(pharmacyId: string, branchId: string | null): Promise<import('./procurement').ProcurementSnapshot> {
     const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('procurement_snapshot', { _pharmacy: pharmacyId, _branch: branchId });
     fail(error);
@@ -2080,7 +2268,7 @@ export interface AppNotification { id: string; kind: string; title: string; body
 
 export class NotificationService {
   static async list(): Promise<AppNotification[]> {
-    const { data, error } = await cloudhike.from('notifications').select('id, kind, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40);
+    const { data, error } = await cloudhike.from('notifications').select('id, kind, title, body, link, read_at, created_at').is('read_at',null).order('created_at', { ascending: false }).limit(40);
     fail(error);
     return (data || []) as AppNotification[];
   }
@@ -2248,4 +2436,21 @@ export class CovloService {
     const { error } = await typedCloudHike.from('covlo_threads').delete().eq('id', threadId).eq('user_id', userId).eq('pharmacy_id', pharmacyId);
     if (error) throw error;
   }
+}
+// One mapping boundary for public shipment evidence and authenticated rider contact.
+export class DeliveryTrackingService {
+ static async shipment(id:string):Promise<import('./delivery-tracking').TrackingShipment|null>{
+  const {data,error}=await cloudhike.rpc('get_public_delivery_tracking',{_job:id});if(error)throw error;
+  return data as unknown as import('./delivery-tracking').TrackingShipment|null;
+ }
+ static async details(id:string):Promise<import('./delivery-tracking').TrackingDetails>{
+  const {data,error}=await cloudhike.rpc('delivery_tracking_details',{_job:id});if(error)throw error;
+  return data as unknown as import('./delivery-tracking').TrackingDetails;
+ }
+ static async interact(id:string,kind:'message'|'help'|'rating',body:string,rating:number|null,request:string){
+  const {data,error}=await cloudhike.rpc('record_delivery_interaction',{_job:id,_kind:kind,_body:body,_rating:rating as number,_request:request});if(error)throw error;return data;
+ }
+ static async configure(id:string,eta:string|null,vehicle:string,registration:string,verifiedPhone:string|null,coordinates:{pickup_lat:number|null;pickup_lng:number|null;dropoff_lat:number|null;dropoff_lng:number|null}){
+  const {error}=await cloudhike.rpc('configure_delivery_tracking_locations',{_job:id,_eta:eta as string,_vehicle:vehicle,_registration:registration,_verified_phone:verifiedPhone as string,_pickup_lat:coordinates.pickup_lat,_pickup_lng:coordinates.pickup_lng,_dropoff_lat:coordinates.dropoff_lat,_dropoff_lng:coordinates.dropoff_lng});if(error)throw error;
+ }
 }

@@ -55,7 +55,7 @@ coding platform, account association, credit balance, or approval is required.
 - External database handoffs use ordered, byte-preserved migration copies and a separate current-configuration seed; verify destination accounts, private buckets and data independently after reconnecting.
 - Native sign-in uses the CloudHike-backed application session service with a public `/auth` callback; role-based navigation follows session hydration and does not depend on an external coding platform's OAuth broker.
 - Record actions use authenticated server functions with allowlisted fields and existing RLS; privileged account deletion refuses operational history and administrator accounts to preserve business records.
-- Account invitations use the existing owner-supplied Resend key and server-generated verification links; server-owned onboarding state requires first-password setup without granting tenant roles from contact records.
+- Account invitations use the server-side CloudHike email service and server-generated verification links; server-owned onboarding state requires first-password setup without granting tenant roles from contact records.
 - AI reports use a secret-protected external scheduler, a database lease and unique recipient/period runs; failures pause preferences rather than replay uncertain model outcomes, and full-business reports require verified business-wide finance access.
 
 - Floating assistant buttons use `useFloatingPosition`: draggable by touch/mouse, movable with arrow keys, remembered on the device and constrained to the viewport. Keep chat panels within the viewport independently of the launcher position.

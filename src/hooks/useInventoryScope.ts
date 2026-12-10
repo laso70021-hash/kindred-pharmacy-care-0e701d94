@@ -3,7 +3,7 @@ import { projectOfflineInventory } from "@/lib/offline-inventory";
 import { isNetworkFailure } from "@/lib/offline-sync";
 import { EntryService } from "@/lib/pharmacy-service";
 import type { EntryRow } from "@/lib/entry-model";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./useAuth";
 import { WorkspaceService } from "@/lib/pharmacy-service";
@@ -19,6 +19,7 @@ import { hasPermission } from "@/lib/access";
 const EMPTY_CATALOGUE: EntryRow[] = [];
 const selections = new Map<string, string>();
 const listeners = new Set<() => void>();
+const branchGuards = new Map<string, Set<() => boolean>>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
@@ -26,7 +27,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export function useInventoryScope(ws: Workspace, singleBranch = false, loadInventory = true) {
+export function useInventoryScope(ws: Workspace, singleBranch = false, loadInventory = true, refreshInterval: number | false = false) {
   const { user } = useAuth();
   const { operations } = useOffline();
   const qc = useQueryClient();
@@ -41,9 +42,23 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
   );
   const setBranch = (id: string) => {
     if (id ? !branches.some((b) => b.id === id) : !allowAll) return;
+    if (id === branch) return;
+    if ([...(branchGuards.get(selectionKey) ?? [])].some((guard) => !guard())) return;
     selections.set(selectionKey, id);
     listeners.forEach((listener) => listener());
   };
+  const registerBranchGuard = useCallback(
+    (guard: () => boolean) => {
+      const guards = branchGuards.get(selectionKey) ?? new Set<() => boolean>();
+      guards.add(guard);
+      branchGuards.set(selectionKey, guards);
+      return () => {
+        guards.delete(guard);
+        if (!guards.size) branchGuards.delete(selectionKey);
+      };
+    },
+    [selectionKey],
+  );
   const prefix = ["ws", ws.id] as const;
   const key = (kind: string, branch = "") => [
     ...prefix,
@@ -67,9 +82,10 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
     branches,
     selected === "" && !canAggregate ? null : selected,
   );
+  const openBranches = branches.filter((b) => b.is_active !== false);
   const branch =
-    singleBranch && !resolved
-      ? (branches.find((b) => b.is_main)?.id ?? branches[0]?.id ?? "")
+    singleBranch && !openBranches.some((b) => b.id === resolved)
+      ? (openBranches.find((b) => b.is_main)?.id ?? openBranches[0]?.id ?? "")
       : resolved;
   const queryIds = branch ? [branch] : canAggregate && branches.length ? ids : [];
   const ready =
@@ -82,11 +98,13 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
     queryKey: key("batches", branch),
     queryFn: () => WorkspaceService.getBatches(ws.id, queryIds),
     staleTime: 15_000,
+    refetchInterval: refreshInterval,
   };
   const productsQuery = useQuery({
     queryKey: key("products", branch),
     queryFn: () => WorkspaceService.getProducts(ws.id, queryIds, () => qc.fetchQuery(batchOptions)),
     enabled,
+    refetchInterval: refreshInterval,
   });
   const batchesQuery = useQuery({
     ...batchOptions,
@@ -94,9 +112,14 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
   });
   const error =
     [
-      {error:branchQuery.error,data:branchQuery.data},
-      ...(loadInventory ? [{error:productsQuery.error,data:productsQuery.data},{error:batchesQuery.error,data:batchesQuery.data}] : []),
-    ].find(({error,data}) => error && (!isNetworkFailure(error) || !data))?.error ?? null;
+      { error: branchQuery.error, data: branchQuery.data },
+      ...(loadInventory
+        ? [
+            { error: productsQuery.error, data: productsQuery.data },
+            { error: batchesQuery.error, data: batchesQuery.data },
+          ]
+        : []),
+    ].find(({ error, data }) => error && (!isNetworkFailure(error) || !data))?.error ?? null;
   const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? EMPTY_CATALOGUE;
   const projection = useMemo(
     () =>
@@ -144,6 +167,7 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
     branches,
     branch,
     setBranch,
+    registerBranchGuard,
     products,
     batches: projection.batches,
     allowAll,

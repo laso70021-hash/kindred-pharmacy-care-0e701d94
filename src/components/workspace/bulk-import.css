@@ -704,3 +704,19 @@
     }
   }
 }
+
+@scope (.bulk-import) {
+  .import-col-head { font-size:12px; font-weight:600; line-height:1.2; }
+  .import-col-head small { display:block; color:var(--muted); font-size:10.5px; font-weight:400; }
+  .bi-ghost { color:var(--accent); font-style:italic; font-weight:600; }
+  .bi-required:not(.bi-ghost) { color:var(--miss-ink); font-style:italic; }
+  .bi-corrected::after,.bi-ai::after { content:""; position:absolute; inset:0 0 auto auto; border:4px solid transparent; border-top-color:var(--ai-dot); border-right-color:var(--ai-dot); pointer-events:none; }
+  .bi-corrected::after { border-top-color:var(--fix-dot); border-right-color:var(--fix-dot); }
+  .work > section { overflow:hidden; }
+  .scan [aria-current=step] .tick { background:var(--accent); border-color:var(--accent); }
+  .sheet-review { display: grid; gap: 12px; min-width: 0; }
+  .sheet-label { font-size: 12.5px; color: var(--muted); }
+  .bi-number { text-align: right; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-weight: 700; }
+
+}

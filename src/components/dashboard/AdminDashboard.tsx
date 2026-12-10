@@ -3,6 +3,7 @@ import { adminListNeeds, shareAdminRead, type AdminList } from '@/lib/admin-list
 import { AdminSubscriptions } from './AdminSubscriptions';
 import { AdminOverview } from './AdminOverview';
 import { AdminBusinessRegistryState } from './AdminBusinessRegistryState';
+import { AdminDemoManager } from './AdminDemoManager';
 import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
 import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
 import {useOffline} from '@/components/pwa/OfflineProvider';
@@ -620,7 +621,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
+    <div className="af-workspace min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased">
       {/* 1. DARK NAVY SIDEBAR */}
       <div className="hidden xl:flex fixed inset-y-0 left-0 z-40 w-64 h-[100dvh]">{navigation}</div>
 
@@ -768,12 +769,12 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                     Registered pharmacy and supplier businesses.
                   </p>
                 </div>
-                <button
+                <div className="flex flex-wrap gap-2"><AdminDemoManager onChanged={()=>{void businessRecords.refetch();void loadPlatformLists();}} /><button
                   onClick={() => setShowAddPharmacyModal(true)}
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm"
                 >
                   <Plus className="w-4 h-4" /> Register New Pharmacy
-                </button>
+                </button></div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3">

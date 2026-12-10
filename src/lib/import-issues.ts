@@ -27,7 +27,7 @@ export function detectImportIssues(rows: EntryRow[], errors: EntryError[], exclu
   const name = (i: number) => rows[i]?.['name'] || rows[i]?.['product_sku'] || `Row ${i + 2}`;
   const push = (index: number, column: string, severity: IssueSeverity, explanation: string, actions: IssueAction[], reason = explanation) => {
     if (excluded.has(index)) return;
-    out.push({ id: `${index}:${column}:${out.length}`, row: index + 2, index, column, original: rows[index]?.[column] ?? '', product: name(index), category: catOf(column, reason), severity, explanation, actions });
+    out.push({ id: `${index}:${column}:${severity}:${reason}`, row: index + 2, index, column, original: rows[index]?.[column] ?? '', product: name(index), category: catOf(column, reason), severity, explanation, actions });
   };
   for (const e of errors) {
     if (e.row < 2) { out.push({ id: `file:${out.length}`, row: 0, index: -1, column: e.column, original: '', product: 'Whole file', category: 'file', severity: 'error', explanation: e.reason, actions: [] }); continue; }

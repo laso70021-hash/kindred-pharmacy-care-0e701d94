@@ -1,0 +1,34 @@
+-- Independent rollback fixture; historical user orders may progress.
+DO $$ DECLARE oid uuid; supplier uuid; actor uuid; buyer uuid; buyer_actor uuid; buyer_branch uuid; warehouse uuid; product uuid:=gen_random_uuid(); result jsonb; line jsonb; branch jsonb; denied boolean;
+BEGIN
+ SELECT ph.id,ph.owner_id,b.id INTO supplier,actor,warehouse FROM pharmacies ph JOIN branches b ON b.pharmacy_id=ph.id AND b.is_active WHERE ph.business_type='supplier' AND pharmacy_is_current(ph.id) AND ph.owner_id IS NOT NULL LIMIT 1;
+ SELECT ph.id,ph.owner_id,b.id INTO buyer,buyer_actor,buyer_branch FROM pharmacies ph JOIN branches b ON b.pharmacy_id=ph.id AND b.is_active WHERE ph.business_type='pharmacy' AND pharmacy_is_current(ph.id) AND ph.owner_id IS NOT NULL LIMIT 1;
+ PERFORM set_config('request.jwt.claim.role','authenticated',true);PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ INSERT INTO products(id,pharmacy_id,name,sku,unit_of_measurement,selling_price,cost_price) VALUES(product,supplier,'Shortage test '||product::text,'SHORT-'||product::text,'box',100,50);
+ INSERT INTO inventory_batches(pharmacy_id,branch_id,product_id,batch_number,quantity,cost_per_unit,expiry_date) VALUES(supplier,warehouse,product,'SHORTAGE-INITIAL',10,50,current_date+365);
+ PERFORM set_config('request.jwt.claim.sub',buyer_actor::text,true);
+ oid:=request_wholesale_quote(buyer,supplier,buyer_branch,jsonb_build_array(jsonb_build_object('product_id',product,'quantity',8)),'Rollback-only stock check fixture');
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ UPDATE inventory_batches SET quantity=1 WHERE product_id=product;
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ PERFORM set_config('afyadawa.rpc_definer','off',true);
+ result:=wholesale_order_stock_check(oid);line:=result->'lines'->0;
+ IF jsonb_array_length(result->'lines')<>1 OR (line->>'available')::int<>1 OR (line->>'shortfall')::int<>7 THEN RAISE EXCEPTION 'Incorrect shortage diagnostic'; END IF;
+ IF current_setting('afyadawa.rpc_definer',true)<>'off' THEN RAISE EXCEPTION 'Diagnostic leaked trusted flag'; END IF;
+ SELECT x INTO branch FROM jsonb_array_elements(result->'branches') x LIMIT 1;
+ IF branch IS NULL THEN RAISE EXCEPTION 'Authorized receipt warehouse missing'; END IF;
+ PERFORM save_business_entry(supplier,'batches',jsonb_build_object('product_sku',line->>'sku','branch_code',branch->>'code','quantity',1,'cost_per_unit',50,'batch_number','SHORTAGE-RECEIPT','expiry_date',(current_date+365)::text),NULL);
+ result:=wholesale_order_stock_check(oid);
+ IF (result->'lines'->0->>'available')::int<>2 THEN RAISE EXCEPTION 'Receipt did not refresh availability'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',buyer_actor::text,true);
+ denied:=false;BEGIN PERFORM wholesale_order_stock_check(oid); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Buyer read private supplier diagnostic'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+ denied:=false;BEGIN PERFORM wholesale_order_stock_check(oid); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Unrelated actor read supplier stock'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','',true);
+ denied:=false;BEGIN PERFORM wholesale_order_stock_check(oid); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Anonymous diagnostic allowed'; END IF;
+ PERFORM set_config('afyadawa.rpc_definer','on',true);
+ IF (SELECT sum(quantity) FROM inventory_batches WHERE product_id=product)<>2 OR (SELECT status FROM wholesale_orders WHERE id=oid)<>'quote_requested' THEN RAISE EXCEPTION 'Diagnostic changed order or stock'; END IF;
+END $$;

@@ -2,7 +2,13 @@ import { useEffect, useRef, type ReactNode } from "react";
 import "./pos-workstation.css";
 
 /** Shared POS rule: bound the workstation to the visible viewport; scroll panes, not the page. */
-export function PosWorkstation({ children }: { children: ReactNode }) {
+export function PosWorkstation({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = element.current;
@@ -33,7 +39,7 @@ export function PosWorkstation({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={element} className="pos-workstation">
+    <div ref={element} className={`pos-workstation ${className}`}>
       {children}
     </div>
   );

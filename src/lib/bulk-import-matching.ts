@@ -1,4 +1,5 @@
 import { bulkToken, type BulkValues } from "./bulk-import";
+import { sameProductIdentity } from './product-identity';
 export interface BulkProduct {
   id: string;
   name: string;
@@ -39,7 +40,7 @@ export function matchBulkProduct(
       (product) =>
         (product[field] ?? "").trim().toLowerCase() === values[field].trim().toLowerCase(),
     );
-    if (matches.length === 1) return { product: matches[0]!, kind: field };
+    if (matches.length === 1) return sameProductIdentity(values,matches[0]!) ? { product: matches[0]!, kind: field } : {product:null,kind:'ambiguous'};
     if (matches.length > 1) return { product: null, kind: "ambiguous" };
   }
   const name = bulkToken(values.name);
@@ -52,7 +53,7 @@ export function matchBulkProduct(
         !product[field] ||
         bulkToken(values[field]) === bulkToken(product[field]!),
     );
-  const exact = products.filter((product) => bulkToken(product.name) === name && variants(product));
+  const exact = products.filter((product) => sameProductIdentity(values,product));
   if (exact.length === 1) return { product: exact[0]!, kind: "name" };
   if (exact.length > 1) return { product: null, kind: "ambiguous" };
   if (name.length < 6 || name.length > 160) return { product: null, kind: "none" };

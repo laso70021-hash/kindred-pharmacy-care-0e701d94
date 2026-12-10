@@ -1,0 +1,1 @@
+import postgres from'postgres';const d=postgres(process.env.CLOUDHIKE_DIRECT_URL,{max:1,prepare:false});try{console.log(await d.unsafe("select state,wait_event_type,wait_event,clock_timestamp()-query_start duration,left(query,95) operation from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and state<>'idle'"));}finally{await d.end({timeout:2})}

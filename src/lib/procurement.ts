@@ -69,7 +69,7 @@ export const PROCUREMENT_STATUS: Record<ProcurementRequest["status"], string> = 
 /** Draft suggestions never reserve or move inventory. Only approved requests count as committed demand. */
 export function procurementOnOrder(
   requests: ProcurementRequest[],
-  orders: { id: string; status: string }[] = [],
+  orders: { id: string; status: string;items?:{supplier_product_id?:string|null;quantity:number}[] }[] = [],
 ) {
   const result: Record<string, number> = {};
   for (const r of requests)
@@ -78,7 +78,9 @@ export function procurementOnOrder(
         const linked = r.orders.find((o) => o.supplier_id === i.supplier_id);
         const order = linked ? orders.find((o) => o.id === linked.order_id) : null;
         if (order && ["completed", "rejected", "cancelled"].includes(order.status)) continue;
-        if (i.product_id) result[i.product_id] = (result[i.product_id] ?? 0) + i.quantity;
+        const activeLine=order?.items?.find(line=>line.supplier_product_id===i.supplier_product_id);
+        if(order?.items&&!activeLine)continue;
+        if (i.product_id) result[i.product_id] = (result[i.product_id] ?? 0) + (activeLine?.quantity??i.quantity);
       }
   return result;
 }

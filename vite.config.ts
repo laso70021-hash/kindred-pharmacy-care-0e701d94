@@ -14,7 +14,25 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   vite: {
-    server: { watch: { ignored: ["**/tmp/**", "**/.local-stock/**"] } },
+    cacheDir: "node_modules/.vite-pharmacy-5173",
+    // Keep local startup independent of the full workspace dependency scan.
+    optimizeDeps: {
+      noDiscovery: true,
+      holdUntilCrawlEnd: false,
+      include: [
+        "@tanstack/react-query", "@js-temporal/polyfill", "zod", "lucide-react",
+        "clsx", "tailwind-merge", "class-variance-authority", "sonner",
+        "react-hook-form", "@hookform/resolvers/zod", "recharts", "papaparse",
+        "@radix-ui/react-dialog", "@radix-ui/react-slot", "@radix-ui/react-tooltip",
+        "@radix-ui/react-dropdown-menu", "@radix-ui/react-select",
+      ],
+    },
+    server: {
+      host: "127.0.0.1",
+      port: 5173,
+      strictPort: true,
+      watch: { ignored: ["**/tmp/**", "**/.local-stock/**", "**/artifacts/**", "**/.hallmark/**", "**/.output/**"] },
+    },
     plugins: [
       VitePWA({
         registerType: "prompt",

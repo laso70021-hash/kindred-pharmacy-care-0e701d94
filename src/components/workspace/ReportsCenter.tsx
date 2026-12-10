@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PdfReportCanvas } from "./PdfReportCanvas";
 import { BarChart3, Trophy, Clock, FileBarChart, Play } from "lucide-react";
 import {
@@ -120,7 +120,7 @@ export function ReportsCenter({
   const [theme, setTheme] = useState<ReportTheme>("light-navy");
   const [from, setFrom] = useState(initialDate);
   const [to, setTo] = useState(initialEndDate ?? initialDate);
-  const [branch, setBranch] = useState(initialBranch);
+  const branch = ws.active_branch_id === undefined ? initialBranch : (ws.active_branch_id ?? "");
   const [employee, setEmployee] = useState("");
   const [shift, setShift] = useState("");
   const [metric, setMetric] = useState<IntelligenceFilters["ranking_metric"]>("revenue");
@@ -137,6 +137,12 @@ export function ReportsCenter({
     setChanged(true);
     setError("");
   };
+  useEffect(() => {
+    setEmployee("");
+    setShift("");
+    setCanvasOpen(false);
+    setChanged(true);
+  }, [branch]);
   const generate = async (dates?: { from: string; to: string }): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
@@ -197,7 +203,7 @@ export function ReportsCenter({
       setType(saved.kind === "shift" ? "shift" : "sales");
       setFrom(saved.filters.starts_on);
       setTo(saved.filters.ends_on);
-      setBranch(saved.filters.branch_id ?? "");
+
       setEmployee(saved.filters.employee_ids?.[0] ?? "");
       setShift(saved.filters.shift_ids?.[0] ?? "");
       setMetric(saved.filters.ranking_metric ?? "revenue");
@@ -300,25 +306,7 @@ export function ReportsCenter({
           <h3 className="text-sm font-black sm:col-span-2 lg:col-span-3 xl:col-span-12">
             Generate Report
           </h3>
-          <Field label="Branch">
-            <select
-              className={inputCls}
-              value={branch}
-              onChange={(e) => {
-                setBranch(e.target.value);
-                setEmployee("");
-                setShift("");
-                change();
-              }}
-            >
-              <option value="">All permitted branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+
           <Field label="Employee">
             <select
               className={inputCls}

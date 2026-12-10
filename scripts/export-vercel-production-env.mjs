@@ -14,6 +14,9 @@ source.EMAIL_API_KEY = production.EMAIL_API_KEY;
 assert.ok([production.DATABASE_URL, production.DIRECT_URL].includes(source.CLOUDHIKE_DATABASE_URL));
 assert.ok([production.DATABASE_URL, production.DIRECT_URL].includes(source.CLOUDHIKE_DIRECT_URL));
 assert.notEqual(source.CLOUDHIKE_DATABASE_URL, source.CLOUDHIKE_DEVELOPMENT_DATABASE_URL);
+for (const name of ['ENDPOINT','REGION','BUCKET','ACCESS_KEY_ID','SECRET_ACCESS_KEY']) assert.equal(source['CLOUDHIKE_S3_'+name], production['S3_'+name]);
+const canonicalOrigin=process.env.CLOUDHIKE_CUTOVER_ORIGIN||'https://www.afyadawa.co.tz';
+assert.ok(['https://www.afyadawa.co.tz','https://kindred-pharmacy-care-0e701d94.vercel.app'].includes(canonicalOrigin));
 const required = [
   "CLOUDHIKE_SOURCE_PROJECT_ID",
   "CLOUDHIKE_DATABASE_URL",
@@ -53,14 +56,16 @@ const values = {
   CLOUDHIKE_AUTH_DEVELOPMENT: "0",
   CLOUDHIKE_AUTH_LOCAL_PREVIEW: "0",
   CLOUDHIKE_PRIMARY_ENABLED: "1",
-  CLOUDHIKE_AUTH_ORIGIN: "https://kindred-pharmacy-care-0e701d94.vercel.app",
+  CLOUDHIKE_AUTH_ORIGIN: canonicalOrigin,
+  CLOUDHIKE_BUSINESS_DOMAIN: 'afyadawa.co.tz',
+  CLOUDHIKE_BUSINESS_DOMAINS_ENABLED: canonicalOrigin==='https://www.afyadawa.co.tz'?'1':'0',
   VITE_CLOUDHIKE_WORKSPACE: "1",
   VITE_PERFORMANCE_SAMPLE_RATE: source.VITE_PERFORMANCE_SAMPLE_RATE ?? "0.1",
   PERFORMANCE_LOG_ENABLED: "0",
 };
-for (const key of ["CLOUDHIKE_VAPID_PUBLIC_KEY", "RESEND_API_KEY","JOBS_API_URL","JOBS_API_KEY","GOOGLE_SHEETS_CLIENT_ID","GOOGLE_SHEETS_CLIENT_SECRET","BULK_IMPORT_SCAN_URL","BULK_IMPORT_SCAN_TOKEN","OPENROUTER_MODEL"]) if (source[key]) values[key] = source[key];
+for (const key of ["CLOUDHIKE_VAPID_PUBLIC_KEY", "JOBS_API_URL","JOBS_API_KEY","GOOGLE_SHEETS_CLIENT_ID","GOOGLE_SHEETS_CLIENT_SECRET","BULK_IMPORT_SCAN_URL","BULK_IMPORT_SCAN_TOKEN","OPENROUTER_MODEL"]) if (source[key]) values[key] = source[key];
 const output =
-  "# PRIVATE: import into Vercel Production, then redeploy. Never commit.\n# Application credentials copied from .env.local; managed Auth settings from this CloudHike production project.\n# Google credentials remain managed in CloudHike Auth Providers.\n# CloudHike Auth must allow return to https://kindred-pharmacy-care-0e701d94.vercel.app\n\n" +
+  "# PRIVATE: import into Vercel Production, then redeploy. Never commit.\n# Application credentials copied from .env.local; managed Auth settings from this CloudHike production project.\n# Google credentials remain managed in CloudHike Auth Providers.\n# CloudHike Auth must allow return to "+canonicalOrigin+"\n\n" +
   Object.entries(values)
     .map(([key, value]) => key + "=" + JSON.stringify(value))
     .join("\n") +

@@ -9,6 +9,7 @@ import {
   mappedBulkRow,
   normalizeBulkValue,
   emptyBulkValues,
+  applyBulkProductDefaults,
   type BulkField,
   type BulkMapping,
   type BulkMeta,
@@ -49,7 +50,7 @@ export async function importReferences(tx: BulkTx, pid: string, branch: string) 
 }
 export async function stageBulkSheet(
   tx: BulkTx,
-  job: { id: string; pharmacy_id: string; branch_id: string },
+  job: { id: string; pharmacy_id: string; branch_id: string; created_at?: string },
   sheet: BulkSheet,
 ) {
   const refs = await importReferences(tx, job.pharmacy_id, job.branch_id);
@@ -61,8 +62,12 @@ export async function stageBulkSheet(
       sheet.mapping,
       refs.branchCode,
       `${sheet.name}:${index + 2}`,
+      job.created_at ? new Date(job.created_at) : new Date(),
     );
-    Object.assign(meta, sheet.cellEvidence?.[index]);
+    for (const field of BULK_KEYS) {
+      const sourceEvidence = sheet.cellEvidence?.[index]?.[field];
+      if (sourceEvidence && meta[field]?.source !== 'default') meta[field] = sourceEvidence;
+    }
     const match = matchBulkProduct(values, refs.products);
     const identity = JSON.stringify(BULK_KEYS.map((field) => values[field].trim()));
     const duplicate = !!values.name.trim() && seen.has(identity.toLowerCase());
@@ -121,7 +126,7 @@ export async function createBulkJob(
             {
               name: "Products",
               headers: [],
-              rows: Array.from({ length: 10 }, () => []),
+              rows: Array.from({ length: 6 }, () => []),
               mapping: [],
               warnings: [],
             },
@@ -244,6 +249,7 @@ export async function editBulkRows(
           confidence: 1,
         };
       }
+      applyBulkProductDefaults(values, meta, new Date(job.created_at));
       const match = matchBulkProduct(values, refs.products);
       let mode = row?.mode ?? "new";
       if (

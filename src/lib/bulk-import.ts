@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { normalizeProductUnit } from './import-normalize';
+import { completeProductImportRows } from './product-import-defaults';
 export const BULK_LIMITS = {
   bytes: 20 * 1024 * 1024,
   pages: 20,
@@ -7,6 +9,25 @@ export const BULK_LIMITS = {
   partBytes: 1024 * 1024,
   aiRows: 25,
 } as const;
+/** Google Drive desktop shortcuts contain a document reference, not worksheet rows. */
+export function googleSheetShortcutUrl(text: string): string {
+  let shortcut;
+  try {
+    shortcut = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw new Error("This Google Sheets shortcut cannot be read. Paste the document link instead.");
+  }
+  const id = shortcut?.doc_id;
+  if (typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id))
+    return "https://docs.google.com/spreadsheets/d/" + id;
+  if (typeof shortcut?.url === "string") {
+    const url = new URL(shortcut.url);
+    const match = /^\/spreadsheets\/d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(url.pathname);
+    if (url.origin === "https://docs.google.com" && match)
+      return "https://docs.google.com/spreadsheets/d/" + match[1];
+  }
+  throw new Error("Choose a Google Sheets shortcut or paste the document link.");
+}
 export const BULK_KEYS = [
   "name",
   "generic_name",
@@ -63,39 +84,17 @@ export const BULK_FIELDS: { key: BulkField; label: string; width: number; core?:
   { key: "unit_of_measurement", label: "Unit", width: 110, core: true },
   { key: "expiry_date", label: "Expiry", width: 118, core: true },
   { key: "batch_number", label: "Batch", width: 110, core: true },
-  ...BULK_KEYS.filter(
-    (k) =>
-      ![
-        "name",
-        "quantity",
-        "cost_price",
-        "selling_price",
-        "category_name",
-        "dosage_form",
-        "strength",
-        "unit_of_measurement",
-        "expiry_date",
-        "batch_number",
-      ].includes(k),
-  ).map((key) => ({
-    key,
-    label: (
-      {
-        generic_name: "Generic name",
-        brand_name: "Brand",
-        description: "Description",
-        sku: "SKU",
-        barcode: "Barcode",
-        packaging: "Packaging",
-        min_stock_level: "Min stock",
-        supplier_name: "Supplier",
-        is_prescription_required: "Prescription",
-        is_active: "Active",
-        branch_code: "Branch",
-      } as Record<string, string>
-    )[key]!,
-    width: 140,
-  })),
+  { key: "generic_name", label: "Generic name", width: 170 },
+  { key: "brand_name", label: "Brand", width: 130 },
+  { key: "packaging", label: "Packaging", width: 120 },
+  { key: "sku", label: "SKU", width: 110 },
+  { key: "barcode", label: "Barcode", width: 130 },
+  { key: "supplier_name", label: "Supplier", width: 150 },
+  { key: "min_stock_level", label: "Min stock", width: 96 },
+  { key: "is_prescription_required", label: "Prescription", width: 110 },
+  { key: "is_active", label: "Active", width: 84 },
+  { key: "description", label: "Description", width: 200 },
+  { key: "branch_code", label: "Branch", width: 90 },
 ];
 export const bulkValuesSchema = z
   .object(
@@ -260,7 +259,7 @@ export function normalizeBulkValue(field: BulkField, raw: unknown): string {
     if (/^(true|yes|y|1|rx)$/i.test(value)) return "true";
     if (/^(false|no|n|0)$/i.test(value)) return "false";
   }
-  if (field === "unit_of_measurement") value = value.toLowerCase();
+  if (field === "unit_of_measurement") value = normalizeProductUnit(value);
   return value;
 }
 export function mappedBulkRow(
@@ -268,6 +267,7 @@ export function mappedBulkRow(
   mapping: BulkMapping[],
   branch: string,
   sourceRef: string,
+  importedAt = new Date(),
 ) {
   const values = emptyBulkValues(branch),
     meta: BulkMeta = {};
@@ -289,7 +289,20 @@ export function mappedBulkRow(
       sourceRef,
     };
   }
+  applyBulkProductDefaults(values, meta, importedAt);
   return { values, meta };
+}
+
+export function applyBulkProductDefaults(values: BulkValues, meta: BulkMeta, importedAt = new Date()) {
+  const completed = completeProductImportRows([values], importedAt)[0]!;
+  for (const field of BULK_KEYS) {
+    const value = completed[field] ?? '';
+    if (value === values[field]) continue;
+    meta[field] = {source:'default', original:meta[field]?.original ?? (values[field] || null), confidence:1,
+      ...(field === 'expiry_date' ? {sourceRef:'Import date + 3 years default; not manufacturer-verified'} : {}),
+    };
+    values[field] = value;
+  }
 }
 export function validBulkDate(value: string) {
   return (

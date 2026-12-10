@@ -1,0 +1,65 @@
+DO $$ DECLARE admin uuid;owner uuid;plan uuid;a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();real_business uuid:=gen_random_uuid();wa uuid:=gen_random_uuid();wb uuid:=gen_random_uuid();wr uuid:=gen_random_uuid();product uuid:=gen_random_uuid();batch uuid:=gen_random_uuid();customer uuid;oid uuid;shipment uuid;received jsonb;payload jsonb;preview jsonb;job uuid;req uuid:=gen_random_uuid();denied boolean;fixture_path text;file uuid;global_category uuid:=gen_random_uuid();item uuid;
+BEGIN
+ SELECT user_id INTO admin FROM user_roles WHERE role='super_admin' LIMIT 1;
+ SELECT id INTO owner FROM profiles p WHERE NOT EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=p.id AND r.role='super_admin') ORDER BY created_at LIMIT 1;
+ SELECT id INTO plan FROM subscription_plans ORDER BY max_branches DESC LIMIT 1;
+ IF admin IS NULL OR owner IS NULL OR plan IS NULL THEN RAISE EXCEPTION 'Admin and ordinary fixture identities required'; END IF;
+ PERFORM set_config('request.jwt.claim.role','authenticated',true);PERFORM set_config('request.jwt.claim.sub',admin::text,true);PERFORM set_config('afyadawa.rpc_definer','on',true);
+ INSERT INTO pharmacies(id,name,owner_id,owner_name,business_type,plan_id,status,subscription_ends_at) VALUES(a,'Rollback demo supplier',owner,'Fixture','supplier',plan,'active',now()+interval '1 year'),(b,'Rollback demo pharmacy',owner,'Fixture','pharmacy',plan,'active',now()+interval '1 year'),(real_business,'Demo in name but not marked',owner,'Fixture','pharmacy',plan,'active',now()+interval '1 year');
+ INSERT INTO branches(id,pharmacy_id,name,code) VALUES(wa,a,'Fixture warehouse','DEMOW'),(wb,b,'Fixture pharmacy','DEMOB'),(wr,real_business,'Preserved branch','REAL');
+ INSERT INTO products(id,pharmacy_id,name,selling_price,cost_price,unit_of_measurement) VALUES(product,a,'Demo cleanup medicine',100,50,'tablet');
+ INSERT INTO categories(id,pharmacy_id,name,slug) VALUES(global_category,NULL,'Shared rollback category','shared-rollback-'||global_category::text);
+ INSERT INTO inventory_batches(id,pharmacy_id,branch_id,product_id,batch_number,expiry_date,quantity,cost_per_unit) VALUES(batch,a,wa,product,'DEMO-CLEANUP',current_date+365,20,50);
+ PERFORM set_config('request.jwt.claim.sub',owner::text,true);
+ denied:=false;BEGIN PERFORM admin_demo_registry();EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Ordinary owner opened demo administration'; END IF;
+ denied:=false;BEGIN PERFORM admin_demo_mark(a,true,'Rollback demo supplier');EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Ordinary owner marked a demo'; END IF;
+ customer:=save_supplier_customer(a,NULL,jsonb_build_object('name','Demo pharmacy contact','phone','000-demo','address','Fixture','kind','pharmacy','credit_limit',10000,'connected_id',b,'receiving_branch_id',wb));
+ payload:=jsonb_build_object('customer_id',customer,'kind','cash','category','wholesale','items',jsonb_build_array(jsonb_build_object('product_id',product,'quantity',2)),'paid',200,'tendered',200,'method','bank','reference','DEMO-ONLY');
+ oid:=create_supplier_sale(a,wa,payload,gen_random_uuid());PERFORM respond_supplier_sale(oid,true);PERFORM confirm_wholesale_packing(oid);
+ shipment:=dispatch_external_supplier_shipment(oid,wa,'transport_company','Rollback carrier','000-demo','Fixture',1,'Fixture');
+ PERFORM update_external_shipment(shipment,'in_transit','Fixture transit');PERFORM update_external_shipment(shipment,'delivered','Fixture delivery','Fixture recipient','Fixture proof');
+ SELECT jsonb_agg(jsonb_build_object('item_id',id,'condition','good','selling_price',150)) INTO received FROM wholesale_order_items WHERE order_id=oid;
+ PERFORM receive_order_products(oid,received,'Fixture receipt');
+ SELECT id INTO item FROM wholesale_order_items WHERE order_id=oid;
+ PERFORM request_sales_return(b,'wholesale',oid,item,batch,1,'Demo return hold',gen_random_uuid());
+ PERFORM set_config('request.jwt.claim.sub',admin::text,true);
+ denied:=false;BEGIN PERFORM admin_demo_preview(ARRAY[real_business]);EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'A demo name authorized deletion without classification'; END IF;
+ PERFORM admin_demo_mark(a,true,'Rollback demo supplier');PERFORM admin_demo_mark(b,true,'Rollback demo pharmacy');
+ preview:=admin_demo_preview(ARRAY[a]);IF jsonb_array_length(preview->'blockers')=0 THEN RAISE EXCEPTION 'Linked counterparty was not protected'; END IF;
+ preview:=admin_demo_preview(ARRAY[a,b]);IF jsonb_array_length(preview->'blockers')<>0 THEN RAISE EXCEPTION 'Isolated demo group unexpectedly blocked: %',preview->'blockers'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',owner::text,true);
+ denied:=false;BEGIN PERFORM admin_demo_preview(ARRAY[a,b]);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Ordinary owner previewed demo deletion'; END IF;
+ denied:=false;BEGIN PERFORM admin_demo_delete(ARRAY[a,b],preview->>'hash','DELETE DEMOS',gen_random_uuid());EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Ordinary owner deleted demo businesses'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',admin::text,true);
+ denied:=false;BEGIN PERFORM admin_demo_delete(ARRAY[a,b],preview->>'hash','DELETE',gen_random_uuid());EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Deletion ignored typed confirmation'; END IF;
+ -- New records invalidate the preview, so review always precedes the actual purge.
+ INSERT INTO categories(pharmacy_id,name,slug) VALUES(a,'Added after preview','rollback-added-after-preview');
+ denied:=false;BEGIN PERFORM admin_demo_delete(ARRAY[a,b],preview->>'hash','DELETE DEMOS',gen_random_uuid());EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Stale preview deleted new records'; END IF;
+ -- Private file cleanup is durable and separate from the business transaction.
+ fixture_path:=a::text||'/fixture-image.png';
+ INSERT INTO afyadawa_primary.file_links(bucket,path,object_key,owner_id,sha256,size) VALUES('product-images',fixture_path,'rollback-demo-object-key',owner,repeat('0',64),1);
+ UPDATE products SET image_url=fixture_path WHERE id=product;
+ preview:=admin_demo_preview(ARRAY[a,b]);IF jsonb_array_length(preview->'blockers')<>0 OR (preview->>'files')::int<>1 THEN RAISE EXCEPTION 'Private file preview incorrect: %',preview; END IF;
+ -- A real business referencing the same file blocks the entire operation.
+ INSERT INTO products(pharmacy_id,name,image_url,unit_of_measurement) VALUES(real_business,'Real shared image record',fixture_path,'tablet');
+ preview:=admin_demo_preview(ARRAY[a,b]);IF jsonb_array_length(preview->'blockers')=0 THEN RAISE EXCEPTION 'Shared real-business file was not protected'; END IF;
+ UPDATE products SET image_url=NULL WHERE pharmacy_id=real_business;
+ preview:=admin_demo_preview(ARRAY[a,b]);
+ PERFORM set_config('afyadawa.rpc_definer','off',true);
+ job:=admin_demo_delete(ARRAY[a,b],preview->>'hash','DELETE DEMOS',req);
+ IF current_setting('afyadawa.rpc_definer',true)<>'off' OR coalesce(current_setting('afyadawa.demo_delete_request',true),'')<>'' THEN RAISE EXCEPTION 'Cleanup leaked trusted flags'; END IF;
+ -- Inspect global/private fixture records using the test runner's trusted context.
+ PERFORM set_config('afyadawa.rpc_definer','on',true);
+ IF admin_demo_delete(ARRAY[a,b],preview->>'hash','DELETE DEMOS',req)<>job THEN RAISE EXCEPTION 'Cleanup retry duplicated the deletion job'; END IF;
+ denied:=false;BEGIN PERFORM admin_demo_delete(ARRAY[real_business],preview->>'hash','DELETE DEMOS',req);EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Retry accepted a changed target selection'; END IF;
+ IF EXISTS(SELECT 1 FROM pharmacies WHERE id=ANY(ARRAY[a,b])) OR EXISTS(SELECT 1 FROM wholesale_orders WHERE id=oid) OR EXISTS(SELECT 1 FROM products WHERE pharmacy_id=ANY(ARRAY[a,b])) OR EXISTS(SELECT 1 FROM afyadawa_private.supplier_invoice_payments WHERE order_id=oid) THEN RAISE EXCEPTION 'Demo operational records remained'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pharmacies WHERE id=real_business) OR NOT EXISTS(SELECT 1 FROM branches WHERE id=wr) OR NOT EXISTS(SELECT 1 FROM profiles WHERE id=owner) OR NOT EXISTS(SELECT 1 FROM user_roles WHERE user_id=admin AND role='super_admin') THEN RAISE EXCEPTION 'Cleanup deleted real records or user accounts'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM categories WHERE id=global_category) THEN RAISE EXCEPTION 'Shared category was removed or hidden'; END IF;
+ IF EXISTS(SELECT 1 FROM afyadawa_private.sales_returns WHERE seller_id=a OR buyer_id=b) THEN RAISE EXCEPTION 'Demo return records remained'; END IF;
+ IF EXISTS(SELECT 1 FROM afyadawa_private.sales_return_holds h JOIN inventory_batches ib ON ib.id=h.held_batch WHERE ib.pharmacy_id=b) THEN RAISE EXCEPTION 'Demo return holds remained'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE entity_id=job::text AND action='demo_businesses_deleted' AND pharmacy_id IS NULL) THEN RAISE EXCEPTION 'Global deletion audit missing'; END IF;
+ SELECT id INTO file FROM afyadawa_private.demo_cleanup_files WHERE job_id=job;
+ IF file IS NULL OR (admin_demo_cleanup_files(job)->0->>'path') IS DISTINCT FROM fixture_path THEN RAISE EXCEPTION 'Private cleanup manifest lost'; END IF;
+ PERFORM afyadawa_private.finish_demo_cleanup_file(job,file);PERFORM afyadawa_private.finish_demo_cleanup_file(job,file);
+ IF EXISTS(SELECT 1 FROM afyadawa_primary.file_links WHERE bucket='product-images' AND file_links.path=fixture_path) OR NOT EXISTS(SELECT 1 FROM afyadawa_private.demo_cleanup_jobs WHERE id=job AND completed_at IS NOT NULL) THEN RAISE EXCEPTION 'Private cleanup did not finish idempotently'; END IF;
+END $$;

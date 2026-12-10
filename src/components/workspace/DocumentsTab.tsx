@@ -17,7 +17,7 @@ const TYPES: DocType[] = ['invoice', 'proforma', 'delivery_note', 'label'];
 const STATUSES = ['draft', 'issued', 'sent', 'paid', 'delivered', 'cancelled'];
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
-export function DocumentsTab({ ws }: { ws: Workspace }) {
+export function DocumentsTab({ ws, onReturn }: { ws: Workspace; onReturn?:((source:import("@/lib/sales-returns").ReturnSourceLink)=>void)|undefined }) {
   const pid = ws.id; const qc = useQueryClient();
   const editable = ws.access?hasPermission(ws,'documents.manage',null,true):can(ws, 'sell', ws.status) || can(ws, 'manageStock', ws.status);
   const { data: docs = [] } = useQuery({ queryKey: ['docs', pid], queryFn: () => DocumentService.list(pid) });
@@ -43,7 +43,7 @@ export function DocumentsTab({ ws }: { ws: Workspace }) {
                 <td className="py-2.5 font-bold text-slate-900">{d.doc_number}</td><td>{DOC_LABEL[d.doc_type]}</td><td>{day(d.created_at)}</td>
                 <td>{d.customer?.name || '—'}</td><td className="font-bold">TZS {formatNumber(d.total)}</td>
                 <td>{editable ? <select aria-label="Status" className="bg-transparent font-semibold capitalize" value={d.status} onChange={async (e) => { try { await DocumentService.setStatus(d.id, e.target.value); toast.success('Status updated'); refresh(); } catch (er) { toast.error(errorText(er)); } }}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select> : <span className="capitalize">{d.status}</span>}</td>
-                <td className="text-right"><button className={ghostBtn} onClick={() => setOpen(d)}><Printer className="w-3.5 h-3.5" /> Open</button></td>
+                <td className="text-right">{onReturn&&(d.source_sale_id||d.source_order_id)&&<button className={ghostBtn} onClick={()=>onReturn({channel:d.source_sale_id?'pos':'wholesale',id:(d.source_sale_id||d.source_order_id)!})}>Sale / returns</button>}<button className={ghostBtn} onClick={() => setOpen(d)}><Printer className="w-3.5 h-3.5" /> Open</button></td>
               </tr>))}</tbody>
           </table>)}
       </div>
@@ -122,7 +122,7 @@ function Barcode({ code }: { code?: string | undefined }) {
   return <div><svg viewBox="0 0 95 30" className="w-full h-8" preserveAspectRatio="none">{bits.split('').map((b, i) => (b === '1' ? <rect key={i} x={i} width={1} height={30} fill="currentColor" /> : null))}</svg><div className="text-[9px] text-center tracking-widest">{code}</div></div>;
 }
 
-function DocView({ ws, doc, onClose }: { ws: Workspace; doc: BizDoc; onClose: () => void }) {
+export function DocView({ ws, doc, onClose }: { ws: Workspace; doc: BizDoc; onClose: () => void }) {
   const { data: logo } = useQuery({ queryKey: ['logo', ws.id], queryFn: () => BrandingService.getLogoUrl(ws.id) });
   const { data: biz } = useQuery({ queryKey: ['biz', ws.id], queryFn: async () => (await cloudhike.from('pharmacies').select('name, phone, email, address, city, tax_number').eq('id', ws.id).maybeSingle()).data });
   const { data: hist = [] } = useQuery({ queryKey: ['doc-hist', doc.id], queryFn: () => DocumentService.history(doc.id) });
@@ -169,7 +169,7 @@ function DocView({ ws, doc, onClose }: { ws: Workspace; doc: BizDoc; onClose: ()
             {showPrices && <div className={`ml-auto space-y-0.5 ${thermal ? '' : 'w-64'}`}>
               <div className="flex justify-between"><span>Subtotal</span><span>TZS {formatNumber(doc.subtotal)}</span></div>
               {doc.discount > 0 && <div className="flex justify-between"><span>Discount</span><span>- TZS {formatNumber(doc.discount)}</span></div>}
-              {doc.tax > 0 && <div className="flex justify-between"><span>Tax ({doc.tax_rate}%)</span><span>TZS {formatNumber(doc.tax)}</span></div>}
+              {doc.tax > 0 && <div className="flex justify-between"><span>Tax {doc.tax_rate>0?`(${doc.tax_rate}%)`:'(product rates)'}</span><span>TZS {formatNumber(doc.tax)}</span></div>}
               <div className="flex justify-between font-black text-base border-t border-slate-300 pt-1"><span>Total</span><span>TZS {formatNumber(doc.total)}</span></div>
             </div>}
             {doc.payment_info && <div><span className="font-bold">Payment: </span>{doc.payment_info}</div>}

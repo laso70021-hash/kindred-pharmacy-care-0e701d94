@@ -1,3 +1,4 @@
+import "./business-overview.css";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -49,7 +50,6 @@ import { formatRosterInstant, rosterBadge } from "@/lib/shift-schedule";
 import { compactAxis } from "@/lib/admin-overview";
 import { formatNumber } from "@/lib/utils";
 import { toCsv } from "@/lib/analytics";
-import { InventoryBranchSelect } from "./InventoryBranchSelect";
 import { errorText, ghostBtn, inputCls, Modal } from "./ws-ui";
 
 const subscribe = () => () => {};
@@ -273,7 +273,12 @@ export function DailyWorkspaceDashboard({
   for (const row of rosterRows) {
     if (!names.has(row.user_id) && row.employee_name) names.set(row.user_id, row.employee_name);
   }
-  const rosterUserIds = [...new Set([...activeShifts.map((row) => row.user_id), ...rosterRows.map((row) => row.user_id)])];
+  const rosterUserIds = [
+    ...new Set([
+      ...activeShifts.map((row) => row.user_id),
+      ...rosterRows.map((row) => row.user_id),
+    ]),
+  ];
   const byUser = dailySalesByUser(sales, data?.team ? rosterUserIds : []);
   const canSeeProfit = Boolean(
     data?.team && hasPermission(ws, "prices.buying", scope.branch || null),
@@ -441,7 +446,7 @@ export function DailyWorkspaceDashboard({
   );
   if (!period)
     return (
-      <div className="rounded-xl bg-white p-5">
+      <div className="business-overview rounded-xl p-5">
         <h1 className="text-xl font-black">Daily Dashboard</h1>
         <p role={clock.isError ? "alert" : "status"} className="mt-3 text-sm text-slate-500">
           {clock.isError
@@ -456,7 +461,7 @@ export function DailyWorkspaceDashboard({
       </div>
     );
   return (
-    <div className="space-y-4" data-testid="daily-workspace-dashboard">
+    <div className="business-overview daily-business-overview space-y-4" data-testid="daily-workspace-dashboard">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-black">
@@ -478,13 +483,6 @@ export function DailyWorkspaceDashboard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <InventoryBranchSelect
-            branches={scope.branches}
-            value={scope.branch}
-            onChange={scope.setBranch}
-            allowAll={scope.allowAll}
-            className={`${inputCls} !w-auto !text-xs`}
-          />
           <button
             className={ghostBtn}
             aria-label="Previous day"
@@ -639,8 +637,12 @@ export function DailyWorkspaceDashboard({
                               </span>
                             )}
                             {roster && (
-                              <span className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
-                                {roster.kind === "upcoming" ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}` : roster.text}
+                              <span
+                                className={`ml-1 rounded-full px-1.5 py-1 text-[9px] ${roster.kind === "leave" ? "bg-accent text-accent-foreground" : roster.kind === "off" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}
+                              >
+                                {roster.kind === "upcoming"
+                                  ? `${roster.text} ${formatRosterInstant(roster.at, roster.timezone)}`
+                                  : roster.text}
                               </span>
                             )}
                           </td>

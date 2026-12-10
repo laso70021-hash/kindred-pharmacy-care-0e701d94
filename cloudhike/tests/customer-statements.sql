@@ -1,0 +1,27 @@
+DO $$ DECLARE c supplier_sale_test_context; account uuid; empty_account uuid; p uuid; b uuid; oid uuid; statement jsonb; cutoff timestamptz;paid_at timestamptz; payment uuid; request uuid:=gen_random_uuid();denied boolean;BEGIN
+ SELECT * INTO c FROM supplier_sale_test_context;
+ PERFORM set_config('request.jwt.claim.sub',c.actor::text,true);PERFORM set_config('afyadawa.rpc_definer','on',true);
+ SELECT id INTO account FROM customers WHERE pharmacy_id=c.supplier AND full_name='Rollback returns customer';
+ statement:=supplier_customer_statement(c.supplier,account,NULL,NULL);
+ IF (statement->>'debits')::numeric<>450 OR (statement->>'credits')::numeric<>500 OR (statement->>'closing')::numeric<>-50 OR jsonb_array_length(statement->'entries')<>4 THEN RAISE EXCEPTION 'Statement must reconcile invoice 300, payment 300, return credit 200 and refund 150: %',statement;END IF;
+ IF (statement->'entries'->3->>'balance')::numeric<>-50 THEN RAISE EXCEPTION 'Running balance lost remaining customer credit';END IF;
+ account:=save_supplier_customer(c.supplier,NULL,jsonb_build_object('name','Rollback statement same name','phone','000-statement-one','kind','pharmacy','credit_limit',10000));
+ empty_account:=save_supplier_customer(c.supplier,NULL,jsonb_build_object('name','Rollback statement same name','phone','000-statement-two','kind','pharmacy','credit_limit',10000));
+ INSERT INTO products(pharmacy_id,name,selling_price,cost_price,unit_of_measurement) VALUES(c.supplier,'Rollback statement medicine',100,50,'tablet') RETURNING id INTO p;
+ INSERT INTO inventory_batches(pharmacy_id,branch_id,product_id,batch_number,expiry_date,quantity,cost_per_unit) VALUES(c.supplier,c.warehouse,p,'ROLLBACK-STATEMENT',current_date+365,30,50) RETURNING id INTO b;
+ oid:=create_supplier_sale(c.supplier,c.warehouse,jsonb_build_object('customer_id',account,'kind','credit','category','wholesale','items',jsonb_build_array(jsonb_build_object('product_id',p,'quantity',3)),'paid',50,'tendered',50,'method','bank','reference','ROLLBACK-STMT-INITIAL','counter',true,'grace_days',21),gen_random_uuid());
+ statement:=supplier_customer_statement(c.supplier,account,NULL,NULL);
+ IF (statement->>'closing')::numeric<>250 OR jsonb_array_length(statement->'entries')<>2 THEN RAISE EXCEPTION 'Partially paid credit statement incorrect: %',statement;END IF;
+ cutoff:=clock_timestamp();paid_at:=clock_timestamp();
+ payment:=record_supplier_invoice_payment(oid,25,'bank','ROLLBACK-STMT-LATER',paid_at,request);
+ IF record_supplier_invoice_payment(oid,25,'bank','ROLLBACK-STMT-LATER',paid_at,request)<>payment THEN RAISE EXCEPTION 'Statement payment retry duplicated receipt';END IF;
+ statement:=supplier_customer_statement(c.supplier,account,cutoff,NULL);
+ IF (statement->>'opening')::numeric<>250 OR (statement->>'credits')::numeric<>25 OR (statement->>'closing')::numeric<>225 OR jsonb_array_length(statement->'entries')<>1 THEN RAISE EXCEPTION 'Filtered opening or running balance incorrect: %',statement;END IF;
+ statement:=supplier_customer_statement(c.supplier,empty_account,NULL,NULL);
+ IF (statement->>'closing')::numeric<>0 OR jsonb_array_length(statement->'entries')<>0 THEN RAISE EXCEPTION 'Same-name customer received another customer statement';END IF;
+ PERFORM set_config('request.jwt.claim.sub',c.buyer_actor::text,true);
+ denied:=false;BEGIN PERFORM supplier_customer_statement(c.supplier,account,NULL,NULL);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Other business accessed supplier statement';END IF;
+ PERFORM set_config('request.jwt.claim.sub',c.actor::text,true);
+ denied:=false;BEGIN PERFORM supplier_customer_statement(c.supplier,gen_random_uuid(),NULL,NULL);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Foreign customer accepted';END IF;
+ denied:=false;BEGIN PERFORM supplier_customer_statement(c.supplier,account,clock_timestamp(),clock_timestamp()-interval '1 day');EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Invalid statement dates accepted';END IF;
+END $$;

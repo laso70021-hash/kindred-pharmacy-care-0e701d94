@@ -26,7 +26,7 @@ export const submitContact = createServerFn({ method: "POST" })
       await tx`insert into public.contact_submissions(id,full_name,email,message,phone,business_name) values(${contactId},${data.full_name},${data.email},${data.message},${data.phone || null},${data.business_name || null})`;
     });
 
-    const { sendAppEmail } = await import("./resend.server");
+    const { sendAppEmail } = await import("./cloudhike-email.server");
     const n = esc(data.full_name);
     const rows = [
       ["Name", data.full_name],
@@ -39,20 +39,32 @@ export const submitContact = createServerFn({ method: "POST" })
           `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${k}</td><td><b>${esc(v!)}</b></td></tr>`,
       )
       .join("");
-    await sendAppEmail(
-      OWNER,
-      `New contact message from ${data.full_name}`,
-      data.message,
-      `contact-owner:${contactId}`,
-      `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">New website message</h2><table>${rows}</table><p style="white-space:pre-wrap;background:#f1f5f9;padding:12px;border-radius:8px">${esc(data.message)}</p></div>`,
-      { replyTo: data.email },
-    );
-    await sendAppEmail(
-      data.email,
-      "We received your message — Afyadawa",
-      "We received your message and our team will contact you soon.",
-      `contact-confirm:${contactId}`,
-      `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">Thank you, ${n}</h2><p>We received your message and our team will contact you soon.</p><p>Call us: 0771 888 881 · 0674 766 586<br/>Email: ${OWNER}</p></div>`,
-    );
-    return { ok: true };
+    const deliveries = await Promise.allSettled([
+      sendAppEmail(
+        OWNER,
+        `New contact message from ${data.full_name}`,
+        data.message,
+        `contact-owner:${contactId}`,
+        `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">New website message</h2><table>${rows}</table><p style="white-space:pre-wrap;background:#f1f5f9;padding:12px;border-radius:8px">${esc(data.message)}</p></div>`,
+        { replyTo: data.email },
+      ),
+      sendAppEmail(
+        data.email,
+        "We received your message — Afyadawa",
+        "We received your message and our team will contact you soon.",
+        `contact-confirm:${contactId}`,
+        `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">Thank you, ${n}</h2><p>We received your message and our team will contact you soon.</p><p>Call us: 0771 888 881 · 0674 766 586<br/>Email: ${OWNER}</p></div>`,
+      ),
+    ]);
+    deliveries.forEach((delivery, index) => {
+      if (delivery.status === "rejected")
+        console.warn("Contact email delivery unconfirmed", {
+          contactId,
+          notification: index === 0 ? "team" : "confirmation",
+        });
+    });
+    return {
+      ok: true,
+      emailsAccepted: deliveries.every((delivery) => delivery.status === "fulfilled"),
+    };
   });

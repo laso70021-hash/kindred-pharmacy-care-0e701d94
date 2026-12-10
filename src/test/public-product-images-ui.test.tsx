@@ -25,18 +25,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("automatic product images", () => {
-  it("shows no default photo while automatic lookup is pending", () => {
+  it("shows the catalogue fallback while automatic lookup is pending", () => {
     detect.mockImplementationOnce(() => new Promise(() => {}));
     mount(<ProductImage product={product} />);
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
-  it("removes a detected public image if it cannot load", async () => {
+  it("replaces a failed public image with the catalogue fallback and removes its credit", async () => {
     detect.mockResolvedValue([{ image, error: null }]);
     mount(<ProductImage product={product} />);
     await waitFor(() => expect(screen.getByRole("img")).toHaveAttribute("src", image.url));
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
@@ -67,11 +67,11 @@ describe("automatic product images", () => {
     detect.mockResolvedValue([{ image: null, error: "Library unavailable" }]);
     const { unmount } = mount(<ProductImage product={product} />);
     await waitFor(() => expect(detect).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
     unmount();
     mount(<ProductImage product={product} src="https://our-storage.test/broken" />);
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
   });
   it("scans old imports once per public identity, skips uploaded images, and fills the shared display cache", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

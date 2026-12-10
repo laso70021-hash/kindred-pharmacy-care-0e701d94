@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as GuideRouteImport } from './routes/guide'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SetPasswordRouteImport } from './routes/set-password'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
@@ -23,8 +24,10 @@ import { Route as ApiCloudhikeWorkspaceRouteImport } from './routes/api/cloudhik
 import { Route as ApiPerformanceRouteImport } from './routes/api/performance'
 import { Route as TrackIdRouteImport } from './routes/track/$id'
 import { Route as ApiCloudhikeAuthGoogleCallbackRouteImport } from './routes/api/cloudhike-auth.google-callback'
+import { Route as ApiDeliveriesEventsRouteImport } from './routes/api/deliveries.events'
 import { Route as ApiImportsProgressRouteImport } from './routes/api/imports.progress'
 import { Route as ApiImportsWorkerRouteImport } from './routes/api/imports.worker'
+import { Route as ApiOrdersEventsRouteImport } from './routes/api/orders.events'
 import { Route as ApiPublicAiReportsRouteImport } from './routes/api/public/ai-reports'
 import { Route as ApiPublicPlansRouteImport } from './routes/api/public/plans'
 import { Route as ApiImportsGoogleCallbackRouteImport } from './routes/api/imports.google.callback'
@@ -41,6 +44,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideRoute = GuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -100,6 +108,11 @@ const ApiCloudhikeAuthGoogleCallbackRoute =
     path: '/google-callback',
     getParentRoute: () => ApiCloudhikeAuthRoute,
   } as any)
+const ApiDeliveriesEventsRoute = ApiDeliveriesEventsRouteImport.update({
+  id: '/api/deliveries/events',
+  path: '/api/deliveries/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiImportsProgressRoute = ApiImportsProgressRouteImport.update({
   id: '/api/imports/progress',
   path: '/api/imports/progress',
@@ -108,6 +121,11 @@ const ApiImportsProgressRoute = ApiImportsProgressRouteImport.update({
 const ApiImportsWorkerRoute = ApiImportsWorkerRouteImport.update({
   id: '/api/imports/worker',
   path: '/api/imports/worker',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOrdersEventsRoute = ApiOrdersEventsRouteImport.update({
+  id: '/api/orders/events',
+  path: '/api/orders/events',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicAiReportsRoute = ApiPublicAiReportsRouteImport.update({
@@ -130,6 +148,7 @@ const ApiImportsGoogleCallbackRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/guide': typeof GuideRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/account': typeof AuthenticatedAccountRoute
@@ -141,8 +160,10 @@ export interface FileRoutesByFullPath {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/deliveries/events': typeof ApiDeliveriesEventsRoute
   '/api/imports/progress': typeof ApiImportsProgressRoute
   '/api/imports/worker': typeof ApiImportsWorkerRoute
+  '/api/orders/events': typeof ApiOrdersEventsRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
   '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
@@ -150,6 +171,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/guide': typeof GuideRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/account': typeof AuthenticatedAccountRoute
@@ -161,8 +183,10 @@ export interface FileRoutesByTo {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/deliveries/events': typeof ApiDeliveriesEventsRoute
   '/api/imports/progress': typeof ApiImportsProgressRoute
   '/api/imports/worker': typeof ApiImportsWorkerRoute
+  '/api/orders/events': typeof ApiOrdersEventsRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
   '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
@@ -172,6 +196,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/guide': typeof GuideRoute
   '/reset-password': typeof ResetPasswordRoute
   '/set-password': typeof SetPasswordRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
@@ -183,8 +208,10 @@ export interface FileRoutesById {
   '/api/performance': typeof ApiPerformanceRoute
   '/track/$id': typeof TrackIdRoute
   '/api/cloudhike-auth/google-callback': typeof ApiCloudhikeAuthGoogleCallbackRoute
+  '/api/deliveries/events': typeof ApiDeliveriesEventsRoute
   '/api/imports/progress': typeof ApiImportsProgressRoute
   '/api/imports/worker': typeof ApiImportsWorkerRoute
+  '/api/orders/events': typeof ApiOrdersEventsRoute
   '/api/public/ai-reports': typeof ApiPublicAiReportsRoute
   '/api/public/plans': typeof ApiPublicPlansRoute
   '/api/imports/google/callback': typeof ApiImportsGoogleCallbackRoute
@@ -194,6 +221,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/guide'
     | '/reset-password'
     | '/set-password'
     | '/account'
@@ -205,8 +233,10 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/deliveries/events'
     | '/api/imports/progress'
     | '/api/imports/worker'
+    | '/api/orders/events'
     | '/api/public/ai-reports'
     | '/api/public/plans'
     | '/api/imports/google/callback'
@@ -214,6 +244,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/guide'
     | '/reset-password'
     | '/set-password'
     | '/account'
@@ -225,8 +256,10 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/deliveries/events'
     | '/api/imports/progress'
     | '/api/imports/worker'
+    | '/api/orders/events'
     | '/api/public/ai-reports'
     | '/api/public/plans'
     | '/api/imports/google/callback'
@@ -235,6 +268,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/guide'
     | '/reset-password'
     | '/set-password'
     | '/_authenticated/account'
@@ -246,8 +280,10 @@ export interface FileRouteTypes {
     | '/api/performance'
     | '/track/$id'
     | '/api/cloudhike-auth/google-callback'
+    | '/api/deliveries/events'
     | '/api/imports/progress'
     | '/api/imports/worker'
+    | '/api/orders/events'
     | '/api/public/ai-reports'
     | '/api/public/plans'
     | '/api/imports/google/callback'
@@ -257,6 +293,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  GuideRoute: typeof GuideRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SetPasswordRoute: typeof SetPasswordRoute
   ApiCloudhikeAuthRoute: typeof ApiCloudhikeAuthRouteWithChildren
@@ -264,8 +301,10 @@ export interface RootRouteChildren {
   ApiCloudhikeWorkspaceRoute: typeof ApiCloudhikeWorkspaceRoute
   ApiPerformanceRoute: typeof ApiPerformanceRoute
   TrackIdRoute: typeof TrackIdRoute
+  ApiDeliveriesEventsRoute: typeof ApiDeliveriesEventsRoute
   ApiImportsProgressRoute: typeof ApiImportsProgressRoute
   ApiImportsWorkerRoute: typeof ApiImportsWorkerRoute
+  ApiOrdersEventsRoute: typeof ApiOrdersEventsRoute
   ApiPublicAiReportsRoute: typeof ApiPublicAiReportsRoute
   ApiPublicPlansRoute: typeof ApiPublicPlansRoute
   ApiImportsGoogleCallbackRoute: typeof ApiImportsGoogleCallbackRoute
@@ -292,6 +331,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide': {
+      id: '/guide'
+      path: '/guide'
+      fullPath: '/guide'
+      preLoaderRoute: typeof GuideRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -371,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCloudhikeAuthGoogleCallbackRouteImport
       parentRoute: typeof ApiCloudhikeAuthRoute
     }
+    '/api/deliveries/events': {
+      id: '/api/deliveries/events'
+      path: '/api/deliveries/events'
+      fullPath: '/api/deliveries/events'
+      preLoaderRoute: typeof ApiDeliveriesEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/imports/progress': {
       id: '/api/imports/progress'
       path: '/api/imports/progress'
@@ -383,6 +436,13 @@ declare module '@tanstack/react-router' {
       path: '/api/imports/worker'
       fullPath: '/api/imports/worker'
       preLoaderRoute: typeof ApiImportsWorkerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/orders/events': {
+      id: '/api/orders/events'
+      path: '/api/orders/events'
+      fullPath: '/api/orders/events'
+      preLoaderRoute: typeof ApiOrdersEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/ai-reports': {
@@ -439,6 +499,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  GuideRoute: GuideRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SetPasswordRoute: SetPasswordRoute,
   ApiCloudhikeAuthRoute: ApiCloudhikeAuthRouteWithChildren,
@@ -446,8 +507,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCloudhikeWorkspaceRoute: ApiCloudhikeWorkspaceRoute,
   ApiPerformanceRoute: ApiPerformanceRoute,
   TrackIdRoute: TrackIdRoute,
+  ApiDeliveriesEventsRoute: ApiDeliveriesEventsRoute,
   ApiImportsProgressRoute: ApiImportsProgressRoute,
   ApiImportsWorkerRoute: ApiImportsWorkerRoute,
+  ApiOrdersEventsRoute: ApiOrdersEventsRoute,
   ApiPublicAiReportsRoute: ApiPublicAiReportsRoute,
   ApiPublicPlansRoute: ApiPublicPlansRoute,
   ApiImportsGoogleCallbackRoute: ApiImportsGoogleCallbackRoute,

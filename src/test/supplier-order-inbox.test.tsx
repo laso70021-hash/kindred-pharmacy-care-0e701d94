@@ -1,0 +1,21 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, expect, it, vi } from 'vitest';
+import { SupplierOrderInbox } from '@/components/workspace/SupplierOrderInbox';
+import type { Workspace } from '@/lib/pharmacy-types';
+const orders = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/pharmacy-service', () => ({ WholesaleService: { orders } }));
+afterEach(cleanup);
+it('shows incoming requests across warehouses, opens customer orders and refreshes supplier responses', async () => {
+  orders.mockResolvedValue([{id:'order',order_number:'QR-INCOMING',buyer_name:'Paman Pharmacy',status:'quote_requested'},{id:'done',order_number:'OLD-COMPLETED',status:'completed'}]);
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}}), onOpen=vi.fn();
+  render(<QueryClientProvider client={client}><SupplierOrderInbox ws={{id:'supplier',role:'owner',active_branch_id:'warehouse'} as Workspace} onOpen={onOpen}/></QueryClientProvider>);
+  expect(await screen.findByText('QR-INCOMING · Paman Pharmacy')).toBeInTheDocument();
+  expect(orders).toHaveBeenCalledWith('supplier','supplier',null);
+  expect(screen.queryByText('OLD-COMPLETED')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Open Sales Orders'}));
+  expect(onOpen).toHaveBeenCalledOnce();
+  orders.mockResolvedValue([{id:'order',order_number:'QR-INCOMING',buyer_name:'Paman Pharmacy',status:'preparing'}]);
+  await client.invalidateQueries({queryKey:['wholesale']});
+  await waitFor(()=>expect(screen.getByText('Preparing')).toBeInTheDocument());
+});

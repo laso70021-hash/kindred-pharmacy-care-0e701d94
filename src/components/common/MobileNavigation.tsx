@@ -14,6 +14,7 @@ export function MobileNavigation({ children, title = 'Navigation' }: { children:
         <SheetTitle className="sr-only">{title}</SheetTitle>
         <div className="h-full min-h-0 overflow-hidden" onClick={(event) => {
           const target = event.target;
+          if(target instanceof Element&&target.closest('[data-navigation-toggle="true"]'))return;
           if (target instanceof Element && target.closest('a,button')) setOpen(false);
         }}>{children}</div>
       </SheetContent>

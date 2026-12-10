@@ -1,6 +1,8 @@
+import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { completeInventoryCategories } from "@/lib/inventory-import-categories";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { googleSheetShortcutUrl, type BulkSheet } from "@/lib/bulk-import";
 import Papa from "papaparse";
 import { Download, FileSpreadsheet, Upload, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,8 @@ import { ImportIssuesPanel } from "./ImportIssuesPanel";
 import { detectImportIssues, blockingRows } from "@/lib/import-issues";
 import { PlanFeatureGate } from "./PlanFeatureGate";
 import { assignProductImportBranch, selectedImportBranch } from "@/lib/import-branch";
-import { HEADER_ALIASES, normalizeImportValue } from "@/lib/import-normalize";
+import { HEADER_ALIASES, normalizeImportValue, normalizeProductUnit } from "@/lib/import-normalize";
+import { completeProductImportRows, mergeImportCorrections } from "@/lib/product-import-defaults";
 import { useServerFn } from "@tanstack/react-start";
 import { aiMapImportColumns } from "@/lib/import-suggestions.functions";
 import { matchPhotosToRows } from "@/lib/import-photos";
@@ -64,8 +67,14 @@ function download(name: string, text: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
-export function ImportsTab({ ws }: { ws: Workspace }) {
-  const [module, setModule] = useState<EntryModule>("products");
+export function ImportsTab({
+  ws,
+  initialModule = "products",
+}: {
+  ws: Workspace;
+  initialModule?: EntryModule;
+}) {
+  const [module, setModule] = useState<EntryModule>(initialModule);
   const [headers, setHeaders] = useState<string[]>([]);
   const [source, setSource] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -76,7 +85,9 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const [branchId, setBranchId] = useState("");
+  const inventoryScope = useInventoryScope(ws, true, false);
+  const branchId = inventoryScope.branch;
+  const setBranchId = inventoryScope.setBranch;
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [documentSource, setDocumentSource] = useState<{
     reviewId: string;
@@ -93,7 +104,6 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
     setHeaders([]);
     setDocumentSource(null);
     setDocumentVerified(false);
-    setBranchId("");
     setBusy(false);
     setNotice("");
     setConfirm(false);
@@ -192,7 +202,7 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
   };
   const refsQuery = useQuery({
     queryKey: ["entry-refs", ws.id, module],
-    queryFn: () => EntryService.references(ws.id,module),
+    queryFn: () => EntryService.references(ws.id, module),
   });
   const existingQuery = useQuery({
     queryKey: ["entry", ws.id, module],
@@ -234,7 +244,22 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
   const readyRows = rows.filter((_, i) => !excluded.has(i));
   const setCell = (i: number, c: string, v: string) => {
     setDocumentVerified(false);
-    setRows((all) => all.map((x, n) => (n === i ? { ...x, [c]: v } : x)));
+    setRows((all) =>
+      all.map((x, n) =>
+        n === i
+          ? {
+              ...x,
+              [c]: c === "unit_of_measurement" ? normalizeProductUnit(v) : v,
+              ...(c === "unit_of_measurement" &&
+              !x["dosage_form"]?.trim() &&
+              v.trim() &&
+              ["tablet", "capsule"].includes(normalizeProductUnit(v))
+                ? { dosage_form: v.trim() }
+                : {}),
+            }
+          : x,
+      ),
+    );
   };
   const checking = refsQuery.isPending || existingQuery.isPending;
   const lookupError = refsQuery.error ?? existingQuery.error;
@@ -283,8 +308,23 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
         references.data ?? {},
         createInventorySkuAllocator([...(catalogue.data ?? []), ...active]),
       );
-      const completion = await completeInventoryCategories(prepared.rows,(references.data?.['category_name']??[]).map(ref=>ref.value),row=>suggestImportCategory({data:{pharmacyId:ws.id,unmatchedCategory:row['category_name']||'Missing category',details:['name','generic_name','brand_name','dosage_form','strength'].map(key=>row[key]??'').join(' / ').slice(0,4000)}}),{active:()=>fixScope.current===scope,progress:setNotice});
-      prepared.rows=completion.rows;
+      const completion = await completeInventoryCategories(
+        prepared.rows,
+        (references.data?.["category_name"] ?? []).map((ref) => ref.value),
+        (row) =>
+          suggestImportCategory({
+            data: {
+              pharmacyId: ws.id,
+              unmatchedCategory: row["category_name"] || "Missing category",
+              details: ["name", "generic_name", "brand_name", "dosage_form", "strength"]
+                .map((key) => row[key] ?? "")
+                .join(" / ")
+                .slice(0, 4000),
+            },
+          }),
+        { active: () => fixScope.current === scope, progress: setNotice },
+      );
+      prepared.rows = completion.rows;
       prepared.evidence.push(...completion.evidence);
       prepared.warnings.push(...completion.warnings);
       if (fixScope.current !== scope) return;
@@ -298,7 +338,8 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
         ).length;
         return fixed;
       });
-      setRows(next);
+      setRows((current) => mergeImportCorrections(current, rows, next));
+      setDocumentVerified(false);
       setDocumentSource((previous) =>
         previous
           ? {
@@ -315,7 +356,7 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
           : null,
       );
       setNotice(
-        `AI Fix & Autofill finished: ${changed} values completed or normalized. Cost, selling price, expiry, quantity and batch numbers were unchanged. Review remaining validation errors.${prepared.warnings.length ? " " + [...new Set(prepared.warnings)].join(" ") : ""}`,
+        `AI Fix & Autofill finished: ${changed} values completed or normalized. Your edits, prices, quantity, batch numbers and supplied expiry dates are preserved. Blank expiry dates use import date + 3 years. Review remaining validation errors.${prepared.warnings.length ? " " + [...new Set(prepared.warnings)].join(" ") : ""}`,
       );
     } catch (error) {
       if (fixScope.current === scope)
@@ -325,31 +366,169 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
     }
   };
   const prepareDocument = async (
-    proposals: ProductProposal[], document: File, reviewId: string, reportProgress: (message:string)=>void,
+    proposals: ProductProposal[],
+    document: File,
+    reviewId: string,
+    reportProgress: (message: string) => void,
   ) => {
-    if (branchBlocked || !selectedBranch) throw new Error("Choose an active branch before extracting products.");
-    if (existingQuery.isPending || refsQuery.isPending || lookupError) throw new Error("Inventory references are unavailable. Retry before importing.");
-    const scope=fixScope.current;
-    const prepared=prepareInventoryImport(proposals,existing,refs,createInventorySkuAllocator([...existing,...proposals.map(row=>({sku:row.sku??''}))]));
-    const publish=()=>{
-      if(fixScope.current!==scope)return;
-      setRows(assignProductImportBranch(prepared.rows,selectedBranch));
-      setFile(document);setHeaders([]);setExcluded(new Set());setConfirm(false);setDocumentVerified(false);
-      setDocumentSource({reviewId,originals:proposals,evidence:[...prepared.evidence],warnings:[...new Set(prepared.warnings)]});
+    if (branchBlocked || !selectedBranch)
+      throw new Error("Choose an active branch before extracting products.");
+    if (existingQuery.isPending || refsQuery.isPending || lookupError)
+      throw new Error("Inventory references are unavailable. Retry before importing.");
+    const scope = fixScope.current;
+    const prepared = prepareInventoryImport(
+      proposals,
+      existing,
+      refs,
+      createInventorySkuAllocator([
+        ...existing,
+        ...proposals.map((row) => ({ sku: row.sku ?? "" })),
+      ]),
+    );
+    const publish = () => {
+      if (fixScope.current !== scope) return;
+      setRows(assignProductImportBranch(prepared.rows, selectedBranch));
+      setFile(document);
+      setHeaders([]);
+      setExcluded(new Set());
+      setConfirm(false);
+      setDocumentVerified(false);
+      setDocumentSource({
+        reviewId,
+        originals: proposals,
+        evidence: [...prepared.evidence],
+        warnings: [...new Set(prepared.warnings)],
+      });
     };
     // Show extracted values before optional network enrichment, rather than withholding the entire table.
     publish();
-    const completion=await completeInventoryCategories(prepared.rows,(refs['category_name']??[]).map(ref=>ref.value),row=>suggestImportCategory({data:{pharmacyId:ws.id,unmatchedCategory:row['category_name']||'Missing category',details:['name','generic_name','brand_name','dosage_form','strength'].map(key=>row[key]??'').join(' / ').slice(0,4000)}}),{active:()=>fixScope.current===scope,progress:reportProgress});
-    if(fixScope.current!==scope)return;
-    prepared.rows=completion.rows;prepared.evidence.push(...completion.evidence);prepared.warnings.push(...completion.warnings);
-    publish();
-    setNotice(`Inventory datasheet ready. Review remaining validation errors before importing.${completion.warnings.length?' '+completion.warnings.join(' '):''}`);
+    const initialRows = assignProductImportBranch(prepared.rows, selectedBranch);
+    const completion = await completeInventoryCategories(
+      prepared.rows,
+      (refs["category_name"] ?? []).map((ref) => ref.value),
+      (row) =>
+        suggestImportCategory({
+          data: {
+            pharmacyId: ws.id,
+            unmatchedCategory: row["category_name"] || "Missing category",
+            details: ["name", "generic_name", "brand_name", "dosage_form", "strength"]
+              .map((key) => row[key] ?? "")
+              .join(" / ")
+              .slice(0, 4000),
+          },
+        }),
+      { active: () => fixScope.current === scope, progress: reportProgress },
+    );
+    if (fixScope.current !== scope) return;
+    prepared.rows = completion.rows;
+    prepared.evidence.push(...completion.evidence);
+    prepared.warnings.push(...completion.warnings);
+    setRows((current) =>
+      mergeImportCorrections(
+        current,
+        initialRows,
+        assignProductImportBranch(prepared.rows, selectedBranch),
+      ),
+    );
+    setDocumentVerified(false);
+    setDocumentSource((previous) =>
+      previous
+        ? {
+            ...previous,
+            evidence: [...prepared.evidence],
+            warnings: [...new Set(prepared.warnings)],
+          }
+        : previous,
+    );
+    setNotice(
+      `Inventory datasheet ready. Review remaining validation errors before importing.${completion.warnings.length ? " " + completion.warnings.join(" ") : ""}`,
+    );
   };
+  const openDocument = useRef<((file: File) => Promise<void>) | null>(null);
+  const [googleLink, setGoogleLink] = useState<string | null>(null);
+  const pendingKey = "entry-sheet:" + ws.id;
+  const googleSheets = useRef<BulkSheet[]>([]);
+  async function connectSheet() {
+    setNotice("");
+    setBusy(true);
+    try {
+      const url = googleSheetShortcutUrl(JSON.stringify({ url: googleLink?.trim() }));
+      const { bulkImportCommand } = await import("@/lib/bulk-import.functions");
+      const destination = JSON.parse(
+        await bulkImportCommand({ data: { action: "connect", pharmacyId: ws.id, branchId } }),
+      );
+      const state = new URL(destination).searchParams.get("state");
+      if (!state) throw Error("Could not start the Google connection.");
+      sessionStorage.setItem(pendingKey, JSON.stringify({ branchId, url, state }));
+      location.assign(destination);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Google connection failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    const match = /^#imports\/connected\/([A-Za-z0-9_-]+)$/.exec(location.hash);
+    if (!match || !branchesQuery.data || module !== "products") return;
+    const raw = sessionStorage.getItem(pendingKey);
+    if (!raw) return;
+    let pending;
+    try {
+      pending = JSON.parse(raw);
+    } catch {
+      sessionStorage.removeItem(pendingKey);
+      return;
+    }
+    if (pending?.state !== match[1] || !selectedImportBranch(branches, pending.branchId)) return;
+    if (branchId !== pending.branchId) {
+      setBranchId(pending.branchId);
+      return;
+    }
+    sessionStorage.removeItem(pendingKey);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      location.pathname + location.search + "#imports",
+    );
+    setGoogleLink(pending.url);
+    void load(new File([JSON.stringify({ url: pending.url })], "Google Sheet.gsheet"));
+  }, [branchesQuery.data, branchId, module, pendingKey]);
+  useEffect(
+    () =>
+      inventoryScope.registerBranchGuard?.(() => {
+        if (busy) return false;
+        return (
+          !rows.length || window.confirm("Change branch and clear the current import preview?")
+        );
+      }),
+    [inventoryScope.registerBranchGuard, busy, rows.length],
+  );
+  useEffect(() => {
+    setFile(null);
+    setSheets([]);
+    setHeaders([]);
+    setSource([]);
+    googleSheets.current = [];
+    setGoogleLink(null);
+    setDocumentSource(null);
+    setDocumentVerified(false);
+    setRows([]);
+    setConfirm(false);
+  }, [branchId]);
   const load = async (f: File, worksheet?: string) => {
     if (branchBlocked) {
       setNotice("Select an active branch before uploading products.");
       return;
     }
+    if (module === "products" && /\.(pdf|png|jpe?g|webp|docx?)$/i.test(f.name)) {
+      setSheets([]);
+      await openDocument.current?.(f);
+      return;
+    }
+    setFile(f);
+    setSheets([]);
+    setConfirm(false);
+    setExcluded(new Set());
     setBusy(true);
     setNotice("");
     setRows([]);
@@ -358,11 +537,67 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
     try {
       let data: string[][];
       if (f.size > 10 * 1024 * 1024) throw new Error("Upload a file smaller than 10 MB");
-      if (f.name.toLowerCase().endsWith(".csv")) {
-        const parsed = Papa.parse<string[]>(await f.text(), { skipEmptyLines: "greedy" });
-        if (parsed.errors.length) throw new Error(parsed.errors[0]?.message ?? "Invalid CSV");
-        data = parsed.data;
-        setSheets([]);
+      if (/\.gsheet$/i.test(f.name) && module === "products") {
+        if (!worksheet) {
+          const url = googleSheetShortcutUrl(await f.text());
+          setGoogleLink(url);
+          const { bulkImportCommand } = await import("@/lib/bulk-import.functions");
+          googleSheets.current = JSON.parse(
+            await bulkImportCommand({
+              data: { action: "read-sheets", url, pharmacyId: ws.id, branchId },
+            }),
+          );
+        }
+        const selected =
+          googleSheets.current.find((s) => s.name === worksheet) ?? googleSheets.current[0];
+        if (!selected) throw Error("Google Sheet is empty.");
+        setSheets(googleSheets.current.map((s) => s.name));
+        setSheet(selected.name);
+        data = [selected.headers, ...selected.rows];
+      } else if (/\.(csv|tsv|txt)$/i.test(f.name)) {
+        const text = (await f.text()).replace(/^\uFEFF/, "").trim();
+        if (
+          /\.txt$/i.test(f.name) &&
+          !/[,;|\t]/.test(text.split(/\r?\n/)[0] ?? "") &&
+          / {2,}/.test(text)
+        )
+          data = text
+            .split(/\r?\n/)
+            .filter((v) => v.trim())
+            .map((v) => v.trim().split(/ {2,}/));
+        else {
+          const parsed = Papa.parse<string[]>(text, { skipEmptyLines: "greedy" });
+          const error = parsed.errors.find((e) => e.code !== "UndetectableDelimiter");
+          if (error) throw Error(error.message);
+          data = parsed.data;
+        }
+        if (
+          /\.txt$/i.test(f.name) &&
+          data.length &&
+          data.every((r) => r.length === 1) &&
+          !model.fields.some((field) =>
+            [field.key, field.label].some((k) => k.toLowerCase() === data[0]?.[0]?.toLowerCase()),
+          )
+        )
+          data.unshift(["name"]);
+      } else if (/\.xls$/i.test(f.name)) {
+        const XLSX = await import("xlsx");
+        const book = XLSX.read(await f.arrayBuffer(), { type: "array", sheetRows: 5002 });
+        const selected = worksheet ?? book.SheetNames[0];
+        if (!selected || !book.Sheets[selected]) throw Error("Workbook is empty.");
+        const area = XLSX.utils.decode_range(
+          book.Sheets[selected]["!fullref"] ?? book.Sheets[selected]["!ref"] ?? "A1",
+        );
+        if (area.e.r - area.s.r > 5000 || area.e.c - area.s.c >= 100)
+          throw Error("Import at most 5,000 rows and 100 columns per worksheet.");
+        setSheet(selected);
+        setSheets(book.SheetNames);
+        data = XLSX.utils.sheet_to_json<string[]>(book.Sheets[selected], {
+          header: 1,
+          raw: false,
+          defval: "",
+          blankrows: false,
+        });
       } else if (f.name.toLowerCase().endsWith(".xlsx")) {
         const { default: read, readSheet } = await import("read-excel-file/browser");
         const names = (await read(f)).map((s) => s.sheet);
@@ -373,7 +608,7 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
         data = values.map((r) =>
           r.map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? ""))),
         );
-      } else throw new Error("Choose a CSV or .xlsx file");
+      } else throw new Error("Choose a supported spreadsheet, text file or inventory document");
       const h = (data[0] ?? []).map((x) => x.trim());
       if (!h.length || new Set(h).size !== h.length)
         throw new Error("Column headers must be present and unique");
@@ -459,32 +694,8 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
           Excel template
         </Button>
       </div>
-      {branchRequired && (
-        <label className="block max-w-sm text-sm">
-          Branch
-          <select
-            aria-label="Product import branch"
-            className={inputCls}
-            value={branchId}
-            disabled={busy || branchesQuery.isPending}
-            onChange={(e) => {
-              setBranchId(e.target.value);
-              setDocumentSource(null);
-              setDocumentVerified(false);
-              setRows([]);
-              setConfirm(false);
-            }}
-          >
-            <option value="">Select a branch</option>
-            {branches
-              .filter((b) => b.is_active && b.code.trim())
-              .map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.code})
-                </option>
-              ))}
-          </select>
-        </label>
+      {branchRequired && !branchId && !branchesQuery.isPending && !branchesQuery.error && (
+        <p role="status" className="text-sm text-muted-foreground">Select an active branch using the selector at the top.</p>
       )}
       {branchRequired && branchesQuery.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -508,10 +719,13 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
           ws={ws}
           branchId={branchId}
           disabled={busy || branchBlocked || checking || !!lookupError}
+          openFile={openDocument}
+          onTableFile={(f) => void load(f)}
           onPrepared={prepareDocument}
           onBusy={(value) => {
             setBusy(value);
             if (value) {
+              setSheets([]);
               setRows([]);
               setHeaders([]);
               setDocumentSource(null);
@@ -525,19 +739,70 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
         <label className="flex items-center gap-3 border border-dashed border-border rounded-lg p-4 text-sm">
           <Upload />
           <input
+            aria-describedby="import-file-formats"
             aria-label="Upload import file"
             type="file"
-            accept=".csv,.xlsx"
-            disabled={busy || branchBlocked}
+            accept={
+              ".csv,.xlsx,.xls,.tsv,.txt" +
+              (module === "products" ? ",.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.gsheet" : "")
+            }
+            disabled={
+              busy || branchBlocked || (module === "products" && (checking || !!lookupError))
+            }
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) {
-                setFile(f);
+                e.target.value = "";
                 void load(f);
               }
             }}
           />
+          <span id="import-file-formats" className="text-xs text-muted-foreground">
+            Excel (.xlsx, .xls), CSV, TSV, plain text
+            {module === "products" ? ", PDF, JPG, PNG, WebP, Word or Google Sheets (.gsheet)" : ""}.
+          </span>
         </label>
+      )}
+      {module === "products" && editable && (
+        <div className="flex flex-wrap items-center gap-2">
+          {googleLink === null ? (
+            <Button
+              variant="outline"
+              disabled={busy || branchBlocked}
+              onClick={() => setGoogleLink("")}
+            >
+              Import Google Sheet
+            </Button>
+          ) : (
+            <>
+              <input
+                className={inputCls}
+                aria-label="Google Sheets link"
+                placeholder="Paste your Google Sheets link"
+                value={googleLink}
+                onChange={(e) => setGoogleLink(e.target.value)}
+              />
+              <Button
+                variant="outline"
+                disabled={busy || branchBlocked || !googleLink.trim()}
+                onClick={() =>
+                  void load(
+                    new File([JSON.stringify({ url: googleLink.trim() })], "Google Sheet.gsheet"),
+                  )
+                }
+              >
+                Read sheet
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy || branchBlocked || !googleLink.trim()}
+                onClick={() => void connectSheet()}
+              >
+                Connect my Google account
+              </Button>
+            </>
+          )}
+        </div>
       )}
       {sheets.length > 1 && (
         <label>
@@ -615,7 +880,12 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
                 setExcluded(new Set());
                 setRows(
                   module === "products"
-                    ? fillBarcodes(assignProductImportBranch(mapped, selectedBranch))
+                    ? fillBarcodes(
+                        assignProductImportBranch(
+                          completeProductImportRows(mapped),
+                          selectedBranch,
+                        ),
+                      )
                     : mapped,
                 );
               }}
@@ -700,8 +970,10 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
                 AI Fix &amp; Autofill
               </Button>
               <span className="text-xs text-muted-foreground">
-                Fills details, product-name SKUs and internal store barcodes. Cost, selling price
-                and expiry stay unchanged.
+                Fills source-supported details, repeated name fields, product-name SKUs and internal
+                barcodes. Prices and quantities stay unchanged. Blank expiry dates default to import
+                date + 3 years; supplied dates are preserved. Default dates are not dates read from
+                packaging.
               </span>
             </div>
           )}
@@ -861,14 +1133,8 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
                             className="border border-input rounded p-1 w-32 bg-background text-foreground"
                             readOnly={branchRequired && f.key === "branch_code"}
                             value={r[f.key] ?? ""}
-                            onChange={(e) => {
-                              setDocumentVerified(false);
-                              setRows((all) =>
-                                all.map((x, n) =>
-                                  n === i ? { ...x, [f.key]: e.target.value } : x,
-                                ),
-                              );
-                            }}
+                            placeholder={!f.required && !f.type ? "Not provided" : undefined}
+                            onChange={(e) => setCell(i, f.key, e.target.value)}
                           />
                         </td>
                       ))}
@@ -968,7 +1234,13 @@ export function ImportsTab({ ws }: { ws: Workspace }) {
               setBusy(true);
               try {
                 const importRows = branchRequired
-                  ? assignProductImportBranch(readyRows, selectedBranch)
+                  ? assignProductImportBranch(
+                      readyRows.map((row) => ({
+                        ...row,
+                        unit_of_measurement: normalizeProductUnit(row["unit_of_measurement"] ?? ""),
+                      })),
+                      selectedBranch,
+                    )
                   : readyRows;
                 const result = await EntryService.import(
                   ws.id,

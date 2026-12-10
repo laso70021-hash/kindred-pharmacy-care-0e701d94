@@ -1146,6 +1146,14 @@ export type Database = {
           allergies: string | null;
           chronic_conditions: string | null;
           created_at: string;
+          business_kind: string;
+          connected_pharmacy_id: string | null;
+          receiving_branch_id: string | null;
+          tin: string | null;
+          price_category: string;
+          credit_limit: number;
+          grace_days: number;
+          is_active: boolean;
         };
         Insert: {
           id?: string;
@@ -1157,6 +1165,14 @@ export type Database = {
           allergies?: string | null;
           chronic_conditions?: string | null;
           created_at?: string;
+          business_kind?: string;
+          connected_pharmacy_id?: string | null;
+          receiving_branch_id?: string | null;
+          tin?: string | null;
+          price_category?: string;
+          credit_limit?: number;
+          grace_days?: number;
+          is_active?: boolean;
         };
         Update: {
           id?: string;
@@ -1168,6 +1184,14 @@ export type Database = {
           allergies?: string | null;
           chronic_conditions?: string | null;
           created_at?: string;
+          business_kind?: string;
+          connected_pharmacy_id?: string | null;
+          receiving_branch_id?: string | null;
+          tin?: string | null;
+          price_category?: string;
+          credit_limit?: number;
+          grace_days?: number;
+          is_active?: boolean;
         };
         Relationships: [];
       };
@@ -1471,6 +1495,7 @@ export type Database = {
           new_status: string | null;
           actor_role: string | null;
           previous_rider_id: string | null;
+          tracking_stage: string | null;
         };
         Insert: {
           id?: string;
@@ -1486,6 +1511,7 @@ export type Database = {
           new_status?: string | null;
           actor_role?: string | null;
           previous_rider_id?: string | null;
+          tracking_stage?: string | null;
         };
         Update: {
           id?: string;
@@ -1501,6 +1527,7 @@ export type Database = {
           new_status?: string | null;
           actor_role?: string | null;
           previous_rider_id?: string | null;
+          tracking_stage?: string | null;
         };
         Relationships: [];
       };
@@ -1543,6 +1570,13 @@ export type Database = {
           returned_at: string | null;
           exception_reason: string | null;
           pickup_branch_id: string | null;
+          carrier_type: string;
+          carrier_name: string | null;
+          carrier_phone: string | null;
+          carrier_status: string | null;
+          estimated_arrival_at: string | null;
+          vehicle_kind: string | null;
+          vehicle_registration: string | null;
         };
         Insert: {
           id?: string;
@@ -1582,6 +1616,13 @@ export type Database = {
           returned_at?: string | null;
           exception_reason?: string | null;
           pickup_branch_id?: string | null;
+          carrier_type?: string;
+          carrier_name?: string | null;
+          carrier_phone?: string | null;
+          carrier_status?: string | null;
+          estimated_arrival_at?: string | null;
+          vehicle_kind?: string | null;
+          vehicle_registration?: string | null;
         };
         Update: {
           id?: string;
@@ -1621,6 +1662,13 @@ export type Database = {
           returned_at?: string | null;
           exception_reason?: string | null;
           pickup_branch_id?: string | null;
+          carrier_type?: string;
+          carrier_name?: string | null;
+          carrier_phone?: string | null;
+          carrier_status?: string | null;
+          estimated_arrival_at?: string | null;
+          vehicle_kind?: string | null;
+          vehicle_registration?: string | null;
         };
         Relationships: [];
       };
@@ -2084,6 +2132,7 @@ export type Database = {
           approved_at: string | null;
           approved_by: string | null;
           review_note: string | null;
+          business_subdomain: string;
         };
         Insert: {
           id?: string;
@@ -2109,6 +2158,7 @@ export type Database = {
           approved_at?: string | null;
           approved_by?: string | null;
           review_note?: string | null;
+          business_subdomain: string;
         };
         Update: {
           id?: string;
@@ -2134,6 +2184,7 @@ export type Database = {
           approved_at?: string | null;
           approved_by?: string | null;
           review_note?: string | null;
+          business_subdomain?: string;
         };
         Relationships: [];
       };
@@ -2603,6 +2654,10 @@ export type Database = {
           report_unit_multiplier: number | null;
           report_base_unit: string | null;
           storage_requirement: string;
+          merged_into: string | null;
+          wholesale_price: number | null;
+          sales_tax_rate: number;
+          sales_tax_inclusive: boolean;
         };
         Insert: {
           id?: string;
@@ -2631,6 +2686,10 @@ export type Database = {
           report_unit_multiplier?: number | null;
           report_base_unit?: string | null;
           storage_requirement?: string;
+          merged_into?: string | null;
+          wholesale_price?: number | null;
+          sales_tax_rate?: number;
+          sales_tax_inclusive?: boolean;
         };
         Update: {
           id?: string;
@@ -2659,6 +2718,10 @@ export type Database = {
           report_unit_multiplier?: number | null;
           report_base_unit?: string | null;
           storage_requirement?: string;
+          merged_into?: string | null;
+          wholesale_price?: number | null;
+          sales_tax_rate?: number;
+          sales_tax_inclusive?: boolean;
         };
         Relationships: [];
       };
@@ -4134,6 +4197,7 @@ export type Database = {
           body: string;
           created_at: string;
           client_request: string | null;
+          reply_to: string | null;
         };
         Insert: {
           id?: string;
@@ -4145,6 +4209,7 @@ export type Database = {
           body: string;
           created_at?: string;
           client_request?: string | null;
+          reply_to?: string | null;
         };
         Update: {
           id?: string;
@@ -4156,6 +4221,7 @@ export type Database = {
           body?: string;
           created_at?: string;
           client_request?: string | null;
+          reply_to?: string | null;
         };
         Relationships: [];
       };
@@ -4178,6 +4244,7 @@ export type Database = {
           quality_note: string | null;
           quality_reviewed_by: string | null;
           quality_reviewed_at: string | null;
+          stock_deducted: boolean;
         };
         Insert: {
           id?: string;
@@ -4197,6 +4264,7 @@ export type Database = {
           quality_note?: string | null;
           quality_reviewed_by?: string | null;
           quality_reviewed_at?: string | null;
+          stock_deducted?: boolean;
         };
         Update: {
           id?: string;
@@ -4216,6 +4284,61 @@ export type Database = {
           quality_note?: string | null;
           quality_reviewed_by?: string | null;
           quality_reviewed_at?: string | null;
+          stock_deducted?: boolean;
+        };
+        Relationships: [];
+      };
+      wholesale_order_amendments: {
+        Row: {
+          id: string;
+          order_id: string;
+          buyer_pharmacy_id: string;
+          supplier_id: string;
+          branch_id: string;
+          base_revision: number;
+          items: Json;
+          previous_items: Json;
+          note: string;
+          status: string;
+          requested_by: string;
+          reviewed_by: string | null;
+          review_note: string | null;
+          created_at: string;
+          reviewed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          buyer_pharmacy_id: string;
+          supplier_id: string;
+          branch_id: string;
+          base_revision: number;
+          items: Json;
+          previous_items: Json;
+          note: string;
+          status?: string;
+          requested_by: string;
+          reviewed_by?: string | null;
+          review_note?: string | null;
+          created_at?: string;
+          reviewed_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          buyer_pharmacy_id?: string;
+          supplier_id?: string;
+          branch_id?: string;
+          base_revision?: number;
+          items?: Json;
+          previous_items?: Json;
+          note?: string;
+          status?: string;
+          requested_by?: string;
+          reviewed_by?: string | null;
+          review_note?: string | null;
+          created_at?: string;
+          reviewed_at?: string | null;
         };
         Relationships: [];
       };
@@ -4289,7 +4412,7 @@ export type Database = {
         Row: {
           id: string;
           order_number: string;
-          buyer_pharmacy_id: string;
+          buyer_pharmacy_id: string | null;
           supplier_id: string;
           branch_id: string | null;
           status: string;
@@ -4308,11 +4431,12 @@ export type Database = {
           delivery_note: string | null;
           revision: number;
           order_origin: string;
+          supplier_customer_id: string | null;
         };
         Insert: {
           id?: string;
           order_number: string;
-          buyer_pharmacy_id: string;
+          buyer_pharmacy_id?: string | null;
           supplier_id: string;
           branch_id?: string | null;
           status?: string;
@@ -4331,11 +4455,12 @@ export type Database = {
           delivery_note?: string | null;
           revision?: number;
           order_origin?: string;
+          supplier_customer_id?: string | null;
         };
         Update: {
           id?: string;
           order_number?: string;
-          buyer_pharmacy_id?: string;
+          buyer_pharmacy_id?: string | null;
           supplier_id?: string;
           branch_id?: string | null;
           status?: string;
@@ -4354,6 +4479,7 @@ export type Database = {
           delivery_note?: string | null;
           revision?: number;
           order_origin?: string;
+          supplier_customer_id?: string | null;
         };
         Relationships: [];
       };
@@ -4372,6 +4498,10 @@ export type Database = {
       };
       accept_invitation: { Args: { _invite_id: string }; Returns: string };
       ack_cloudhike_mirror: { Args: { _ids: string[] }; Returns: undefined };
+      acknowledge_supplier_orders: {
+        Args: { _supplier: string; _orders?: Json };
+        Returns: undefined;
+      };
       acquire_ai_report_lock: { Args: { [key: string]: never }; Returns: boolean };
       add_delivery_note: {
         Args: { _job: string; _note: string; _lat: number; _lng: number };
@@ -4405,6 +4535,17 @@ export type Database = {
       admin_business_role_context: { Args: { _user: string }; Returns: Json };
       admin_change_plan: { Args: { _pharmacy_id: string; _plan_id: string }; Returns: undefined };
       admin_dashboard_records: { Args: { _from?: string; _to?: string }; Returns: Json };
+      admin_demo_cleanup_files: { Args: { _job: string }; Returns: Json };
+      admin_demo_delete: {
+        Args: { _ids: string[]; _hash: string; _confirmation: string; _request: string };
+        Returns: string;
+      };
+      admin_demo_mark: {
+        Args: { _pharmacy: string; _demo: boolean; _confirmation: string };
+        Returns: undefined;
+      };
+      admin_demo_preview: { Args: { _ids: string[] }; Returns: Json };
+      admin_demo_registry: { Args: { [key: string]: never }; Returns: Json };
       admin_register_business: { Args: { _payload: Json }; Returns: string };
       admin_save_checkout_settings: {
         Args: { _accounts: Json; _qr_path: string; _instructions: string };
@@ -4462,6 +4603,10 @@ export type Database = {
         };
         Returns: undefined;
       };
+      advance_delivery_tracking_stage: {
+        Args: { _job: string; _stage: string; _recipient?: string; _signature?: string };
+        Returns: undefined;
+      };
       advance_wholesale_order: {
         Args: { _order: string; _status: string; _note: string };
         Returns: undefined;
@@ -4482,6 +4627,11 @@ export type Database = {
       };
       arrive_delivery_pickup: {
         Args: { _job: string; _lat?: number; _lng?: number };
+        Returns: undefined;
+      };
+      assign_business_subdomain: { Args: { [key: string]: never }; Returns: string };
+      assign_supplier_pos_order: {
+        Args: { _supplier: string; _warehouse: string; _order: string; _user: string };
         Returns: undefined;
       };
       attach_product_image: {
@@ -4511,6 +4661,11 @@ export type Database = {
         Args: { _buyer: string; _supplier: string; _side: string };
         Returns: string[];
       };
+      business_chat_snapshot: {
+        Args: { _buyer: string; _supplier: string; _side: string };
+        Returns: Json;
+      };
+      business_chat_unread: { Args: { _pharmacy: string }; Returns: Json };
       business_conversations: { Args: { _pharmacy: string }; Returns: Json };
       business_day_summary: {
         Args: { _pharmacy: string; _day?: string; _branch?: string; _calendar?: boolean };
@@ -4523,6 +4678,7 @@ export type Database = {
         Returns: boolean;
       };
       business_permission_codes: { Args: { [key: string]: never }; Returns: string[] };
+      business_subdomain_base: { Args: { _name: string }; Returns: string };
       can_access_branch: { Args: { _pharmacy: string; _branch: string }; Returns: boolean };
       can_access_bulk_import: { Args: { _job: string; _write?: boolean }; Returns: boolean };
       can_access_covlo_scope: { Args: { _pharmacy: string; _branch: string }; Returns: boolean };
@@ -4577,6 +4733,16 @@ export type Database = {
       };
       cancel_stock_transfer: { Args: { _transfer: string; _note?: string }; Returns: undefined };
       capture_wholesale_cost_snapshots: { Args: { [key: string]: never }; Returns: string };
+      checkout_supplier_pos_order: {
+        Args: {
+          _supplier: string;
+          _warehouse: string;
+          _order: string;
+          _revision: number;
+          _request: string;
+        };
+        Returns: string;
+      };
       claim_shift_reports: { Args: { _shift?: string }; Returns: Json[] };
       claim_shift_start_deliveries: { Args: { [key: string]: never }; Returns: Json[] };
       close_shift:
@@ -4638,11 +4804,49 @@ export type Database = {
         };
         Returns: Json;
       };
+      complete_supplier_counter_sale: { Args: { _order: string }; Returns: undefined };
       configure_cloudhike_mirror: { Args: { _secret: string }; Returns: undefined };
+      configure_delivery_tracking: {
+        Args: {
+          _job: string;
+          _eta: string;
+          _vehicle: string;
+          _registration: string;
+          _verified_phone?: string;
+        };
+        Returns: undefined;
+      };
+      configure_delivery_tracking_locations: {
+        Args: {
+          _job: string;
+          _eta: string;
+          _vehicle: string;
+          _registration: string;
+          _verified_phone: string;
+          _pickup_lat: number;
+          _pickup_lng: number;
+          _dropoff_lat: number;
+          _dropoff_lng: number;
+        };
+        Returns: undefined;
+      };
+      configure_supplier_sale_product: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _product: string;
+          _retail: number;
+          _wholesale: number;
+          _tax: number;
+          _inclusive: boolean;
+        };
+        Returns: undefined;
+      };
       confirm_order_receipt: {
         Args: { _order: string; _review: Json; _note: string };
         Returns: undefined;
       };
+      confirm_wholesale_packing: { Args: { _order: string }; Returns: boolean };
       continuity_close_certificates: { Args: { [key: string]: never }; Returns: undefined };
       continuity_close_context: { Args: { _actor: string; _shift?: string }; Returns: Json };
       continuity_configure: { Args: { _enabled: boolean }; Returns: undefined };
@@ -4678,6 +4882,10 @@ export type Database = {
       continuity_source_context: { Args: { _user: string }; Returns: Json };
       correct_batch_stock: {
         Args: { _pharmacy: string; _batch: string; _quantity: number; _reason: string };
+        Returns: undefined;
+      };
+      correct_external_delivery_status: {
+        Args: { _job: string; _expected_status: string; _status: string; _reason: string };
         Returns: undefined;
       };
       create_business_document: {
@@ -4771,6 +4979,10 @@ export type Database = {
           _note: string;
           _request: string;
         };
+        Returns: string;
+      };
+      create_supplier_sale: {
+        Args: { _pharmacy: string; _branch: string; _payload: Json; _request: string };
         Returns: string;
       };
       dashboard_pos_records: {
@@ -4908,7 +5120,21 @@ export type Database = {
         Args: { _job: string; _action: string; _reason: string };
         Returns: undefined;
       };
+      delivery_tracking_details: { Args: { _job: string }; Returns: Json };
       delivery_workflow_status: { Args: { _status: string }; Returns: string };
+      dispatch_external_supplier_shipment: {
+        Args: {
+          _order: string;
+          _pickup_branch: string;
+          _kind: string;
+          _name: string;
+          _phone?: string;
+          _note?: string;
+          _packages?: number;
+          _instructions?: string;
+        };
+        Returns: string;
+      };
       dispatch_shift_start_tick: { Args: { [key: string]: never }; Returns: undefined };
       dispatch_stock_transfer: { Args: { _transfer: string; _note?: string }; Returns: undefined };
       dispatch_supplier_order: {
@@ -4973,6 +5199,7 @@ export type Database = {
       guard_delivery_plan: { Args: { [key: string]: never }; Returns: string };
       guard_new_delivery_plan: { Args: { [key: string]: never }; Returns: string };
       guard_operational_settings_write: { Args: { [key: string]: never }; Returns: string };
+      guard_pending_order_amendment: { Args: { [key: string]: never }; Returns: string };
       guard_pharmacy_billing_fields: { Args: { [key: string]: never }; Returns: string };
       guard_report_plan: { Args: { [key: string]: never }; Returns: string };
       guard_shift_schedule_event_immutable: { Args: { [key: string]: never }; Returns: string };
@@ -5004,6 +5231,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      incoming_supplier_order_count: { Args: { _supplier: string }; Returns: number };
       install_supplier_role_profiles: { Args: { _pharmacy: string }; Returns: undefined };
       inventory_reservations: {
         Args: { _pharmacy: string; _branches?: string[] };
@@ -5094,6 +5322,7 @@ export type Database = {
       my_shift_declaration: { Args: { _shift: string }; Returns: Json };
       next_tracking_number: { Args: { _pharmacy: string }; Returns: string };
       notify_delivery_event: { Args: { [key: string]: never }; Returns: string };
+      notify_order_amendment: { Args: { [key: string]: never }; Returns: string };
       notify_user: {
         Args: {
           _user: string;
@@ -5227,8 +5456,34 @@ export type Database = {
         Returns: string;
       };
       receive_wholesale_order: { Args: { _order: string; _note: string }; Returns: undefined };
+      record_delivery_interaction: {
+        Args: { _job: string; _kind: string; _body: string; _rating: number; _request: string };
+        Returns: string;
+      };
+      record_sales_return_refund: {
+        Args: {
+          _business: string;
+          _return: string;
+          _amount: number;
+          _method: string;
+          _reference: string;
+          _request: string;
+        };
+        Returns: string;
+      };
       record_shift_cash: {
         Args: { _kind: string; _amount: number; _note: string };
+        Returns: string;
+      };
+      record_supplier_invoice_payment: {
+        Args: {
+          _order: string;
+          _amount: number;
+          _method: string;
+          _reference: string;
+          _paid_at: string;
+          _request: string;
+        };
         Returns: string;
       };
       refresh_delivery_pickup_location: { Args: { [key: string]: never }; Returns: string };
@@ -5251,6 +5506,19 @@ export type Database = {
         Args: { _pharmacy: string; _filters: Json; _kind?: string; _as_of?: string };
         Returns: Json;
       };
+      request_sales_return: {
+        Args: {
+          _business: string;
+          _channel: string;
+          _source: string;
+          _item: string;
+          _batch: string;
+          _quantity: number;
+          _reason: string;
+          _request: string;
+        };
+        Returns: string;
+      };
       request_shift_extension: {
         Args: { _shift: string; _minutes: number; _note: string };
         Returns: undefined;
@@ -5270,6 +5538,10 @@ export type Database = {
       request_supplier_stock_correction: {
         Args: { _batch: string; _quantity: number; _reason: string; _key: string };
         Returns: string;
+      };
+      request_wholesale_amendment: {
+        Args: { _order: string; _revision: number; _items: Json; _note: string; _request: string };
+        Returns: Json;
       };
       request_wholesale_quote: {
         Args: { _buyer: string; _supplier: string; _branch: string; _items: Json; _note: string };
@@ -5292,6 +5564,7 @@ export type Database = {
         Args: { _transfer: string; _items: Json; _note: string };
         Returns: string;
       };
+      respond_supplier_sale: { Args: { _order: string; _accept: boolean }; Returns: undefined };
       respond_wholesale_quote: {
         Args: {
           _order: string;
@@ -5358,9 +5631,21 @@ export type Database = {
         Args: { _id: string; _approve: boolean; _note?: string };
         Returns: undefined;
       };
+      review_wholesale_amendment: {
+        Args: { _id: string; _decision: string; _note: string; _request: string };
+        Returns: Json;
+      };
       review_wholesale_order: {
         Args: { _order: string; _decision: string; _note: string };
         Returns: undefined;
+      };
+      sales_ledger_employee_names: {
+        Args: { _pharmacy: string; _branches: string[]; _actors: string[] };
+        Returns: Json;
+      };
+      sales_return_workspace: {
+        Args: { _business: string; _branch: string; _starts_at: string; _ends_at: string };
+        Returns: Json;
       };
       save_access_profile: {
         Args: { _pharmacy: string; _name: string; _permissions: string[]; _id?: string };
@@ -5449,12 +5734,27 @@ export type Database = {
         };
         Returns: string;
       };
+      save_supplier_customer: {
+        Args: { _pharmacy: string; _customer: string; _payload: Json };
+        Returns: string;
+      };
       save_warehouse_location: {
         Args: { _pharmacy: string; _branch: string; _location: Json };
         Returns: string;
       };
       seed_business_access: { Args: { _pharmacy: string }; Returns: undefined };
       seed_new_business_access: { Args: { [key: string]: never }; Returns: string };
+      send_business_chat_message: {
+        Args: {
+          _buyer: string;
+          _supplier: string;
+          _side: string;
+          _body: string;
+          _request: string;
+          _reply?: string;
+        };
+        Returns: string;
+      };
       send_business_message: {
         Args: { _buyer: string; _supplier: string; _side: string; _body: string; _request: string };
         Returns: string;
@@ -5465,6 +5765,10 @@ export type Database = {
       };
       send_wholesale_quote: {
         Args: { _order: string; _prices: Json; _note: string; _decline?: boolean };
+        Returns: undefined;
+      };
+      set_delivery_tracking_number: {
+        Args: { _job: string; _expected_number: string; _tracking_number: string };
         Returns: undefined;
       };
       set_document_status: {
@@ -5619,6 +5923,10 @@ export type Database = {
         };
         Returns: string;
       };
+      submit_procurement_order: {
+        Args: { _id: string; _expected_revision: number; _request: string };
+        Returns: Json;
+      };
       submit_procurement_request: {
         Args: { _id: string; _expected_revision: number; _request: string };
         Returns: Json;
@@ -5719,6 +6027,11 @@ export type Database = {
         Args: { _pharmacy: string; _branch: string; _search?: string };
         Returns: Json;
       };
+      supplier_customer_snapshot: { Args: { _pharmacy: string }; Returns: Json };
+      supplier_customer_statement: {
+        Args: { _pharmacy: string; _customer: string; _from?: string; _to?: string };
+        Returns: Json;
+      };
       supplier_directory: {
         Args: { [key: string]: never };
         Returns: {
@@ -5736,6 +6049,24 @@ export type Database = {
         Returns: Json;
       };
       supplier_order_customers: { Args: { _supplier: string }; Returns: Json };
+      supplier_payment_receipt: { Args: { _payment: string }; Returns: Json };
+      supplier_pos_customers: { Args: { _supplier: string; _warehouse: string }; Returns: Json };
+      supplier_pos_order_handlers: {
+        Args: { _supplier: string; _warehouse: string; _order: string };
+        Returns: Json;
+      };
+      supplier_pos_order_inbox: { Args: { _supplier: string; _warehouse: string }; Returns: Json };
+      supplier_purchasing_action: {
+        Args: {
+          _business: string;
+          _branch: string;
+          _action: string;
+          _payload: Json;
+          _request: string;
+        };
+        Returns: string;
+      };
+      supplier_purchasing_snapshot: { Args: { _business: string; _branch: string }; Returns: Json };
       supplier_quality_batches: {
         Args: { _pharmacy: string; _branch?: string; _search?: string; _offset?: number };
         Returns: Json;
@@ -5744,6 +6075,23 @@ export type Database = {
         Args: { _pharmacy: string; _branch?: string };
         Returns: Json;
       };
+      supplier_sale_catalog: { Args: { _pharmacy: string; _branch: string }; Returns: Json };
+      supplier_sale_draft: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _id: string;
+          _revision: number;
+          _payload: Json;
+        };
+        Returns: Json;
+      };
+      supplier_sale_order_summary: { Args: { _order: string }; Returns: Json };
+      supplier_sales_finance_records: {
+        Args: { _pharmacy: string; _starts_at: string; _ends_at: string; _actor?: string };
+        Returns: Json;
+      };
+      supplier_sales_snapshot: { Args: { _pharmacy: string; _branch?: string }; Returns: Json };
       supplier_stock_corrections: {
         Args: { _pharmacy: string; _branch?: string; _offset?: number };
         Returns: Json;
@@ -5790,6 +6138,31 @@ export type Database = {
       trg_notify_sub_payment: { Args: { [key: string]: never }; Returns: string };
       trg_notify_wholesale: { Args: { [key: string]: never }; Returns: string };
       try_uuid: { Args: { _value: string }; Returns: string };
+      update_business_chat_activity: {
+        Args: {
+          _buyer: string;
+          _supplier: string;
+          _side: string;
+          _client: string;
+          _typing?: boolean;
+          _seen?: string[];
+        };
+        Returns: undefined;
+      };
+      update_external_shipment: {
+        Args: {
+          _job: string;
+          _status: string;
+          _note: string;
+          _recipient?: string;
+          _proof?: string;
+        };
+        Returns: undefined;
+      };
+      update_sales_return: {
+        Args: { _business: string; _return: string; _action: string; _note?: string };
+        Returns: undefined;
+      };
       update_shift_schedule_updated_at: { Args: { [key: string]: never }; Returns: string };
       update_staff_details: {
         Args: { _pharmacy: string; _membership: string; _row: Json };
@@ -5823,8 +6196,13 @@ export type Database = {
         Args: { _pharmacy: string; _branch: string; _search?: string; _offset?: number };
         Returns: Json;
       };
+      wholesale_amendment_snapshot: {
+        Args: { _pharmacy: string; _side: string; _branch?: string };
+        Returns: Json;
+      };
       wholesale_order_export: { Args: { _order: string }; Returns: Json };
       wholesale_order_readers: { Args: { _order: string; _mark?: boolean }; Returns: Json };
+      wholesale_order_stock_check: { Args: { _order: string }; Returns: Json };
       wholesale_product_profit_costs: {
         Args: { _pharmacy: string; _starts_at: string; _ends_at: string };
         Returns: { item_id: string; total_cost: number }[];

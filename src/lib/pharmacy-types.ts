@@ -266,6 +266,7 @@ export interface SubscriptionPayment {
 }
 
 export interface BusinessRegistration {
+  business_subdomain?: string;
   id: string;
   name: string;
   business_type: BusinessType;
@@ -311,6 +312,7 @@ export interface RegistrationInput {
 // PHARMACY WORKSPACE (owner + staff)
 // ==========================================
 export interface Workspace {
+  business_subdomain?: string;
   access?: import('./access').BusinessAccess;
   active_branch_id?: string | null;
   id: string;
@@ -371,6 +373,8 @@ export interface MyInvitation {
 }
 
 export interface WsProduct {
+  unit_of_measurement?: string;
+  packaging?: string;
   new_stock_until?: string | null;
   id: string;
   name: string;

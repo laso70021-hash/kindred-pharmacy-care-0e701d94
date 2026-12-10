@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readCovloDocument } from "@/lib/covlo-document-reader";
 import { reviewProductRows, type ProductProposal } from "@/lib/covlo-documents";
@@ -6,12 +6,15 @@ import type { Workspace } from "@/lib/pharmacy-types";
 import { InventoryImportCamera } from "./InventoryImportCamera";
 
 export function InventoryDocumentUpload({
+  openFile, onTableFile,
   ws,
   branchId,
   disabled,
   onPrepared,
   onBusy,
 }: {
+  openFile?: React.Ref<(file: File) => Promise<void>>;
+  onTableFile?: (file: File) => void;
   ws: Workspace;
   branchId: string;
   disabled: boolean;
@@ -97,6 +100,7 @@ export function InventoryDocumentUpload({
       }
     }
   };
+  useImperativeHandle(openFile, () => load);
   return (
     <section className="space-y-3 rounded-lg border border-border p-4">
       <h2 className="font-semibold">Extract inventory from a document</h2>
@@ -108,12 +112,13 @@ export function InventoryDocumentUpload({
         <input
           aria-label="Upload inventory PDF or image"
           type="file"
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
+          accept={[".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx", onTableFile && ".csv,.xlsx,.xls,.tsv,.txt,.gsheet"].filter(Boolean).join(",")}
           disabled={disabled || busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void load(file);
+            if (file && onTableFile && /\.(csv|xlsx?|tsv|txt|gsheet)$/i.test(file.name)) onTableFile(file);
+            else if (file) void load(file);
           }}
         />
         <Button variant="outline" disabled={disabled || busy} onClick={() => setCamera(true)}>

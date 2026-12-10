@@ -13,6 +13,7 @@ import {
   type BillingChoice,
 } from "@/lib/billing";
 import type { BusinessType, RegistrationInput } from "@/lib/pharmacy-types";
+import { BUSINESS_DOMAIN, businessSubdomainBase } from '@/lib/business-domain';
 
 export interface AccountFields {
   fullName: string;
@@ -241,6 +242,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
           <div>
             <label className={labelClass} htmlFor="bizName">{businessType === "supplier" ? "Company name" : "Pharmacy name"} *</label>
             <input id="bizName" required className={inputClass} value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder={businessType === "supplier" ? "e.g. Kilimanjaro Pharma Wholesale" : "e.g. Afya Bora Pharmacy"} />
+            {businessName.trim()&&<p className="mt-2 text-xs text-slate-600">Your business address: <strong>{businessSubdomainBase(businessName)}.{BUSINESS_DOMAIN}</strong>. A number is added automatically if the name is taken. Your address is reserved when registration is submitted; business access still requires approval.</p>}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

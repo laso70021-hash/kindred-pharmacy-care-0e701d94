@@ -1,0 +1,226 @@
+/* Hallmark · brand: Afyadawa · shape: app screen · redesign: polish · v2.0.0
+ * Critique: preserve task density; improve hierarchy, touch targets and keyboard access.
+ * Unslop craft reference: Damir Sokolovsky, https://heydamir.design/unslop (CC BY 4.0).
+ */
+:root {
+  --af-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --af-ink: oklch(0.21 0.035 264);
+  --af-muted: oklch(0.46 0.025 257);
+  --af-surface: oklch(1 0 0);
+  --af-canvas: oklch(0.975 0.004 255);
+  --af-border: oklch(0.9 0.012 255);
+  --af-input-edge: oklch(0.59 0.02 257);
+  --af-blue: oklch(0.546 0.245 262.881);
+  --af-shadow: oklch(0.21 0.035 264 / 7%);
+}
+html,
+body {
+  overflow-x: clip;
+}
+body {
+  font-family: var(--af-font);
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--af-blue);
+  outline-offset: 3px;
+}
+:where(input, select, textarea) {
+  scroll-margin-block: 88px;
+}
+:where(h1, h2, h3) {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.af-workspace,
+.af-auth,
+.af-landing {
+  font-family: var(--af-font);
+}
+.af-workspace {
+  background: var(--af-canvas);
+}
+.af-workspace > div > header {
+  gap: 12px;
+}
+.af-workspace > div > header h1 {
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.af-workspace nav button {
+  line-height: 1.4;
+}
+.af-workspace nav button svg {
+  flex-shrink: 0;
+  stroke-width: 1.75;
+}
+.af-workspace :where(table, .bd-kpi, .pos-sale-total) {
+  font-variant-numeric: tabular-nums;
+}
+.af-workspace :where(th, .bd-section-label, .bd-field, .bd-controls label) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.af-workspace .business-dashboard {
+  font-family: var(--af-font);
+  font-size: 14px;
+  background: var(--af-canvas);
+}
+.af-workspace .bd-heading h1 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.af-workspace :where(.bd-sub, .bd-field, .bd-controls label, .bd-button, .bd-link) {
+  font-size: 12px;
+}
+.af-workspace :where(.bd-card, .pos-checkout) {
+  border-color: var(--af-border);
+  box-shadow: 0 1px 2px var(--af-shadow);
+}
+.af-workspace :where(.bd-button, .bd-tabs button) {
+  font-weight: 600;
+}
+.af-workspace :where(.bd-controls, .bd-heading) {
+  row-gap: 12px;
+}
+.af-workspace .bd-card {
+  border-radius: 12px;
+}
+.af-workspace .bd-card table {
+  line-height: 1.5;
+}
+.af-workspace .bd-card th {
+  font-size: 12px;
+  font-weight: 600;
+}
+.af-workspace .bd-card td {
+  font-size: 13px;
+  padding-block: 12px;
+}
+.af-auth {
+  background: var(--af-canvas);
+}
+.af-auth > div {
+  border-color: var(--af-border);
+  box-shadow: 0 8px 32px var(--af-shadow);
+}
+.af-auth h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.af-auth label {
+  text-transform: none;
+  font-size: 13px;
+  letter-spacing: normal;
+  color: var(--af-muted);
+}
+.af-auth form input {
+  min-height: 44px;
+  font-size: 16px;
+  border-radius: 8px;
+}
+.af-auth form button[type="submit"] {
+  box-shadow: none;
+  transition-property: background-color, opacity;
+}
+.af-auth button {
+  min-height: 44px;
+}
+.af-auth > div > div:last-child {
+  line-height: 1.65;
+}
+.af-landing :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+.af-landing footer :where(h4, .uppercase) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.af-brand-detail {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+.af-brand-detail a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.af-brand-detail iframe {
+  width: 180px;
+  height: 160px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--af-surface);
+}
+@media (max-width: 767px) {
+  .af-workspace > div > header {
+    padding: 12px 16px;
+  }
+  .af-workspace > div > main {
+    padding: 12px;
+  }
+  .af-workspace
+    :where(button, select, input:not([type="checkbox"]):not([type="radio"]), a.bd-button) {
+    min-height: 44px;
+  }
+  .af-workspace :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+  .af-workspace .bd-controls {
+    width: 100%;
+  }
+  .af-workspace .bd-controls label {
+    flex: 1 1 140px;
+  }
+  .af-workspace .bd-heading {
+    align-items: stretch;
+  }
+  .af-workspace .bd-card {
+    padding: 12px;
+  }
+  .af-workspace .pos-workstation :where(input, select) {
+    min-height: 36px;
+  }
+  .af-auth {
+    align-items: flex-start;
+    padding: 88px 16px 24px;
+  }
+  .af-auth > div {
+    padding: 24px;
+    margin-block: auto;
+  }
+  .af-brand-detail {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media print {
+  .af-brand-detail {
+    display: none;
+  }
+  .af-workspace .bd-card {
+    box-shadow: none;
+  }
+}
+
+.af-auth :where(input, select, textarea) {
+  border-color: var(--af-input-edge);
+}
+:where(.af-auth, .af-workspace, .af-landing) button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.af-auth button:disabled {
+  cursor: wait;
+}

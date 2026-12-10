@@ -1,4 +1,4 @@
-import { sendAppEmail } from './resend.server';
+import { sendAppEmail } from './cloudhike-email.server';
 import { shiftReportEmail } from './shift-email-template';
 import { BRAND } from './brand';
 import type { Shift } from './shifts';

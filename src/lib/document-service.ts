@@ -8,7 +8,7 @@ export interface DocLine { name: string; description?: string | undefined; quant
 export interface BizDoc {
   id: string; doc_type: DocType; doc_number: string; status: string; customer: { name?: string; phone?: string; email?: string; address?: string; tin?: string };
   items: DocLine[]; subtotal: number; discount: number; tax_rate: number; tax: number; total: number;
-  payment_info: string | null; delivery_info: string | null; notes: string | null; source_sale_id: string | null; created_at: string;
+  payment_info: string | null; delivery_info: string | null; notes: string | null; source_order_id?: string | null; source_sale_id: string | null; created_at: string;
 }
 export const DocumentService = {
   async list(pid: string): Promise<BizDoc[]> { return ok(await db.from('business_documents').select('*').eq('pharmacy_id', pid).order('created_at', { ascending: false }).limit(500)) ?? []; },

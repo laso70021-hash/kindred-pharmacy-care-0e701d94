@@ -191,7 +191,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     [uid, reload, sync],
   );
   const blocked = !!authError || isLoading || (!!uid && restored !== uid);
-  const publicPage = ["/", "/auth", "/reset-password"].includes(pathname);
+  const publicPage = ["/", "/guide", "/auth", "/reset-password"].includes(pathname);
   const [slowStartup, setSlowStartup] = useState(false);
   useEffect(() => {
     setSlowStartup(false);

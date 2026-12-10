@@ -97,7 +97,9 @@ export interface DailySale {
   total: number;
   at: string;
   userId: string | null;
+  sellerName?: string | null;
   customerId: string | null;
+  customerName?: string | null;
   method: string;
   status: string;
   shiftId: string | null;
@@ -105,6 +107,7 @@ export interface DailySale {
     productId: string;
     name?: string;
     amount: number;
+    unitPrice?: number;
     quantity: number;
     netAmount?: number;
     cost?: number | null;

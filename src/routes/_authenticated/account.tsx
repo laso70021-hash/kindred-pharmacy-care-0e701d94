@@ -1,5 +1,7 @@
 import { canManageSubscription } from "@/lib/dashboard-roles";
 import { BRAND } from "@/lib/brand";
+import { businessOrigin } from '@/lib/business-domain';
+import { openBusinessWorkspace } from '@/lib/cloudhike-browser-client';
 import { termLabel } from '@/lib/subscription-checkout';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import { useState } from "react";
@@ -245,6 +247,7 @@ function BusinessStatus({
             </div>
             <div>
               <h1 className="text-xl font-black text-slate-900">{business.name}</h1>
+              {business.business_subdomain&&<button type="button" className="text-xs text-blue-700 underline break-all text-left" onClick={()=>void openBusinessWorkspace(business.business_subdomain!).catch(error=>toast.error(error instanceof Error?error.message:'Could not open business address.'))}>{new URL(businessOrigin(business.business_subdomain)).hostname}</button>}
               <p className="text-xs text-slate-500">
                 {business.business_type === "supplier" ? "Wholesale supplier" : "Pharmacy"} · {business.city} · {business.plan_name} plan
               </p>

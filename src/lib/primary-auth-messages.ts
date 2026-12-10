@@ -1,4 +1,8 @@
 const messages: Record<string, string> = {
+  BUSINESS_ADDRESS_NOT_FOUND:'This business address is not registered.',
+  BUSINESS_ADDRESS_ACCESS_DENIED:'Your account does not have access to this business.',
+  INVALID_BUSINESS_LOGIN:'This workspace sign-in link has expired or was already used. Sign in again.',
+  BUSINESS_DOMAINS_NOT_CONFIGURED:'Business addresses are not configured on this deployment.',
   GOOGLE_NOT_CONFIGURED:
     "Google sign-in needs its OAuth client configuration before it can be tested.",
   GOOGLE_ACCOUNT_NOT_MIGRATED:

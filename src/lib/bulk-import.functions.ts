@@ -15,6 +15,7 @@ const edit = z.object({
 });
 const action = z.discriminatedUnion("action", [
   scope.extend({ action: z.literal("google"), url: z.string().url().max(2000) }),
+  scope.extend({ action: z.literal("read-sheets"), url: z.string().url().max(2000) }),
   scope.extend({ action: z.literal("connect") }),
   scope.extend({ action: z.literal("history") }),
   scope.extend({
@@ -71,6 +72,8 @@ export const bulkImportCommand = createServerFn({ method: "POST" })
             await import("./bulk-import-google.server")
           ).connectSheet(ctx, data.pharmacyId, data.branchId),
         );
+      case "read-sheets":
+        return JSON.stringify(await (await import("./bulk-import-google.server")).readGoogleSheet(ctx,data.pharmacyId,data.branchId,data.url));
       case "google": {
         const sheets = await (
           await import("./bulk-import-google.server")

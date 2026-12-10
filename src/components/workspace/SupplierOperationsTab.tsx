@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useInventoryScope } from "@/hooks/useInventoryScope";
@@ -8,9 +8,19 @@ import { SupplierOperationsService } from "@/lib/supplier-operations-service";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { ORDER_STATUS_LABEL } from "@/lib/supplier-portal";
 import { SectionHeader, cardCls, ghostBtn, primaryBtn, inputCls, errorText, Modal } from "./ws-ui";
-export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
+export function SupplierOperationsTab({
+  ws,
+  initialDispatchOrder,
+  orderId,
+  orderNumber,
+}: {
+  ws: Workspace;
+  initialDispatchOrder?: string;
+  orderId?: string;
+  orderNumber?: string;
+}) {
   const { user } = useAuth(),
-    scope = useInventoryScope(ws, true, false);
+    scope = useInventoryScope(ws, false, false);
   const organization = [
     "orders.support",
     "orders.process",
@@ -18,11 +28,14 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
     "dispatch.manage",
     "quality.manage",
   ].some((p) => hasPermission(ws, p, null));
-  const [selected, setSelected] = useState<string | null>(null),
-    [search, setSearch] = useState(""),
+  const [search, setSearch] = useState(""),
     [page, setPage] = useState(0),
-    [open, setOpen] = useState("");
-  const branch = selected ?? (organization ? "" : scope.branch);
+    [open, setOpen] = useState(orderId ?? "");
+  const branch = scope.branch;
+  useEffect(() => {
+    setPage(0);
+    setOpen(orderId ?? "");
+  }, [branch, orderId]);
   const qc = useQueryClient(),
     pending = useRef(false);
   const [view, setView] = useState<"orders" | "quality">("orders"),
@@ -35,16 +48,21 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
       action: string;
     } | null>(null),
     [reviewNote, setReviewNote] = useState("");
-  const [shipment, setShipment] = useState<string | null>(null),
+  const [shipment, setShipment] = useState<string | null>(initialDispatchOrder ?? null),
     [pickup, setPickup] = useState(""),
     [driver, setDriver] = useState(""),
     [dispatchNote, setDispatchNote] = useState("");
   const [packageCount, setPackageCount] = useState(1),
     [handling, setHandling] = useState("");
+  const [carrierType, setCarrierType] = useState<"staff" | "external_driver" | "transport_company">(
+    "staff",
+  );
+  const [carrierName, setCarrierName] = useState(""),
+    [carrierPhone, setCarrierPhone] = useState("");
   const riders = useQuery({
     queryKey: ["supplier-riders", ws.id, user?.id, ws.access?.revision, pickup],
     queryFn: () => SupplierOperationsService.riders(ws.id, pickup),
-    enabled: !!shipment && !!pickup,
+    enabled: !!shipment && !!pickup && carrierType === "staff",
     retry: false,
   });
   const canQuality = hasPermission(ws, "quality.manage", branch || null);
@@ -79,8 +97,26 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
     }
   };
   const rows = useQuery({
-    queryKey: ["supplier-operations", ws.id, user?.id, ws.access?.revision, branch, search, page],
-    queryFn: () => SupplierOperationsService.orders(ws.id, branch || null, search, page * 50),
+    queryKey: [
+      "supplier-operations",
+      ws.id,
+      user?.id,
+      ws.access?.revision,
+      branch,
+      search,
+      page,
+      orderId,
+      orderNumber,
+    ],
+    queryFn: async () => {
+      const orders = await SupplierOperationsService.orders(
+        ws.id,
+        branch || null,
+        orderNumber ?? search,
+        orderId ? 0 : page * 50,
+      );
+      return orderId ? orders.filter((order) => order.id === orderId) : orders;
+    },
     enabled: view === "orders" && scope.ready && (organization || !!branch),
     refetchInterval: 15_000,
     retry: false,
@@ -101,7 +137,7 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
         >
           Orders & fulfillment
         </button>
-        {canQuality && (
+        {canQuality && !orderId && (
           <button
             className={view === "quality" ? primaryBtn : ghostBtn}
             onClick={() => {
@@ -114,36 +150,19 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
         )}
       </div>
       <div className="flex flex-wrap gap-3">
-        <label className="text-sm flex-1">
-          Search order or customer
-          <input
-            className={inputCls}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-          />
-        </label>
-        <label className="text-sm">
-          Warehouse
-          <select
-            className={inputCls}
-            value={branch}
-            onChange={(e) => {
-              setSelected(e.target.value);
-              setPage(0);
-              setOpen("");
-            }}
-          >
-            {organization && <option value="">All authorized warehouses</option>}
-            {scope.branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!orderId && (
+          <label className="text-sm flex-1">
+            Search order or customer
+            <input
+              className={inputCls}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+        )}
       </div>
       {branch && (
         <p className="text-xs text-slate-500">
@@ -447,20 +466,56 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
               Assigned driver
               <select
                 className={inputCls}
-                value={driver}
-                onChange={(e) => setDriver(e.target.value)}
+                value={carrierType}
+                onChange={(e) => setCarrierType(e.target.value as typeof carrierType)}
               >
-                <option value="">
-                  {riders.isFetching ? "Loading drivers…" : "Select active driver"}
-                </option>
-                {(riders.data ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
+                <option value="staff">Staff driver</option>
+                <option value="external_driver">External driver name</option>
+                <option value="transport_company">Transport company</option>
               </select>
             </label>
-            {pickup && riders.isSuccess && !riders.data.length && (
+            {carrierType === "staff" ? (
+              <label className="block text-sm">
+                Staff driver
+                <select
+                  className={inputCls}
+                  value={driver}
+                  onChange={(e) => setDriver(e.target.value)}
+                >
+                  <option value="">
+                    {riders.isFetching ? "Loading drivers…" : "Select active driver"}
+                  </option>
+                  {(riders.data ?? []).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <label className="block text-sm">
+                  {carrierType === "transport_company" ? "Transport company name" : "Driver name"}
+                  <input
+                    className={inputCls}
+                    value={carrierName}
+                    maxLength={200}
+                    onChange={(e) => setCarrierName(e.target.value)}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Contact phone (optional)
+                  <input
+                    type="tel"
+                    className={inputCls}
+                    value={carrierPhone}
+                    maxLength={80}
+                    onChange={(e) => setCarrierPhone(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {carrierType === "staff" && pickup && riders.isSuccess && !riders.data.length && (
               <p>
                 No active drivers are assigned to this warehouse. Ask the owner to review employee
                 assignments.
@@ -496,7 +551,7 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
                 onChange={(e) => setDispatchNote(e.target.value)}
               />
             </label>
-            {(actionError || riders.error) && (
+            {(actionError || (carrierType === "staff" && riders.error)) && (
               <p role="alert" className="text-red-700">
                 {actionError || errorText(riders.error)}
               </p>
@@ -507,27 +562,41 @@ export function SupplierOperationsTab({ ws }: { ws: Workspace }) {
               className={primaryBtn}
               disabled={
                 busy ||
-                !driver ||
+                (carrierType === "staff" ? !driver : carrierName.trim().length < 2) ||
                 !pickup ||
                 !Number.isInteger(packageCount) ||
                 packageCount < 1 ||
                 packageCount > 100 ||
-                riders.isFetching ||
-                !!riders.error
+                (carrierType === "staff" && (riders.isFetching || !!riders.error))
               }
               onClick={() =>
                 void run(async () => {
-                  await SupplierOperationsService.dispatch(
-                    shipment,
-                    pickup,
-                    driver,
-                    dispatchNote,
-                    packageCount,
-                    handling,
-                  );
+                  if (carrierType === "staff")
+                    await SupplierOperationsService.dispatch(
+                      shipment,
+                      pickup,
+                      driver,
+                      dispatchNote,
+                      packageCount,
+                      handling,
+                    );
+                  else
+                    await SupplierOperationsService.dispatchExternal(
+                      shipment,
+                      pickup,
+                      carrierType,
+                      carrierName.trim(),
+                      carrierPhone.trim(),
+                      dispatchNote,
+                      packageCount,
+                      handling,
+                    );
                   setShipment(null);
                   setPackageCount(1);
                   setHandling("");
+                  setCarrierName("");
+                  setCarrierPhone("");
+                  setCarrierType("staff");
                   await qc.invalidateQueries({ queryKey: ["deliveries", ws.id] });
                 }, "Shipment assigned and package documents generated")
               }

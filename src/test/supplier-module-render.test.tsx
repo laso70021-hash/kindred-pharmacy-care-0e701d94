@@ -5,7 +5,7 @@ const api = vi.hoisted(() => ({ rpc: vi.fn(), conversations: vi.fn(), orders: vi
 vi.mock("@/lib/cloudhike-browser-client", () => ({ cloudhike: { rpc: api.rpc } }));
 vi.mock("@/lib/pharmacy-service", () => ({
   SupplierPortalService: { conversations: api.conversations },
-  WholesaleService: { orders: api.orders },
+  WholesaleService: { orders: api.orders, conversations: api.conversations, unreadMessages: async () => ({total:0,conversations:[]}) },
   NotificationService: {},
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "actor" } }) }));
@@ -62,7 +62,7 @@ it("shows message failures with retry rather than reporting an empty inbox", asy
   api.conversations.mockRejectedValue(new Error("Connection unavailable"));
   api.orders.mockResolvedValue([]);
   mount(<SupplierMessages ws={ws} />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load messages");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Connection unavailable");
   expect(screen.queryByText(/No conversations yet/)).not.toBeInTheDocument();
 });
 it("renders Messages on first opening and after loading", async () => {

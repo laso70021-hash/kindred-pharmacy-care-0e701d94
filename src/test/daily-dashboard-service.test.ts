@@ -44,7 +44,7 @@ vi.mock("@/lib/cloudhike-browser-client", () => ({
   },
 }));
 vi.mock("@/lib/management.functions", () => ({ sendRecordEmail: vi.fn() }));
-import { DailyDashboardService } from "@/lib/pharmacy-service";
+import { DailyDashboardService, SupplierSalesService } from "@/lib/pharmacy-service";
 import type { Workspace } from "@/lib/pharmacy-types";
 const owner = { id: "business", role: "owner", business_type: "pharmacy" } as Workspace;
 const period = {
@@ -55,6 +55,7 @@ const period = {
   endTimezone: "Africa/Dar_es_Salaam",
 };
 beforeEach(() => {
+  vi.spyOn(SupplierSalesService, "finance").mockResolvedValue({ payments: [], invoices: [] });
   db.queries = [];
   db.rows = {};
   db.finance = false;
@@ -86,6 +87,97 @@ it("retains server-enforced personal filters even if a caller presents an owner 
     }),
   );
 });
+it('maps recorded unit prices and authorized seller names for Sales Details without reading profiles',async()=>{
+ db.finance=true;
+ db.rows['sales']=[{id:'sale',invoice_number:'INV-DETAIL',total:180,tax:0,created_at:'2026-11-29T10:00:00Z',cashier_id:'recorded-cashier',customer_id:null,payment_method:'cash',payment_status:'paid',shift_id:null,sale_items:[{product_id:'medicine',total_price:200,unit_price:100,quantity:2,report_product_name:'Recorded medicine'}]}];
+ const prior=db.rpc.getMockImplementation()!;
+ db.rpc.mockImplementation((name,args)=>name==='sales_ledger_employee_names'?Promise.resolve({data:{'recorded-cashier':'Recorded employee'},error:null}):prior(name,args));
+ const data=await DailyDashboardService.load(owner,'actor','b',['b'],period,{includeCosts:false,includeSellerNames:true});
+ expect(data.sales[0]?.sellerName).toBe('Recorded employee');expect(data.sales[0]?.items[0]?.unitPrice).toBe(100);
+ expect(db.rpc).toHaveBeenCalledWith('sales_ledger_employee_names',{_pharmacy:'business',_branches:['b'],_actors:['recorded-cashier']});
+ expect(db.queries.some(q=>q.table==='profiles')).toBe(false);
+});
+it("resolves sales customer names within the current tenant and labels walk-ins", async () => {
+  db.rows["sales"] = [
+    {
+      id: "sale-named",
+      invoice_number: "INV-NAMED",
+      total: 100,
+      tax: 0,
+      created_at: period.start,
+      cashier_id: "actor",
+      customer_id: "customer",
+      payment_method: "cash",
+      payment_status: "paid",
+      shift_id: null,
+      sale_items: [],
+    },
+    {
+      id: "sale-walkin",
+      invoice_number: "INV-WALKIN",
+      total: 100,
+      tax: 0,
+      created_at: period.start,
+      cashier_id: "actor",
+      customer_id: null,
+      payment_method: "cash",
+      payment_status: "paid",
+      shift_id: null,
+      sale_items: [],
+    },
+  ];
+  db.rows["customers"] = [{ id: "customer", full_name: "Example Clinic" }];
+  const result = await DailyDashboardService.load(owner, "actor", "b", ["b"], period, {
+    includeCosts: false,
+    includeCustomerNames: true,
+  });
+  expect(result.sales.map((s) => s.customerName)).toEqual(["Example Clinic", "Walk-in customer"]);
+  expect(db.queries.find((q) => q.table === "customers")?.filters).toContainEqual([
+    "eq",
+    "pharmacy_id",
+    "business",
+  ]);
+});
+
+it("uses linked business names and external customer names for wholesale history", async () => {
+  db.rows["wholesale_orders"] = [
+    {
+      id: "linked",
+      order_number: "WO-LINKED",
+      total_amount: 100,
+      reviewed_at: period.start,
+      reviewed_by: "actor",
+      buyer_pharmacy_id: "buyer",
+      supplier_customer_id: null,
+      contact_name: "Contact person",
+      status: "confirmed",
+      wholesale_order_items: [],
+    },
+    {
+      id: "external",
+      order_number: "WO-EXTERNAL",
+      total_amount: 100,
+      reviewed_at: period.start,
+      reviewed_by: "actor",
+      buyer_pharmacy_id: null,
+      supplier_customer_id: "hospital",
+      status: "confirmed",
+      wholesale_order_items: [],
+    },
+  ];
+  db.rows["pharmacies"] = [{ id: "buyer", name: "Example Pharmacy" }];
+  db.rows["customers"] = [{ id: "hospital", full_name: "Example Hospital" }];
+  const result = await DailyDashboardService.load(
+    { ...owner, business_type: "supplier" },
+    "actor",
+    "b",
+    ["b"],
+    period,
+    { includeCosts: false, includeCustomerNames: true },
+  );
+  expect(result.sales.map((s) => s.customerName)).toEqual(["Example Pharmacy", "Example Hospital"]);
+});
+
 it("never treats buyer branch ids as supplier warehouses", async () => {
   db.finance = true;
   const result = await DailyDashboardService.load(

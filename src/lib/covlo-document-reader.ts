@@ -161,7 +161,7 @@ export async function readCovloDocument(
     }
   } else if (extension === "docx") {
     validateOfficeArchive(bytes);
-    const mammoth = await import("mammoth");
+    const mammoth = (await import("mammoth/mammoth.browser.js")).default;
     const result = await mammoth.extractRawText({ arrayBuffer: bytes.buffer as ArrayBuffer });
     sources = lines(result.value, "document");
   } else if (extension === "doc") {

@@ -42,6 +42,53 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
+it("shares concurrent permission reads but rechecks after they finish", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let reads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/cloudhike-auth") return Response.json({user:{id:"staff",email:"staff@example.invalid"},csrf:"csrf"});
+    reads++;
+    await gate;
+    return Response.json({data:true,error:null});
+  }));
+  const {cloudhike} = await import("@/lib/cloudhike-browser-client");
+  await cloudhike.auth.getSession();
+  const args = {_pharmacy:"tenant",_branch:null,_permission:"sales.history",_write:false};
+  const first = cloudhike.rpc("has_business_permission",args);
+  const second = cloudhike.rpc("has_business_permission",args);
+  await vi.waitFor(()=>expect(reads).toBe(1));
+  release();
+  expect((await first).data).toBe(true);
+  expect((await second).data).toBe(true);
+  await cloudhike.rpc("has_business_permission",args);
+  expect(reads).toBe(2);
+});
+it('recovers one transient session outage while sharing the verified result across startup callers', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({code:'AUTH_UNAVAILABLE',error:'Temporarily unavailable'},{status:503}))
+    .mockResolvedValueOnce(Response.json({user:{id:'verified-user',email:'test@example.invalid'},csrf:'verified-csrf'}));
+  vi.stubGlobal('fetch',fetch);
+  const {cloudhike}=await import('@/lib/cloudhike-browser-client');
+  const [a,b]=await Promise.all([cloudhike.auth.getSession(),cloudhike.auth.getUser()]);
+  expect(a.error).toBeNull();expect(a.data.session?.user.id).toBe('verified-user');
+  expect(b.error).toBeNull();expect(b.data.user?.id).toBe('verified-user');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it.each(['AUTH_ORIGIN_MISMATCH','MIGRATION_NOT_ACTIVATED'])('does not retry a persistent configuration rejection: %s',async code=>{
+  const fetch=vi.fn(async()=>Response.json({code,error:'Configuration unavailable'},{status:503}));
+  vi.stubGlobal('fetch',fetch);
+  const {cloudhike}=await import('@/lib/cloudhike-browser-client');
+  expect((await cloudhike.auth.getSession()).error).toMatchObject({code});
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('does not replay a password submission when the backend reports a transient failure',async()=>{
+  const fetch=vi.fn(async()=>Response.json({code:'AUTH_UNAVAILABLE',error:'Temporarily unavailable'},{status:503}));
+  vi.stubGlobal('fetch',fetch);
+  const {cloudhike}=await import('@/lib/cloudhike-browser-client');
+  expect((await cloudhike.auth.signInWithPassword({email:'test@example.invalid',password:'test-only'})).error).toMatchObject({code:'AUTH_UNAVAILABLE'});
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
 it("exchanges a managed Google callback once and clears the provider token before the request", async () => {
   history.replaceState(null, "", "/auth?native_google=flow-state#token=provider-secret");
   const fetch = vi.fn(async (_input: RequestInfo | URL, options?: RequestInit) => {

@@ -4,7 +4,7 @@ declare buyer uuid; branch uuid; owner_id uuid; admin_id uuid; source uuid; prod
 begin
  select ph.id,ph.owner_id,b.id into buyer,owner_id,branch from public.pharmacies ph join public.branches b on b.pharmacy_id=ph.id and b.is_active where ph.business_type='pharmacy' and ph.owner_id is not null and public.pharmacy_is_current(ph.id) limit 1;
  select user_id into admin_id from public.user_roles where role='super_admin' and user_id<>owner_id limit 1;
- select ph.id,p.id into source,product from public.pharmacies ph join public.products p on p.pharmacy_id=ph.id and p.is_active where ph.business_type='supplier' and ph.id<>buyer and public.pharmacy_is_current(ph.id) and exists(select 1 from public.inventory_batches b where b.product_id=p.id and b.quantity>0 and b.expiry_date>=current_date) limit 1;
+ select ph.id,p.id into source,product from public.pharmacies ph join public.products p on p.pharmacy_id=ph.id and p.is_active where ph.business_type='supplier' and ph.id<>buyer and public.pharmacy_is_current(ph.id) and afyadawa_private.orderable_stock(p.id,NULL)>=1 and exists(select 1 from public.inventory_batches b where b.product_id=p.id and b.quantity>0 and b.expiry_date>=current_date) limit 1;
  if buyer is null or product is null or admin_id is null then raise exception 'Missing current buyer, independent admin or supplier stock test fixture'; end if;
  select coalesce(sum(quantity),0) into before_stock from public.inventory_batches where product_id=product;
  execute 'set local role authenticated';

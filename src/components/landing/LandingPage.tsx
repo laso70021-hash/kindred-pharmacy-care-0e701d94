@@ -41,8 +41,7 @@ import {
   Check,
   ChevronRight,
   Layers,
-  Search,
-  ExternalLink
+  Search
 } from 'lucide-react';
 import { SubscriptionPlan } from '@/lib/pharmacy-types';
 import { formatNumber } from '@/lib/utils';
@@ -159,7 +158,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-blue-500 selection:text-white">
+    <div className="af-landing min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-blue-500 selection:text-white">
       {/* Navigation Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 grid grid-cols-[minmax(0,1fr)_auto] xl:flex items-center justify-between gap-3">
@@ -642,6 +641,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
           <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-8">
             <div className="col-span-2">
               <img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-9 w-auto mb-3" />
+              <div className="af-brand-detail">
+                <a href="/brand/hairline-afyadawa-capsule.html?theme=light" target="_blank" rel="noopener noreferrer">Explore the Afyadawa capsule</a>
+              </div>
               <p className="text-slate-400 text-xs max-w-sm mb-4">
                 The premier digital pharmacy operating system in East Africa and across the globe.
                 Multi-branch POS, AI inventory forecasting, and real-time supply chain integration.
@@ -684,20 +686,13 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
 
             <div>
               <h4 className="text-white font-bold mb-3 uppercase tracking-wider text-[11px]">
-                Administration
+                Help &amp; guides
               </h4>
               <ul className="space-y-2">
-                <li>
-                  <button
-                    onClick={onOpenDashboard}
-                    className="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
-                  >
-                    System Administration <ExternalLink className="w-3 h-3" />
-                  </button>
-                </li>
-                <li><a href="#pricing" className="hover:text-white">Subscription Plans</a></li>
-                <li><span className="text-slate-500">API Documentation</span></li>
-                <li><span className="text-slate-500">System Health: 100% Operational</span></li>
+                <li><a href="/guide" className="hover:text-white">Platform user guide</a></li>
+                <li><a href="/guide#pharmacy" className="hover:text-white">Pharmacy guide</a></li>
+                <li><a href="/guide#supplier" className="hover:text-white">Supplier guide</a></li>
+                <li><a href="/guide#bulk-import" className="hover:text-white">Import stock</a></li>
               </ul>
             </div>
           </div>

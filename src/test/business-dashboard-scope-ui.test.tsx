@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Workspace } from "@/lib/pharmacy-types";
-const fixture = vi.hoisted(() => ({ allowCosts: true }));
+const fixture = vi.hoisted(() => ({ allowCosts: true, activityAt: "2026-12-03T15:36:00Z" }));
 vi.mock("@/lib/pharmacy-service", () => ({
   BusinessHoursService: {
     load: async () => ({
@@ -26,12 +26,12 @@ vi.mock("@/lib/pharmacy-service", () => ({
       deliveries: [],
       payments: [],
       sales:
-        Date.parse(p.start) <= Date.parse("2026-12-03T15:36:00Z") &&
-        Date.parse(p.end) > Date.parse("2026-12-03T15:36:00Z")
+        Date.parse(p.start) <= Date.parse(fixture.activityAt) &&
+        Date.parse(p.end) > Date.parse(fixture.activityAt)
           ? [
               {
                 id: "sale",
-                at: "2026-12-03T15:36:00Z",
+                at: fixture.activityAt,
                 total: 22750,
                 userId: "actor",
                 items: [
@@ -55,6 +55,7 @@ vi.mock("@/lib/pharmacy-service", () => ({
 vi.mock("@/hooks/useInventoryScope", () => ({
   useInventoryScope: () => ({
     branch: "warehouse",
+    key: (...parts: unknown[]) => ["business", "warehouse", ...parts],
     queryIds: ["warehouse"],
     branches: [{ id: "warehouse", name: "Warehouse" }],
     setBranch: vi.fn(),
@@ -85,6 +86,8 @@ import { BusinessDashboard } from "@/components/workspace/BusinessDashboard";
 afterEach(() => {
   cleanup();
   fixture.allowCosts = true;
+  fixture.activityAt = "2026-12-03T15:36:00Z";
+  vi.useRealTimers();
 });
 function mount() {
   const ws = {
@@ -143,4 +146,19 @@ it("keeps profit restricted when the server denies cost visibility", async () =>
       screen.getByText("Gross profit", { selector: ".bd-kpi-title" }).closest("section")!,
     ).getByText("Restricted"),
   ).toBeInTheDocument();
+});
+it('refreshes new current-day sales on demand without changing the reporting date',async()=>{
+ mount();await screen.findByRole('button',{name:'View latest activity'},{timeout:5000});
+ fixture.activityAt='2026-12-06T10:00:00Z';fireEvent.click(screen.getByRole('button',{name:'Refresh analytics'}));
+ const sales=screen.getByText('Sales',{selector:'.bd-kpi-title'}).closest('section')!;
+ await waitFor(()=>expect(within(sales).getByText('TZS 22,750')).toBeInTheDocument());
+ expect(screen.getByLabelText('Reporting date')).toHaveValue('2026-12-06');expect(screen.getByText(/Last successful activity refresh/)).toBeInTheDocument();
+});
+it('automatically picks up new confirmed sales on the next live refresh',async()=>{
+ vi.useFakeTimers({toFake:['setInterval','clearInterval']});
+ mount();await screen.findByRole('button',{name:'View latest activity'},{timeout:5000});fixture.activityAt='2026-12-06T10:00:00Z';
+ await act(async()=>{await vi.advanceTimersByTimeAsync(15000);});
+ const sales=screen.getByText('Sales',{selector:'.bd-kpi-title'}).closest('section')!;
+ await waitFor(()=>expect(within(sales).getByText('TZS 22,750')).toBeInTheDocument());
+ expect(screen.getByLabelText('Reporting date')).toHaveValue('2026-12-06');
 });

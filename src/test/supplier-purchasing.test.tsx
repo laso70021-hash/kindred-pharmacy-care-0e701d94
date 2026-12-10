@@ -1,0 +1,221 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PurchaseEntryForm } from "@/components/workspace/PurchaseEntryForm";
+import { SupplierPurchasingTab } from "@/components/workspace/SupplierPurchasingTab";
+import {
+  purchaseTotals,
+  type PurchasingSnapshot,
+  type VendorOrder,
+} from "@/lib/supplier-purchasing";
+import type { Workspace } from "@/lib/pharmacy-types";
+const service = vi.hoisted(() => ({
+  snapshot: vi.fn(),
+  action: vi.fn(),
+  guard: vi.fn(),
+  info: vi.fn(),
+}));
+vi.mock("@/lib/pharmacy-service", () => ({ SupplierPurchasingService: service }));
+vi.mock("@/hooks/useInventoryScope", () => ({
+  useInventoryScope: () => ({
+    branch: "warehouse",
+    ready: true,
+    key: (s: string) => [s, "user", "supplier", "warehouse"],
+    registerBranchGuard: service.guard,
+  }),
+}));
+vi.mock("@/lib/offline-sync", () => ({
+  isNetworkFailure: (e: Error) => /network/i.test(e.message),
+}));
+vi.mock("@/components/workspace/ProcurementTab", () => ({
+  ProcurementTab: () => <div>Shared procurement workflow</div>,
+}));
+vi.mock("@/components/workspace/OrdersTab", () => ({
+  OrdersTab: ({ initialSide, lockSide }: { initialSide: string; lockSide: boolean }) => (
+    <div>
+      Linked {initialSide} orders {String(lockSide)}
+    </div>
+  ),
+}));
+vi.mock("@/components/workspace/SalesReturnsTab", () => ({
+  SalesReturnsTab: ({ purchaseOnly }: { purchaseOnly: boolean }) => (
+    <div>Linked purchase returns {String(purchaseOnly)}</div>
+  ),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), info: service.info } }));
+const data: PurchasingSnapshot = {
+  suppliers: [{ id: "vendor", name: "Own upstream supplier", active: true }],
+  products: [
+    { id: "product", name: "Medicine A", sku: "MED", cost: 100, retail: 150, wholesale: 140 },
+  ],
+  orders: [],
+  receipts: [],
+  returns: [],
+};
+const order: VendorOrder = {
+  id: "order",
+  number: "PO-REAL",
+  supplier_id: "vendor",
+  supplier: "Own upstream supplier",
+  status: "approved",
+  category: "wholesale",
+  tax_rate: 18,
+  note: "",
+  revision: 2,
+  created_by: "owner",
+  created_by_name: "Owner",
+  created_at: "2026-12-09T10:00:00Z",
+  items: [
+    {
+      id: "line",
+      product_id: "product",
+      name: "Medicine A",
+      quantity: 10,
+      unit_cost: 100,
+      received: 4,
+    },
+  ],
+};
+const ws = {
+  id: "supplier",
+  business_type: "supplier",
+  role: "owner",
+  status: "active",
+  active_branch_id: "warehouse",
+} as Workspace;
+const clients: QueryClient[] = [];
+function show(
+  page: "purchasing" | "goods-receiving" | "purchase-returns" | "purchase-approvals" = "purchasing",
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  clients.push(client);
+  return render(
+    <QueryClientProvider client={client}>
+      <SupplierPurchasingTab ws={ws} userId="owner" page={page} onNavigate={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+beforeEach(() => {
+  service.snapshot.mockResolvedValue(structuredClone(data));
+  service.action.mockResolvedValue("saved");
+  service.guard.mockReturnValue(() => {});
+});
+afterEach(() => {
+  cleanup();
+  clients.forEach((c) => c.clear());
+  clients.length = 0;
+  vi.clearAllMocks();
+});
+
+it("adds the same catalogue product to one row and increments its quantity", () => {
+  const save = vi.fn();
+  render(
+    <PurchaseEntryForm
+      data={data}
+      onSave={save}
+      onCancel={vi.fn()}
+      onDirty={vi.fn()}
+      busy={false}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Supplier name"), { target: { value: "vendor" } });
+  for (let i = 0; i < 2; i++) {
+    fireEvent.change(screen.getByPlaceholderText("Search your product catalogue…"), {
+      target: { value: "Medicine" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Medicine A/ }));
+  }
+  expect(screen.getAllByLabelText("Quantity product")).toHaveLength(1);
+  expect(screen.getByLabelText("Quantity product")).toHaveValue(2);
+  fireEvent.change(screen.getByLabelText("Quantity product"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(save.mock.calls[0]?.[0]).toMatchObject({
+    supplier_id: "vendor",
+    items: [{ product_id: "product", quantity: 3, unit_cost: 100 }],
+  });
+});
+it("receives only remaining order quantities and requires invoice/batch/expiry", () => {
+  const save = vi.fn();
+  render(
+    <PurchaseEntryForm
+      receiving
+      order={order}
+      data={data}
+      onSave={save}
+      onCancel={vi.fn()}
+      onDirty={vi.fn()}
+      busy={false}
+    />,
+  );
+  expect(screen.getByLabelText("Quantity product")).toHaveValue(6);
+  expect(screen.getByLabelText("Quantity product")).toHaveAttribute("max", "6");
+  expect(screen.getByLabelText("Buy price product")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Supplier invoice #"), { target: { value: "INV-A" } });
+  fireEvent.change(screen.getByLabelText("Batch product"), { target: { value: "B-01" } });
+  fireEvent.change(screen.getByLabelText("Expiry product"), { target: { value: "2028-01-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save receipt" }));
+  expect(save.mock.calls[0]?.[0]).toMatchObject({
+    order_id: "order",
+    invoice: "INV-A",
+    items: [{ line_id: "line", quantity: 6, batch_number: "B-01" }],
+  });
+});
+it("opens approved orders for receiving directly from the list", async () => {
+  service.snapshot.mockResolvedValue({ ...data, orders: [order] });
+  show("goods-receiving");
+  await screen.findByLabelText("Supplier invoice #");
+  fireEvent.click(screen.getByRole("button", { name: "Order Receiving" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Receive" }));
+  expect(await screen.findByText("Receive PO-REAL · Own upstream supplier")).toBeVisible();
+  expect(screen.getByLabelText("Quantity product")).toHaveValue(6);
+});
+it("reuses the exact request after a network failure instead of creating a second order", async () => {
+  service.action.mockRejectedValueOnce(new Error("Network failed")).mockResolvedValueOnce("saved");
+  show();
+  fireEvent.change(await screen.findByLabelText("Supplier name"), { target: { value: "vendor" } });
+  fireEvent.change(screen.getByPlaceholderText("Search your product catalogue…"), {
+    target: { value: "Medicine" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Medicine A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry same action" }));
+  await waitFor(() => expect(service.action).toHaveBeenCalledTimes(2));
+  expect(service.action.mock.calls[1]).toEqual(service.action.mock.calls[0]);
+});
+it("shows only purchase-side linked returns while retaining the shared order workflow", async () => {
+  show("purchase-returns");
+  fireEvent.click(screen.getByRole("button", { name: "Afyadawa supplier orders" }));
+  expect(await screen.findByText("Linked purchase returns true")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Orders & receiving" }));
+  expect(await screen.findByText("Linked buyer orders true")).toBeVisible();
+});
+it("does not invent suppliers or products when the business is empty", async () => {
+  service.snapshot.mockResolvedValue({ ...data, suppliers: [], products: [] });
+  show();
+  expect(await screen.findByText(/No sample records are created/)).toBeVisible();
+  expect(screen.queryByRole("option", { name: "Own upstream supplier" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+});
+it("calculates invoice VAT and expected margin from actual quantities", () => {
+  expect(purchaseTotals([{ quantity: 3, unit_cost: 100, selling_price: 150 }], 18)).toEqual({
+    subtotal: 300,
+    tax: 54,
+    total: 354,
+    selling: 450,
+    profit: 150,
+  });
+});
+
+it('keeps an uncertain return review retry accessible inside its dialog',async()=>{
+ service.snapshot.mockResolvedValue({...data,returns:[{id:'return',number:'PR-1',item_id:'item',product_name:'Medicine A',bought_quantity:4,quantity:1,credit:100,refund_paid:0,status:'pending',reason:'Wrong product',requested_by:'staff',supplier:'Own upstream supplier',receipt_number:'GRN-1',invoice:'INV-1',received_date:'2026-12-09',created_at:'2026-12-09T10:00:00Z',refunds:[]}]});
+ service.action.mockRejectedValueOnce(new Error('Network failed')).mockResolvedValueOnce('return');show('purchase-returns');
+ fireEvent.click(await screen.findByRole('button',{name:'Approvals'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Approve'}));
+ const dialog=screen.getByRole('dialog');
+ fireEvent.change(within(dialog).getByLabelText('Supplier agreement / dispatch reference'),{target:{value:'Vendor accepted dispatch REF-1'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Confirm'}));
+ const retry=await within(dialog).findByRole('button',{name:'Retry same action'});fireEvent.click(retry);
+ await waitFor(()=>expect(service.action).toHaveBeenCalledTimes(2));expect(service.action.mock.calls[1]).toEqual(service.action.mock.calls[0]);
+});

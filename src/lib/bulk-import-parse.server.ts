@@ -179,7 +179,13 @@ export async function parseBulkFile(
   } else if (["csv", "tsv", "txt"].includes(extension)) {
     if (detected && !["txt", "csv", "tsv"].includes(detected.ext))
       throw new Error("This is not a text table.");
-    sheets.push(parseBulkText(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const encoding =
+      bytes[0] === 0xff && bytes[1] === 0xfe
+        ? "utf-16le"
+        : bytes[0] === 0xfe && bytes[1] === 0xff
+          ? "utf-16be"
+          : "utf-8";
+    sheets.push(parseBulkText(new TextDecoder(encoding, { fatal: true }).decode(bytes)));
   } else if (extension === "docx") {
     if (!["docx", "zip"].includes(detected?.ext ?? ""))
       throw new Error("The file contents do not match a Word document.");

@@ -20,4 +20,11 @@ describe('import issues', () => {
     const r = detectImportIssues([{ selling_price: 'TZS 1500' }], [{ row: 2, column: 'selling_price', reason: 'Must be a number' }], new Set());
     expect(r[0]!.actions.some(a => a.kind === 'set' && a.value === '1500')).toBe(true);
   });
+  it('keeps the remaining issue identity stable when an earlier row is corrected', () => {
+    const rows=[{name:'Nifedipine',unit_of_measurement:'bad'},{name:'Zinc',unit_of_measurement:'bad'}];
+    const errors=[{row:2,column:'unit_of_measurement',reason:'Choose a unit'},{row:3,column:'unit_of_measurement',reason:'Choose a unit'}];
+    const before=detectImportIssues(rows,errors,new Set());
+    const after=detectImportIssues([{...rows[0],unit_of_measurement:'tablet'},rows[1]!],errors.slice(1),new Set());
+    expect(after[0]?.id).toBe(before[1]?.id);
+  });
 });

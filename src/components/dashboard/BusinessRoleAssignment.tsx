@@ -13,12 +13,15 @@ export function BusinessRoleAssignment({ user, initialRole, users, actorId, onCl
   const context=useQuery({queryKey:['admin-role-context',user.id],queryFn:()=>PharmacyService.businessRoleContext(user.id)});
   const [business,setBusiness]=useState('');const [role,setRole]=useState(initialRole);
   const [branches,setBranches]=useState<string[]>([]);const [organization,setOrganization]=useState(false);const [active,setActive]=useState(true);
-  const [replacement,setReplacement]=useState('');const [confirmed,setConfirmed]=useState(false);const [removeAdmin,setRemoveAdmin]=useState(false);const [busy,setBusy]=useState(false);
+  const [replacement,setReplacement]=useState('');const [confirmedFor,setConfirmedFor]=useState('');const [removeAdmin,setRemoveAdmin]=useState(false);const [busy,setBusy]=useState(false);
+  const confirmationScope=business+':'+role;
+  const confirmed=Boolean(business)&&confirmedFor===confirmationScope;
+  const setConfirmed=(value:boolean)=>setConfirmedFor(value?confirmationScope:'');
   const selected=context.data?.find(b=>b.id===business);
   const owner=role==='pharmacy_owner'||role==='supplier';
   const transfers=Boolean(selected && (owner ? selected.owner_id!==user.id : selected.owner_id===user.id));
   useEffect(()=>{if(!context.data)return;const assigned=context.data.filter(b=>b.current_role);if(assigned.length===1)setBusiness(assigned[0]!.id);},[context.data]);
-  useEffect(()=>{setBranches(selected?.branch_ids??[]);setOrganization(selected?.organization_access??false);setActive(true);setConfirmed(false);setReplacement('');},[selected?.id]);
+  useEffect(()=>{setBranches(selected?.branch_ids??[]);setOrganization(selected?.organization_access??false);setActive(true);setReplacement('');},[selected?.id]);
   return <Modal title={`Assign dashboard role — ${user.full_name || user.email}`} onClose={onClose} contained>
     <form className="min-h-0 flex flex-col" onSubmit={async e=>{e.preventDefault();setBusy(true);try{
       await PharmacyService.assignBusinessRole({userId:user.id,pharmacyId:business,role,branchIds:owner?[]:branches,organization:owner?true:organization,active:owner?true:active,replacementOwnerId:replacement,removePlatformAdmin:removeAdmin});
@@ -28,7 +31,7 @@ export function BusinessRoleAssignment({ user, initialRole, users, actorId, onCl
       <div className="min-h-0 overflow-y-auto p-4 space-y-4">
         <p className="text-xs text-slate-500">Dashboard access is assigned per business. Changing this assignment does not change roles in other businesses. Staff role changes apply the selected role’s default access profile and clear stale branch overrides.</p>
         {context.error&&<p role="alert">{errorText(context.error)}</p>}
-        <Field label="Business"><select className={inputCls} required value={business} onChange={e=>setBusiness(e.target.value)}><option value="">Choose business</option>{context.data?.map(b=><option key={b.id} value={b.id}>{b.name} · {b.business_type}</option>)}</select></Field>
+        <Field label="Business"><select className={inputCls} required value={business} onChange={e=>{setConfirmed(false);setBusiness(e.target.value);}}><option value="">Choose business</option>{context.data?.map(b=><option key={b.id} value={b.id}>{b.name} · {b.business_type}</option>)}</select></Field>
         {selected&&<p className="text-xs">Current dashboard role: <strong>{selected.current_role || 'Not assigned'}</strong>{selected.profile_name&&` · ${selected.profile_name}`} · Current owner: {selected.owner_name || selected.owner_id || 'Not assigned'}</p>}
         <Field label="Dashboard role"><select className={inputCls} value={role} onChange={e=>{setRole(e.target.value as DashboardRole);setConfirmed(false);}}>{DASHBOARD_ROLES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field>
         {!owner&&<><label className="block text-sm"><input type="checkbox" checked={organization} onChange={e=>setOrganization(e.target.checked)}/> All branches / organization-wide scope</label>

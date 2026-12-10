@@ -1,0 +1,93 @@
+/* Business overviews share the reference's metric/chart/activity hierarchy.
+ * Scoped to tenant dashboards; the platform admin overview is deliberately excluded.
+ */
+.business-overview {
+  --bo-canvas: oklch(0.205586 0.021662 251.814);
+  --bo-panel: oklch(0.244064 0.027165 253.382);
+  --bo-border: oklch(0.339199 0.033856 252.151);
+  --bo-ink: oklch(0.968260 0.006854 247.896);
+  --bo-muted: oklch(0.805579 0.025602 251.940);
+  --bo-accent: oklch(0.750833 0.127511 262.978);
+  --bo-field: oklch(0.222187 0.028448 251.285);
+  --bo-primary: oklch(0.488198 0.217165 264.376);
+  background: var(--bo-canvas) !important;
+  color: var(--bo-ink);
+  padding: 24px;
+  border: 1px solid var(--bo-border);
+  border-radius: 16px;
+  min-width: 0;
+  color-scheme: dark;
+}
+.business-overview :where(h1, h2, h3, strong, b) { color: var(--bo-ink); }
+.business-overview :where(.bd-sub, .bd-note, .bd-label, .bd-kpi-title, .bd-empty, .bd-field, .bd-controls label) { color: var(--bo-muted); }
+.business-overview :where(.bd-card, .bd-insights, .bd-insight) {
+  background: var(--bo-panel);
+  border: 1px solid var(--bo-border);
+  box-shadow: none;
+  border-radius: 12px;
+}
+.business-overview :where(.bd-kpi, .bd-panel-head) { padding: 20px; }
+.business-overview .bd-kpis { gap: 16px; }
+.business-overview .bd-kpi { min-height: 140px; justify-content: space-between; }
+.business-overview .bd-value { font-size: clamp(24px, 2.2vw, 32px); font-weight: 600; }
+.business-overview .bd-kpi-title { font-size: 13px; }
+.business-overview .bd-note { font-size: 12px; }
+.business-overview .bd-label { text-transform: none; letter-spacing: normal; font-size: 13px; }
+.business-overview .bd-heading { align-items: flex-start; }
+.business-overview .bd-heading h1 { font-size: 26px; }
+.business-overview :where(.bd-button, .bd-tabs, .bd-tabs button, input, select, textarea) {
+  color: var(--bo-ink); background: var(--bo-field); border-color: var(--bo-border);
+}
+.business-overview .bd-tabs button[aria-pressed="true"],
+.business-overview .bd-primary { background: var(--bo-primary); color: var(--bo-ink); }
+.business-overview :where(.bd-link, a) { color: var(--bo-accent); }
+.business-overview :where(button, input, select, a):focus-visible { outline: 2px solid var(--bo-accent); outline-offset: 3px; }
+.business-overview .bd-button:hover:not(:disabled) { border-color: var(--bo-accent); }
+.business-overview :is(.bd-field, .bd-controls) :where(input, select, textarea) { background: var(--bo-field); color: var(--bo-ink); border-color: var(--bo-border); }
+.business-overview .bd-expiry-grid strong { color: inherit; }
+.business-overview .bd-chart-payment { grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr); gap: 16px; align-items: stretch; }
+.business-overview .bd-staff-recent, .business-overview .bd-reorder-expiry { gap: 16px; }
+.business-overview .bd-payments { padding: 20px; }
+.business-overview :where(.bd-table th, .bd-payment, .bd-panel-head) { border-color: var(--bo-border); }
+.business-overview .bd-table th { background: var(--bo-field); color: var(--bo-muted); }
+.business-overview .bd-table td { color: var(--bo-ink); border-color: var(--bo-border); }
+.business-overview .bd-table tr:hover td { background: var(--bo-field); }
+.business-overview .recharts-cartesian-axis-tick text { fill: var(--bo-muted); }
+.business-overview .recharts-cartesian-grid line { stroke: var(--bo-border); }
+.business-overview .recharts-default-tooltip { color: var(--bo-canvas); color-scheme: light; }
+.business-overview :where(.text-slate-900, .text-slate-950, .text-slate-800, .text-slate-700) { color: var(--bo-ink); }
+.business-overview :where(.text-slate-400, .text-slate-500, .text-slate-600) { color: var(--bo-muted); }
+.business-overview :where(.bg-white, .bg-slate-50, .bg-slate-100) { background-color: var(--bo-panel); }
+.business-overview :where(.border-slate-200, .border-slate-100, .border-slate-200\/70) { border-color: var(--bo-border); }
+.daily-business-overview > header { margin-bottom: 20px; }
+.daily-business-overview > .grid > section { padding: 20px; }
+.daily-business-overview :where(button, input, select) { min-height: 36px; }
+@media (min-width: 1600px) {
+  .business-overview .bd-staff-recent { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+}
+@media (max-width: 1100px) {
+  .business-overview { padding: 20px; }
+  .business-overview .bd-chart-payment { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) {
+  .business-overview { padding: 16px; border-radius: 12px; }
+  .business-overview .bd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .business-overview .bd-kpi { padding: 16px; min-height: 140px; }
+  .business-overview .bd-heading { gap: 20px; }
+  .business-overview .bd-heading h1 { font-size: 22px; }
+  .business-overview .bd-panel-head { padding: 16px; flex-wrap: wrap; }
+  .af-workspace .business-overview .bd-card:not(.bd-kpi) { padding: 0; }
+  .business-overview .bo-trend-chart { height: 200px; }
+  .business-overview .bd-controls > label:first-child { flex: 1 0 100%; }
+  .business-overview .bd-controls > label:nth-of-type(2) { flex: 1 1 140px; }
+  .business-overview .bd-controls > button:not([aria-label]) { flex: 1 1 calc(33.333% - 8px); font-size: 11px; }
+  .business-overview :where(.bd-staff-recent, .bd-reorder-expiry) { grid-template-columns: minmax(0, 1fr); }
+  .business-overview :where(button, input, select) { min-height: 44px; }
+  .business-overview :where(input, select) { max-width: 100%; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .business-overview .bd-kpis, .daily-business-overview > .grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .business-overview { color-scheme: light; --bo-canvas: oklch(1 0 0); --bo-panel: oklch(1 0 0); --bo-ink: oklch(0.210084 0.031763 264.665); --bo-muted: oklch(0.372927 0.030620 259.733); --bo-border: oklch(0.871681 0.009339 258.338); --bo-field: oklch(0.984625 0.001706 247.839); --bo-accent: oklch(0.488198 0.217165 264.376); }
+}

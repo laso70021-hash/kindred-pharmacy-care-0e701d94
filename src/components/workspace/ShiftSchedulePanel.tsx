@@ -82,16 +82,15 @@ export function ShiftSchedulePanel({
   const qc = useQueryClient();
   const [view, setView] = useState<ScheduleView>("week");
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [branch, setBranch] = useState(ws.active_branch_id ?? "");
+  const branch = ws.active_branch_id ?? "";
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [busy, setBusy] = useState(false);
-  const availableBranches = useMemo(
-    () => {
-      const allowedIds = workspaceBranchIds(ws);
-      return branches.filter((b) => b.is_active && (allowedIds === null || allowedIds.includes(b.id)));
-    },
-    [branches, ws],
-  );
+  const availableBranches = useMemo(() => {
+    const allowedIds = workspaceBranchIds(ws);
+    return branches.filter(
+      (b) => b.is_active && (allowedIds === null || allowedIds.includes(b.id)),
+    );
+  }, [branches, ws]);
   const clock = useQuery({
     queryKey: ["shift-schedule-clock", ws.id, userId],
     queryFn: () => ShiftScheduleService.serverTime(),
@@ -100,11 +99,6 @@ export function ShiftSchedulePanel({
   useEffect(() => {
     if (clock.data && !anchor) setAnchor(localDateAt(clock.data, defaultTimezone));
   }, [clock.data, anchor, defaultTimezone]);
-  useEffect(() => {
-    if (availableBranches.length === 1 && branch !== availableBranches[0]!.id)
-      setBranch(availableBranches[0]!.id);
-    else if (branch && !availableBranches.some((b) => b.id === branch)) setBranch("");
-  }, [availableBranches, branch]);
   const range = anchor ? scheduleCalendar(anchor, view) : null;
   const schedule = useQuery({
     queryKey: [
@@ -380,21 +374,6 @@ export function ShiftSchedulePanel({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {availableBranches.length > 1 && (
-            <select
-              aria-label="Schedule branch"
-              className={`${inputCls} max-w-52`}
-              value={branch}
-              onChange={(event) => setBranch(event.target.value)}
-            >
-              <option value="">All permitted branches</option>
-              {availableBranches.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          )}
           <div className="flex rounded-lg bg-muted p-1" aria-label="Schedule view">
             {(["week", "month", "list"] as const).map((option) => (
               <button

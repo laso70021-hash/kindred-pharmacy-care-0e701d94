@@ -12,7 +12,10 @@ const service = vi.hoisted(() => ({
   getBatches: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth }));
-vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: service,EntryService:{workspaceProduct:(row:unknown)=>row} }));
+vi.mock("@/lib/pharmacy-service", () => ({
+  WorkspaceService: service,
+  EntryService: { workspaceProduct: (row: unknown) => row },
+}));
 
 const workspace: Workspace = {
   id: "tenant",
@@ -82,7 +85,12 @@ beforeEach(() => {
     { id: "hq", name: "HQ", is_main: true },
     { id: "mikocheni", name: "Mikocheni" },
   ]);
-  service.getProducts.mockImplementation(async (_pid: string, _ids: string[] | null, batches?: () => Promise<WsBatch[]>) => { if (batches) await batches(); return [product]; });
+  service.getProducts.mockImplementation(
+    async (_pid: string, _ids: string[] | null, batches?: () => Promise<WsBatch[]>) => {
+      if (batches) await batches();
+      return [product];
+    },
+  );
   service.getBatches.mockImplementation(async (_pid: string, ids: string[] | null) =>
     [batch("hq", 0), batch("pongwe", 50), batch("mikocheni", 20)].filter(
       (b) => ids === null || ids.includes(b.id),
@@ -132,6 +140,41 @@ describe("branch query lifecycle", () => {
     expect(other.result.current.branch).toBe("mikocheni");
     await waitFor(() => expect(other.result.current.products[0]?.stock).toBe(20));
   });
+  it("updates the current page from the shared top-bar selection and honors an unsaved-work guard", async () => {
+    const { result: page, client, ws } = setup();
+    await waitFor(() => expect(page.current.branch).toBe("hq"));
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const top = renderHook(() => useInventoryScope(ws, false, false), { wrapper });
+    const guard = vi.fn(() => false);
+    const unregister = page.current.registerBranchGuard(guard);
+    act(() => top.result.current.setBranch("pongwe"));
+    expect(guard).toHaveBeenCalledOnce();
+    expect(page.current.branch).toBe("hq");
+    unregister();
+    act(() => top.result.current.setBranch("pongwe"));
+    expect(page.current.branch).toBe("pongwe");
+    expect(page.current.products).toEqual([]);
+    await waitFor(() => expect(page.current.products[0]?.stock).toBe(50));
+    expect(service.getProducts).toHaveBeenLastCalledWith(ws.id, ["pongwe"], expect.any(Function));
+  });
+  it("uses one concrete warehouse on transaction pages after an aggregate view", async () => {
+    const { result, client, ws } = setup();
+    await waitFor(() => expect(result.current.branch).toBe("hq"));
+    act(() => result.current.setBranch(""));
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const top = renderHook(() => useInventoryScope(ws, true, false), { wrapper });
+    const page = renderHook(() => useInventoryScope(ws, true), { wrapper });
+    expect(top.result.current.branch).toBe("hq");
+    expect(page.result.current.branch).toBe("hq");
+    expect(top.result.current.allowAll).toBe(false);
+    act(() => top.result.current.setBranch("mikocheni"));
+    expect(page.result.current.branch).toBe("mikocheni");
+    await waitFor(() => expect(page.result.current.products[0]?.stock).toBe(20));
+  });
   it("permits an owner to explicitly aggregate but denies staff aggregate and unassigned selection", async () => {
     const owner = setup();
     await waitFor(() => expect(owner.result.current.branch).toBe("hq"));
@@ -167,8 +210,8 @@ describe("branch query lifecycle", () => {
   });
 });
 
-it('shares one branch-scoped batch request between product mapping and batch display',async()=>{
-  const {result}=setup();
-  await waitFor(()=>expect(result.current.products).toHaveLength(1));
+it("shares one branch-scoped batch request between product mapping and batch display", async () => {
+  const { result } = setup();
+  await waitFor(() => expect(result.current.products).toHaveLength(1));
   expect(service.getBatches).toHaveBeenCalledTimes(1);
 });

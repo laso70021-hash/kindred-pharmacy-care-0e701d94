@@ -87,7 +87,7 @@ export async function commitBulkImport(context: BulkContext, id: string) {
         // Check the complete tenant identity under the commit lock, even if another
         // branch's product was correctly hidden from this user's review catalog.
         const [conflict] =
-          await tx`select id from public.products where pharmacy_id=${job.pharmacy_id}::uuid and ((${v.barcode}<>'' and barcode=${v.barcode}) or (${v.sku}<>'' and lower(sku)=lower(${v.sku})) or (lower(trim(name))=lower(trim(${v.name})) and coalesce(strength,'')=${v.strength} and coalesce(dosage_form,'')=${v.dosage_form})) limit 1`;
+          await tx`select id from public.products p where pharmacy_id=${job.pharmacy_id}::uuid and merged_into is null and ((${v.barcode}<>'' and barcode=${v.barcode}) or (${v.sku}<>'' and lower(sku)=lower(${v.sku})) or afyadawa_private.product_compatible(to_jsonb(p),${JSON.stringify(v)}::text::jsonb)) limit 1`;
         if (conflict) {
           await tx`update public.bulk_import_rows set errors_json='{"name":"A product already exists outside this review. Ask a business-wide stock manager to match it."}'::jsonb where id=${row.id}::uuid`;
           failed++;

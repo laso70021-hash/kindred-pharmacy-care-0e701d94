@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { autofillInventoryRows, createInventorySkuAllocator, prepareInventoryImport } from '@/lib/inventory-import';
 import { afyadawaBarcode } from '@/lib/entry-model';
 import { productProposalSchema } from '@/lib/covlo-documents';
+import { defaultImportExpiry } from '@/lib/product-import-defaults';
 const proposal=(patch:Record<string,unknown>={})=>productProposalSchema.parse({existing_product_id:null,source_name:'Example medicine',name:'Example medicine',sku:null,generic_name:null,brand_name:null,dosage_form:null,strength:null,unit_of_measurement:null,packaging:null,category_name:null,quantity:null,cost_price:null,selling_price:null,batch_number:null,expiry_date:null,source_refs:['page1:1'],suggested_fields:[],issues:[],...patch});
 describe('Bulk inventory document preparation',()=>{
  it('uses first product words for unique SKUs and fills source-supported details and internal barcodes',()=>{
@@ -9,7 +10,7 @@ describe('Bulk inventory document preparation',()=>{
   const known=[{sku:'MUSCLE',barcode:afyadawaBarcode(()=>0.1)}];
   const codes=vi.fn().mockReturnValueOnce(known[0]!.barcode).mockReturnValueOnce(afyadawaBarcode(()=>0.2)).mockReturnValueOnce(afyadawaBarcode(()=>0.3));
   const result=autofillInventoryRows(originals,known,{},createInventorySkuAllocator([...known,...originals]),codes);
-  expect(result.rows[0]).toMatchObject({sku:'MUSCLE-2',description:'Muscle plus (100)',packaging:'100',cost_price:'750',selling_price:'28',expiry_date:'',quantity:'20',barcode:afyadawaBarcode(()=>0.2)});
+  expect(result.rows[0]).toMatchObject({sku:'MUSCLE-2',description:'Muscle plus (100)',packaging:'100',cost_price:'750',selling_price:'28',expiry_date:defaultImportExpiry(),quantity:'20',barcode:afyadawaBarcode(()=>0.2)});
   expect(result.rows[1]).toMatchObject({sku:'MUSCLE-3',dosage_form:'Gel',packaging:'30g',barcode:'MANUFACTURER-CODE'});
   expect(result.rows[2]).toMatchObject({sku:'FLAGYL',dosage_form:'Tablet',packaging:'100',strength:'',barcode:afyadawaBarcode(()=>0.3)});
   expect(result.evidence.find(change=>change.field==='barcode')?.source).toContain('internal store barcode');
@@ -23,15 +24,16 @@ describe('Bulk inventory document preparation',()=>{
   expect(result.rows[0]).toMatchObject({name:'Muscle plus (100)',brand_name:'Muscle plus (100)',generic_name:'Muscle plus (100)',unit_of_measurement:'Outer',quantity:'20',cost_price:'750',selling_price:'28',expiry_date:'2030-01-01'});
   expect(result.evidence.find(change=>change.field==='generic_name')?.source).toContain('User-requested copy');
   const fixed=autofillInventoryRows([{name:'Flagyl coated tabs (100)',brand_name:'',generic_name:'',cost_price:'18',selling_price:'',expiry_date:''}],[],{},()=> 'AFY-NEW');
-  expect(fixed.rows[0]).toMatchObject({name:'Flagyl coated tabs (100)',brand_name:'Flagyl coated tabs (100)',generic_name:'Flagyl coated tabs (100)',cost_price:'18',selling_price:'',expiry_date:''});
+  expect(fixed.rows[0]).toMatchObject({name:'Flagyl coated tabs (100)',brand_name:'Flagyl coated tabs (100)',generic_name:'Flagyl coated tabs (100)',cost_price:'18',selling_price:'',expiry_date:defaultImportExpiry()});
  });
- it('Fix & Autofill preserves financial and receipt fields, even when blank, while filling verified descriptions',()=>{
+ it('Fix & Autofill preserves prices and receipt fields while defaulting only a blank expiry',()=>{
   const source={name:'Example medicine',sku:'EXISTING',cost_price:'0',selling_price:'',expiry_date:'',quantity:'',batch_number:'B1',description:'Original notes',is_prescription_required:'false'};
   const before=structuredClone(source);
   const result=autofillInventoryRows([source],[{id:'p1',name:'Example medicine',sku:'EXISTING',cost_price:'500',selling_price:'700',expiry_date:'2030-01-01',quantity:'99',generic_name:'Verified generic',description:'Other notes',unit_of_measurement:'tablet',is_prescription_required:'true'}],{},()=> 'NEW');
-  expect(result.rows[0]).toMatchObject({cost_price:'0',selling_price:'',expiry_date:'',quantity:'',batch_number:'B1',description:'Original notes',is_prescription_required:'false',generic_name:'Verified generic',unit_of_measurement:'tablet'});
+  expect(result.rows[0]).toMatchObject({cost_price:'0',selling_price:'',expiry_date:defaultImportExpiry(),quantity:'',batch_number:'B1',description:'Original notes',is_prescription_required:'false',generic_name:'Verified generic',unit_of_measurement:'tablet'});
   expect(source).toEqual(before);
-  expect(result.evidence.some(change=>['cost_price','selling_price','expiry_date','quantity','batch_number','description'].includes(change.field))).toBe(false);
+  expect(result.evidence.some(change=>['cost_price','selling_price','quantity','batch_number','description'].includes(change.field))).toBe(false);
+  expect(result.evidence.find(change=>change.field==='expiry_date')?.source).toContain('import date + 3 years');
  });
  it('fills missing verified fields while preserving source zero, quantities and batch evidence',()=>{
   const source=proposal({sku:'KNOWN',cost_price:0,quantity:4,batch_number:'ACTUAL',expiry_date:'2030-01-01'});
@@ -43,7 +45,7 @@ describe('Bulk inventory document preparation',()=>{
  });
  it('retains unknown receipt and medical attributes, allocating only an internal SKU and configured defaults',()=>{
   const result=prepareInventoryImport([proposal({unit_of_measurement:'BOX'})],[],{},()=> 'AFY-NEW');
-  expect(result.rows[0]).toMatchObject({sku:'AFY-NEW',unit_of_measurement:'box',cost_price:'',selling_price:'',quantity:'',expiry_date:'',batch_number:'',barcode:'',strength:'',is_prescription_required:'',min_stock_level:'0',is_active:'true'});
+  expect(result.rows[0]).toMatchObject({sku:'AFY-NEW',unit_of_measurement:'box',cost_price:'',selling_price:'',quantity:'',expiry_date:defaultImportExpiry(),batch_number:'',barcode:'',strength:'',is_prescription_required:'',min_stock_level:'0',is_active:'true'});
  });
  it('does not select conflicting or ambiguous variants',()=>{
   const result=prepareInventoryImport([proposal({strength:'20 mg'})],[{name:'Example medicine',sku:'EXISTING',strength:'40 mg',selling_price:'300'}],{},vi.fn());

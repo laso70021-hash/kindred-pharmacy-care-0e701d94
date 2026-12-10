@@ -88,3 +88,16 @@ it.each([
  const action=screen.getByRole('button',{name:label});expect(action).toBeEnabled();fireEvent.click(action);
  expect(screen.getByText('Inline shift controls')).toBeInTheDocument();expect(state.capture).not.toHaveBeenCalled();
 });
+it('preserves the supplier retail cart while an incoming sales order occupies checkout',async()=>{
+ const client=new QueryClient();const supplier={...ws,business_type:'supplier' as const};
+ const view=render(<QueryClientProvider client={client}><PosTab ws={supplier}/></QueryClientProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Add Demo RX'}));fireEvent.click(screen.getByRole('button',{name:'Exact'}));
+ view.rerender(<QueryClientProvider client={client}><PosTab ws={supplier} checkoutOverride={<section aria-label="Incoming order checkout">Incoming order: 3 units</section>}/></QueryClientProvider>);
+ expect(screen.getByRole('region',{name:'Incoming order checkout'})).toBeVisible();expect(screen.getByRole('button',{name:'Add Demo RX'})).toBeVisible();
+ fireEvent.keyDown(window,{key:'F9'});expect(state.capture).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Add Demo RX'}));
+ view.rerender(<QueryClientProvider client={client}><PosTab ws={supplier}/></QueryClientProvider>);
+ const charge=screen.getByRole('button',{name:/Charge TZS 1,000/});expect(charge).toBeEnabled();fireEvent.click(charge);
+ await waitFor(()=>expect(state.capture).toHaveBeenCalledTimes(1));expect(state.capture).toHaveBeenCalledWith(expect.objectContaining({payload:expect.objectContaining({items:[expect.objectContaining({product_id:'rx',quantity:1})]})}));
+ client.clear();
+});

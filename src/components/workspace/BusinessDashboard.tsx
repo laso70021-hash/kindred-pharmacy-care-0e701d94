@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bar,
   BarChart,
@@ -46,11 +46,13 @@ import { hasPermission } from "@/lib/access";
 import { formatNumber } from "@/lib/utils";
 import { toCsv } from "@/lib/analytics";
 import { compactAxis } from "@/lib/admin-overview";
+import {SupplierPurchasingOverview} from './SupplierPurchasingOverview';
+import {SupplierOrderInbox} from './SupplierOrderInbox';
 import { Temporal } from "@js-temporal/polyfill";
-import { InventoryBranchSelect } from "./InventoryBranchSelect";
 import { DashboardAIInsights } from "./DashboardAIInsights";
 import { Modal, errorText } from "./ws-ui";
 import "./business-dashboard.css";
+import "./business-overview.css";
 
 const subscribe = () => () => {};
 const money = (n: number) => `TZS ${formatNumber(Math.round(n))}`;
@@ -148,7 +150,9 @@ export function BusinessDashboard({
     () => true,
     () => false,
   );
-  const scope = useInventoryScope(ws);
+  const scope = useInventoryScope(ws, false, true, 15_000);
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
   const [day, setDay] = useState<string | null>(null);
   const [span, setSpan] = useState<DashboardSpan>("day");
   const [payment, setPayment] = useState<DailyPayment | null>(null);
@@ -164,7 +168,7 @@ export function BusinessDashboard({
   const clock = useQuery({
     queryKey: ["business-dashboard-clock", ...identity],
     queryFn: () => BusinessHoursService.load(ws.id),
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
   });
   const periods = useMemo(
     () => (clock.data ? businessDashboardPeriods(clock.data, day, span) : null),
@@ -182,7 +186,8 @@ export function BusinessDashboard({
         periods!.current,
       ),
     enabled: scope.ready && !!periods,
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: 'always',
     retry: false,
   });
   const previous = useQuery({
@@ -201,6 +206,7 @@ export function BusinessDashboard({
         periods!.previous,
       ),
     enabled: scope.ready && !!periods && policy.sales,
+    refetchInterval: 15_000,
     retry: false,
   });
   const demand = useQuery({
@@ -214,6 +220,7 @@ export function BusinessDashboard({
       DailyDashboardService.load(ws, userId, scope.branch || null, scope.queryIds, periods!.demand),
     enabled: scope.ready && !!periods && policy.sales && policy.inventory,
     staleTime: 60_000,
+    refetchInterval: 15_000,
     retry: false,
   });
   const shifts = useShiftState(ws.id, userId, scope.branch || null);
@@ -252,13 +259,31 @@ export function BusinessDashboard({
     queryFn: () => ProcurementService.snapshot(ws.id, scope.branch || null),
     enabled: purchasesAllowed,
     staleTime: 30_000,
+    refetchInterval: 15_000,
   });
   const purchaseOrders = useQuery({
     queryKey: ["wholesale", "dashboard-purchases", ...identity],
     queryFn: () => WholesaleService.orders(ws.id, "buyer", scope.branch || null),
     enabled: purchasesAllowed,
     staleTime: 30_000,
+    refetchInterval: 15_000,
   });
+  const refreshAnalytics = async () => {
+    if (refreshing || !scope.ready || !periods) return;
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([
+        clock.refetch(), current.refetch(),
+        ...(policy.sales ? [previous.refetch()] : []),
+        ...(policy.sales && policy.inventory ? [demand.refetch()] : []),
+        ...(purchasesAllowed ? [commitments.refetch(), purchaseOrders.refetch()] : []),
+        qc.invalidateQueries({queryKey:scope.key('products',scope.branch),exact:true}),
+        qc.invalidateQueries({queryKey:scope.key('batches',scope.branch),exact:true}),
+        qc.invalidateQueries({queryKey:scope.key('supplier-purchasing',scope.branch),exact:true}),
+        qc.invalidateQueries({queryKey:['wholesale','dashboard-incoming',ws.id]}),
+      ]);
+    } finally { setRefreshing(false); }
+  };
   const reorders = dashboardReorders(
     products,
     demand.data?.sales ?? [],
@@ -381,8 +406,8 @@ export function BusinessDashboard({
         : "Loading…";
   if (!periods)
     return (
-      <div className="business-dashboard">
-        <h1>{supplier ? "Supplier Dashboard" : "Pharmacy Dashboard"}</h1>
+      <div className="business-dashboard business-overview">
+        <h1>{supplier ? "Supplier Overview" : "Pharmacy Overview"}</h1>
         <p role={clock.isError ? "alert" : "status"}>
           {clock.isError ? errorText(clock.error) : "Loading business reporting clock…"}
         </p>
@@ -394,10 +419,10 @@ export function BusinessDashboard({
       </div>
     );
   return (
-    <div className="business-dashboard" data-testid="business-dashboard">
+    <div className="business-dashboard business-overview" data-testid="business-dashboard">
       <header className="bd-heading">
         <div>
-          <h1>{supplier ? "Supplier Dashboard" : "Pharmacy Dashboard"}</h1>
+          <h1>{supplier ? "Supplier Overview" : "Pharmacy Overview"}</h1>
           <p className="bd-sub">
             {ws.name} ·{" "}
             {periods.from === periods.to
@@ -414,15 +439,6 @@ export function BusinessDashboard({
           </p>
         </div>
         <div className="bd-controls">
-          <label>
-            {supplier ? "Warehouse" : "Branch"}
-            <InventoryBranchSelect
-              branches={scope.branches}
-              value={scope.branch}
-              onChange={scope.setBranch}
-              allowAll={scope.allowAll}
-            />
-          </label>
           <label>
             Period
             <div className="bd-tabs">
@@ -451,6 +467,9 @@ export function BusinessDashboard({
           <button className="bd-button" onClick={() => setDay(null)}>
             Today
           </button>
+          <button className="bd-button" disabled={refreshing || !scope.ready} onClick={() => void refreshAnalytics()}>
+            {refreshing ? 'Refreshing analytics…' : 'Refresh analytics'}
+          </button>
           <button
             className="bd-button"
             disabled={!current.isSuccess || !actualSales}
@@ -475,6 +494,10 @@ export function BusinessDashboard({
           </button>
         </div>
       </header>
+      <p className="bd-sub" aria-live="polite">
+        Sales and stock refresh every 15 seconds while this page is open.
+        {current.isSuccess && current.dataUpdatedAt > 0 && <> Last successful activity refresh: {new Date(current.dataUpdatedAt).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.</>}
+      </p>
       {(current.isError || scope.error || demand.isError) && (
         <p role="alert" className="bd-warning">
           {current.isError ? `Activity: ${errorText(current.error)} ` : ""}
@@ -503,7 +526,7 @@ export function BusinessDashboard({
           )}
         </p>
       )}
-      <div>
+      <div className="bo-summary">
         <p className="bd-label">Sales & profitability</p>
         <div className="bd-kpis">
           <Kpi
@@ -585,59 +608,6 @@ export function BusinessDashboard({
           />
         </div>
       </div>
-      {policy.inventory && (
-        <div>
-          <p className="bd-label">Inventory health & compliance</p>
-          <div className="bd-kpis">
-            <Kpi
-              title="Stock value (at cost)"
-              value={costVisible ? stockNumber(stockValue, true) : "Restricted"}
-              note={`${inventoryReady ? formatNumber(products.length) : "…"} stocked active SKUs · current usable batches`}
-              onClick={() => go("inventory")}
-            />
-            <Kpi
-              title="Out of stock"
-              value={stockNumber(out.length)}
-              badge="Act now"
-              tone="bd-pill-red"
-              note="Current assigned inventory; expired stock excluded"
-              onClick={() => go(supplier ? "availability" : "stock-alerts")}
-            />
-            <Kpi
-              title="Below reorder level"
-              value={stockNumber(low.length)}
-              badge="Reorder"
-              tone="bd-pill-amber"
-              note="Current available stock at or below minimum"
-              onClick={allowed("purchase-orders") ? () => createPurchase() : () => go("inventory")}
-            />
-            <Kpi
-              title="Expiring ≤ 90 days"
-              value={
-                costVisible
-                  ? stockNumber(
-                      nearest.reduce((n, b) => n + b.quantity * b.cost_per_unit, 0),
-                      true,
-                    )
-                  : stockNumber(nearest.length)
-              }
-              badge={`${inventoryReady ? expiries[0]!.batches : "…"} expired`}
-              note={`${inventoryReady ? nearest.length : "…"} batches at risk · current stock snapshot`}
-              onClick={() => go(supplier ? "inventory" : "stock-alerts:expiry")}
-            />
-          </div>
-        </div>
-      )}
-      <DashboardAIInsights
-        ready={scope.ready && current.isSuccess}
-        ws={ws}
-        userId={userId}
-        branch={scope.branch}
-        day={periods.anchor}
-        span={span}
-        allowedTabs={allowedTabs}
-        onNavigate={onNavigate}
-      />
       {actualSales && (
         <>
           <div className="bd-chart-payment">
@@ -653,7 +623,7 @@ export function BusinessDashboard({
                 </button>
               }
             >
-              <div className="h-[250px] p-4">
+              <div className="bo-trend-chart h-[250px] p-4">
                 {mounted && chart.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chart} margin={{ top: 8, right: 5, bottom: 0, left: 0 }}>
@@ -832,6 +802,61 @@ export function BusinessDashboard({
           </Panel>
         </>
       )}
+      {supplier&&allowed('orders')&&<SupplierOrderInbox ws={ws} onOpen={()=>go('orders')}/>}
+      {supplier&&<SupplierPurchasingOverview ws={ws} start={periods.current.start} end={periods.current.end} from={periods.from} to={periods.to} onNavigate={go}/>}
+      {policy.inventory && (
+        <div>
+          <p className="bd-label">Inventory health & compliance</p>
+          <div className="bd-kpis">
+            <Kpi
+              title="Stock value (at cost)"
+              value={costVisible ? stockNumber(stockValue, true) : "Restricted"}
+              note={`${inventoryReady ? formatNumber(products.length) : "…"} stocked active SKUs · current usable batches`}
+              onClick={() => go("inventory")}
+            />
+            <Kpi
+              title="Out of stock"
+              value={stockNumber(out.length)}
+              badge="Act now"
+              tone="bd-pill-red"
+              note="Current assigned inventory; expired stock excluded"
+              onClick={() => go(supplier ? "availability" : "stock-alerts")}
+            />
+            <Kpi
+              title="Below reorder level"
+              value={stockNumber(low.length)}
+              badge="Reorder"
+              tone="bd-pill-amber"
+              note="Current available stock at or below minimum"
+              onClick={allowed("purchase-orders") ? () => createPurchase() : () => go("inventory")}
+            />
+            <Kpi
+              title="Expiring ≤ 90 days"
+              value={
+                costVisible
+                  ? stockNumber(
+                      nearest.reduce((n, b) => n + b.quantity * b.cost_per_unit, 0),
+                      true,
+                    )
+                  : stockNumber(nearest.length)
+              }
+              badge={`${inventoryReady ? expiries[0]!.batches : "…"} expired`}
+              note={`${inventoryReady ? nearest.length : "…"} batches at risk · current stock snapshot`}
+              onClick={() => go(supplier ? "inventory" : "stock-alerts:expiry")}
+            />
+          </div>
+        </div>
+      )}
+      <DashboardAIInsights
+        ready={scope.ready && current.isSuccess}
+        ws={ws}
+        userId={userId}
+        branch={scope.branch}
+        day={periods.anchor}
+        span={span}
+        allowedTabs={allowedTabs}
+        onNavigate={onNavigate}
+      />
       {policy.inventory && (
         <div className="bd-reorder-expiry">
           <Panel

@@ -1,6 +1,8 @@
 import { afyadawaBarcode, ENTRY_MODELS, type EntryReferences, type EntryRow } from "./entry-model";
-import { normalizeImportValue } from "./import-normalize";
+import { normalizeImportValue, normalizeProductUnit } from "./import-normalize";
 import { normalizedProductName, type ProductProposal } from "./covlo-documents";
+import { completeProductImportRows } from "./product-import-defaults";
+import { sameProductIdentity, productIdentityText } from './product-identity';
 
 export type ImportEvidence = {
   row: number;
@@ -47,6 +49,7 @@ export function prepareInventoryImport(
   existing: EntryRow[],
   refs: EntryReferences,
   newSku: (name?: string) => string,
+  importedAt = new Date(),
 ) {
   const evidence: ImportEvidence[] = [];
   const warnings: string[] = [];
@@ -65,27 +68,8 @@ export function prepareInventoryImport(
           : "";
     }
     row["name"] ||= p.source_name.trim();
-    const sourceUnit = row["unit_of_measurement"] ?? "";
-    const units: Record<string, string> = {
-      bot: "bottle",
-      btl: "bottle",
-      bottles: "bottle",
-      pcs: "piece",
-      pc: "piece",
-      pieces: "piece",
-      tabs: "tablet",
-      tab: "tablet",
-      tablets: "tablet",
-      caps: "capsule",
-      cap: "capsule",
-      capsules: "capsule",
-      boxes: "box",
-    };
-    const unit =
-      units[sourceUnit.toLowerCase()] ??
-      ENTRY_MODELS.products.fields
-        .find((f) => f.key === "unit_of_measurement")
-        ?.options?.find((v) => v.toLowerCase() === sourceUnit.toLowerCase());
+    const sourceUnit = p.unit_of_measurement?.trim() ?? "";
+    const unit = normalizeProductUnit(sourceUnit);
     if (unit && unit !== sourceUnit) {
       row["unit_of_measurement"] = unit;
       evidence.push({
@@ -96,19 +80,13 @@ export function prepareInventoryImport(
         source: "Canonical unit wording; no quantity or package conversion",
       });
     }
+    if (!row["dosage_form"] && sourceUnit && ['tablet', 'capsule'].includes(row['unit_of_measurement'] ?? ''))
+      row['dosage_form'] = sourceUnit;
     const matches = existing.filter((product) =>
-      p.sku
-        ? product["sku"]?.trim().toLowerCase() === p.sku.trim().toLowerCase()
-        : normalizedProductName(product["name"] ?? "") === normalizedProductName(row["name"] ?? ""),
+      (product["sku"]?.trim().toLowerCase() === p.sku?.trim().toLowerCase() && !!p.sku)
+        || productIdentityText(product['name']) === productIdentityText(row['name']) || sameProductIdentity(product,row),
     );
-    const compatible = matches.filter((product) =>
-      ["strength", "dosage_form", "packaging", "unit_of_measurement"].every(
-        (k) =>
-          !row[k] ||
-          !product[k] ||
-          normalizedProductName(row[k]) === normalizedProductName(product[k]),
-      ),
-    );
+    const compatible = matches.filter((product) => ['strength','dosage_form','packaging','unit_of_measurement'].every(field => !row[field] || !product[field] || productIdentityText(row[field])===productIdentityText(product[field])));
     const set = (field: string, value: string, source: string) => {
       const original = row[field] ?? "";
       if (!value || original === value) return;
@@ -118,7 +96,7 @@ export function prepareInventoryImport(
     if (compatible.length === 1) {
       const product = compatible[0]!;
       for (const field of identityFields)
-        if (!row[field] || field === "name")
+        if (!row[field] || field === "name" || field === "sku")
           set(field, product[field] ?? "", `Inventory ${product["id"] ?? product["sku"]}`);
       for (const field of ["cost_price", "selling_price", "min_stock_level", "is_active"])
         if (!row[field])
@@ -166,13 +144,21 @@ export function prepareInventoryImport(
             "User-requested copy of original product name; not a verified pharmaceutical identity",
           );
     }
+    const completed = completeProductImportRows([row], importedAt)[0]!;
+    for (const [field, value] of Object.entries(completed))
+      if (value !== row[field]) evidence.push({
+        row: index + 2, field, original: row[field] ?? '', value,
+        source: field === 'expiry_date'
+          ? 'User-configured default: import date + 3 years; not a manufacturer-verified expiry'
+          : 'Original product wording copied into an empty display field',
+      });
     // Prescription status must be verified rather than inheriting a false spreadsheet default.
-    return row;
+    return completed;
   });
   return { rows, evidence, warnings };
 }
 
-/** The Fix button never changes financial, stock or expiry values, including blank values. */
+/** The Fix button preserves prices and stock; only missing expiry dates receive the requested default. */
 export function autofillInventoryRows(
   originals: EntryRow[],
   existing: EntryRow[],
@@ -208,7 +194,6 @@ export function autofillInventoryRows(
   const protectedFields = new Set([
     "cost_price",
     "selling_price",
-    "expiry_date",
     "quantity",
     "batch_number",
   ]);

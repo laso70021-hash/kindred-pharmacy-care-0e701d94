@@ -6,9 +6,11 @@ import { createPrimaryPermissions } from "./primary-permissions.server";
 import { nativeStaffInvitations } from "./native-staff-invitations.server";
 import { sendAppEmail } from "./cloudhike-email.server";
 import { nativeAccounts } from "./native-accounts.server";
-import { primaryConnectionParameters } from "./primary-database-options";
+import { primaryConnectionParameters, isProductionNodeRuntime } from "./primary-database-options";
 import { createCloudhikeGoogle } from "./cloudhike-google.server";
 import { configuredAuthOrigin } from "./auth-origin.server";
+import { BUSINESS_DOMAIN, businessHostSlug } from './business-domain';
+import { businessDomains } from './business-domain.server';
 
 // Vite reloads server modules while editing; retain bounded pools rather than
 // opening another set of database connections on every hot reload.
@@ -22,7 +24,14 @@ export function primaryRuntime(request: Request) {
   const requestUrl = new URL(request.url);
   // A Host header alone cannot select preview. Both the configured database and
   // origin must be loopback, and the preview database has a fixed isolated name.
-  const origin = configuredAuthOrigin(process.env["CLOUDHIKE_AUTH_ORIGIN"], requestUrl);
+  const configured = process.env["CLOUDHIKE_AUTH_ORIGIN"];
+  let canonicalHost='';try{canonicalHost=new URL(configured??'').hostname}catch{/* The origin validator supplies the safe configuration error. */}
+  const businessDomain = process.env['CLOUDHIKE_BUSINESS_DOMAIN'] ||
+    ([BUSINESS_DOMAIN,'www.'+BUSINESS_DOMAIN].includes(canonicalHost) ? BUSINESS_DOMAIN : undefined);
+  const businessDomainsEnabled=process.env['CLOUDHIKE_BUSINESS_DOMAINS_ENABLED']==='1'&&!!businessDomain&&[businessDomain,'www.'+businessDomain].includes(canonicalHost);
+  configuredAuthOrigin(configured, requestUrl, businessDomainsEnabled?businessDomain:undefined);
+  const origin = new URL(configured!.trim()).origin;
+  const businessSlug = businessDomain ? businessHostSlug(requestUrl.hostname,businessDomain) : null;
   if (preview && development) throw new CloudhikeAuthError(503, "AMBIGUOUS_AUTH_ENVIRONMENT");
   const dbUrl = development
     ? process.env["CLOUDHIKE_DEVELOPMENT_DATABASE_URL"]
@@ -33,13 +42,13 @@ export function primaryRuntime(request: Request) {
   const target = new URL(dbUrl);
   if (
     development &&
-    (process.env["NODE_ENV"] === "production" ||
+    (isProductionNodeRuntime() ||
       !["127.0.0.1", "localhost"].includes(requestUrl.hostname))
   )
     throw new CloudhikeAuthError(503, "DEVELOPMENT_LOCALHOST_ONLY");
   if (
     preview &&
-    (process.env["NODE_ENV"] === "production" ||
+    (isProductionNodeRuntime() ||
       !["127.0.0.1", "localhost"].includes(requestUrl.hostname) ||
       !["127.0.0.1", "localhost"].includes(target.hostname) ||
       target.pathname !== "/afyadawa_auth_preview")
@@ -104,11 +113,19 @@ export function primaryRuntime(request: Request) {
       (preview || development ? gate["mode"] === "preparing" : gate["mode"] === "active")
     );
   };
+  const sessions=createPrimarySessions({ db: authDb, project, identityKey, lookupKey, isActive });
+  const businesses=businessDomainsEnabled&&businessDomain?businessDomains(db,businessDomain):null;
   return {
     preview,
+    origin,businessDomain,businessSlug,businesses,businessDomainsEnabled,
+    ensureBusinessHost: async()=>businessSlug?businesses!.resolve(businessSlug):null,
     db,
     isActive,
-    sessions: createPrimarySessions({ db: authDb, project, identityKey, lookupKey, isActive }),
+    sessions: {...sessions,async authenticate(...args: Parameters<typeof sessions.authenticate>){
+      const actor=await sessions.authenticate(...args);
+      if(businessSlug)await businesses!.authorize(actor,businessSlug);
+      return actor;
+    }},
     permissions: createPrimaryPermissions(authDb),
     accounts: nativeAccounts({ db, project, identityKey, lookupKey, origin, send: sendAppEmail }),
     staffInvitations: () =>

@@ -1,10 +1,12 @@
 import { isShiftReportPath } from '@/lib/shift-report-link';
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { cloudhike } from "@/lib/cloudhike-browser-client";
 import { useAuth } from "@/hooks/useAuth";
 import { RegistrationWizard, type AccountFields } from "@/components/registration/RegistrationWizard";
+import { businessHostSlug } from '@/lib/business-domain';
+import { openBusinessWorkspace } from '@/lib/cloudhike-browser-client';
 import type { RegistrationInput } from "@/lib/pharmacy-types";
 import { BRAND } from "@/lib/brand";
 import { WorkspaceService } from "@/lib/pharmacy-service";
@@ -25,11 +27,15 @@ export const Route = createFileRoute("/auth")({
     ...(search["mode"] === "signup" ? { mode: "signup" as const } : {}),
     ...(typeof search["plan"] === "string" ? { plan: search["plan"] } : {}),
     ...(typeof search["invite"] === "string" ? { invite: search["invite"] } : {}),
+    ...(typeof search['workspace']==='string'&&/^[a-z0-9-]{1,63}$/.test(search['workspace'])?{workspace:search['workspace']} : {}),
+    ...(typeof search['business_state']==='string'&&/^[A-Za-z0-9_-]{43}$/.test(search['business_state'])?{business_state:search['business_state']} : {}),
   }),
   component: AuthPage,
 });
 
 interface AuthSearch {
+  business_state?:string;
+  workspace?: string;
   mode?: "signup";
   plan?: string;
   invite?: string;
@@ -62,6 +68,7 @@ export function AuthPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const businessRedirecting=useRef(false);
 
   // Once signed in (and roles are loaded), send admins to the admin dashboard and everyone else to their account.
   useEffect(() => {
@@ -71,14 +78,25 @@ export function AuthPage() {
         if(data?.password_required){void navigate({to:'/set-password',replace:true});return;}
         const reportPath=sessionStorage.getItem('afyadawa-shift-return');
         if(reportPath&&isShiftReportPath(reportPath)){sessionStorage.removeItem('afyadawa-shift-return');window.location.assign(reportPath);return;}
-        if(isSuperAdmin){void navigate({to:'/admin',replace:true});return;}
-        void WorkspaceService.listWorkspaces(user.id,false).then((list)=>{
-          const ws=landingWorkspace(list);
+        const hostSlug=businessHostSlug(window.location.hostname);
+        const requested=search.workspace||sessionStorage.getItem('afyadawa-business-return');
+        if(isSuperAdmin&&!hostSlug){void navigate({to:'/admin',replace:true});return;}
+        void WorkspaceService.listWorkspaces(user.id,isSuperAdmin).then(async(list)=>{
+          const ws=hostSlug?list.find(w=>w.business_subdomain===hostSlug):requested?list.find(w=>w.business_subdomain===requested):landingWorkspace(list);
+          if(!hostSlug&&ws?.business_subdomain&&(window.location.hostname==='afyadawa.co.tz'||window.location.hostname==='www.afyadawa.co.tz')){
+            if(businessRedirecting.current)return;
+            businessRedirecting.current=true;
+            sessionStorage.removeItem('afyadawa-business-return');
+            const binding=search.business_state||sessionStorage.getItem('afyadawa-business-state:'+ws.business_subdomain)||undefined;
+            sessionStorage.removeItem('afyadawa-business-state:'+ws.business_subdomain);
+            try{await openBusinessWorkspace(ws.business_subdomain,binding)}catch(error){businessRedirecting.current=false;throw error}return;
+          }
           void (ws?navigate({to:'/pharmacy',search:{id:ws.id},replace:true}):navigate({to:'/account',replace:true}));
         }).catch(()=>void navigate({to:'/account',replace:true}));
       });
     }
-  }, [isLoading, user, isSuperAdmin, navigate]);
+  }, [isLoading, user, isSuperAdmin, navigate,search.workspace,search.business_state]);
+  useEffect(()=>{if(search.workspace){sessionStorage.setItem('afyadawa-business-return',search.workspace);if(search.business_state)sessionStorage.setItem('afyadawa-business-state:'+search.workspace,search.business_state)}},[search.workspace,search.business_state]);
 
   const handleRegister = async ({ registration, account }: { registration: RegistrationInput; account: AccountFields }) => {
     setBusy(true);
@@ -148,6 +166,17 @@ export function AuthPage() {
   };
 
   const handleOAuth = async (provider: "google") => {
+    if(businessHostSlug(window.location.hostname)){
+      try{
+        const response=await fetch('/api/cloudhike-auth?business_context=1',{cache:'no-store'});
+        if(!response.ok)throw new Error('This business address is unavailable.');
+        const context=await response.json();
+        const destination=new URL('/auth',context.origin);
+        if(!['https://afyadawa.co.tz','https://www.afyadawa.co.tz'].includes(destination.origin))throw new Error('Invalid sign-in destination.');
+        destination.searchParams.set('workspace',context.slug);window.location.assign(destination.href);
+      }catch(error){toast.error(error instanceof Error?error.message:'Could not open sign-in.');}
+      return;
+    }
     const result = await cloudhike.auth.signInWithOAuth({
       provider,
       options: { redirectTo: window.location.origin + "/auth" },
@@ -161,7 +190,7 @@ export function AuthPage() {
   const heading = mode === "signin" ? "Sign In to Afyadawa" : mode === "signup" ? "Register your business" : mode === "staff" ? "Join your pharmacy team" : "Reset your password";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50/60 via-white to-slate-50 flex items-center justify-center p-4 font-sans">
+    <div className="af-auth min-h-screen bg-gradient-to-b from-blue-50/60 via-white to-slate-50 flex items-center justify-center p-4 font-sans">
       <div className={`bg-white rounded-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-5 ${mode === "signup" ? "max-w-2xl" : "max-w-md"}`}>
         <Link to="/" className="flex items-center">
           <img src={BRAND.logoUrl} alt="Afyadawa" className="h-11 w-auto" />
@@ -234,7 +263,7 @@ export function AuthPage() {
           {mode === "signin" ? (
             <>
               New to Afyadawa?{" "}
-              <button onClick={() => setMode("signup")} className="text-blue-600 font-semibold hover:underline">Register your pharmacy or supplier business</button>
+              <button onClick={() => setMode("signup")} className="text-blue-600 font-semibold hover:underline">Register your business</button>
             </>
           ) : mode === "signup" || mode === "staff" ? (
             <>

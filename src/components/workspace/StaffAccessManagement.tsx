@@ -18,6 +18,10 @@ const permissionLabel = (code: string) => {
     "staff.permissions": "Manage permission profiles",
     "branches.all": "View all branches",
     "sales.pos": "Access point of sale",
+    "sales.create": "Create sales / wholesale orders",
+    "sales.payments": "Record or confirm customer payments",
+    "procurement.manage": "Manage purchase / customer orders",
+    "procurement.receive": "Receive purchased goods into inventory",
     "ai.use": "Use specialized AI tools (basic Covlo is included)",
   };
   return labels[code] ?? `${words(action ?? "view")} ${words(group ?? "access")}`;
@@ -75,7 +79,7 @@ export function StaffAccessManagement({
       (await AccessService.permissionCodes()).filter(
         (p) =>
           ws.business_type !== "supplier" ||
-          (!p.startsWith("sales.") && !p.startsWith("prescriptions.")),
+          !p.startsWith("prescriptions."),
       ),
   });
   const canEdit = hasPermission(ws, "staff.permissions", null, true);
@@ -120,6 +124,7 @@ export function StaffAccessManagement({
             <p className="text-xs text-slate-500 mt-1">
               Choose each person's permissions and branches. Database access changes immediately.
             </p>
+            {ws.business_type==='supplier'&&<p className="text-xs text-slate-500 mt-2">Assign levels by capability: POS checkout, create wholesale orders, confirm payments, receive stock, and manage staff are separate permissions. Confirming incoming payments also requires business-wide finance review. Delegated managers cannot grant access they do not hold.</p>}
           </div>
           {canEdit && (
             <button

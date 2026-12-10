@@ -14,8 +14,17 @@ const snapshot={server_time:'2026-11-28T06:00:00Z',mine:null,rules:DEFAULT_SHIFT
 afterEach(cleanup);
 it('shows simultaneous employees, empty branches and recorded next handovers',()=>{
  const client=new QueryClient();render(<QueryClientProvider client={client}><ShiftTeamPanel snapshot={snapshot} now={Date.parse(snapshot.server_time)} pharmacyId="p" onReport={()=>{}}/></QueryClientProvider>);
- expect(screen.getByText('Employee One')).toBeInTheDocument();expect(screen.getByText('Employee Two')).toBeInTheDocument();expect(screen.getAllByText('Empty branch')).toHaveLength(2);expect(screen.getByText('Next handover: Incoming employee')).toBeInTheDocument();
+ expect(screen.getByText('Employee One')).toBeInTheDocument();expect(screen.getByText('Employee Two')).toBeInTheDocument();expect(screen.getAllByText('Empty branch')).toHaveLength(1);expect(screen.getByText('Next handover: Incoming employee')).toBeInTheDocument();
  fireEvent.change(screen.getByLabelText('Filter shift employee'),{target:{value:'Employee Two'}});expect(screen.queryByText('Employee One')).not.toBeInTheDocument();
+});
+it('updates the team view when the top-bar branch changes without adding another selector',()=>{
+ const client=new QueryClient();
+ const page=render(<QueryClientProvider client={client}><ShiftTeamPanel branchId="b" snapshot={snapshot} now={Date.parse(snapshot.server_time)} pharmacyId="p" onReport={()=>{}}/></QueryClientProvider>);
+ expect(screen.getByText('Employee One')).toBeInTheDocument();
+ expect(screen.queryByLabelText('Filter shift branch')).not.toBeInTheDocument();
+ page.rerender(<QueryClientProvider client={client}><ShiftTeamPanel branchId="empty" snapshot={snapshot} now={Date.parse(snapshot.server_time)} pharmacyId="p" onReport={()=>{}}/></QueryClientProvider>);
+ expect(screen.queryByText('Employee One')).not.toBeInTheDocument();
+ expect(screen.getByText('Empty branch')).toBeInTheDocument();
 });
 it('offers all three logout choices and only signs out after explicit choice',()=>{
  const leave=vi.fn();const cancel=vi.fn();render(<ShiftSignOutPrompt shift={base} ws={{id:'p'} as Workspace} error={null} onSignOut={leave} onCancel={cancel}/>);

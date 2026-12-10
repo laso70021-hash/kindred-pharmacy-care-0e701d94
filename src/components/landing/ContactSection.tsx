@@ -16,7 +16,7 @@ const input = 'w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text
 
 export default function ContactSection() {
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<"accepted" | "saved" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -27,12 +27,15 @@ export default function ContactSection() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the form'); return; }
     setError(null); setSending(true);
     const v = parsed.data;
-    let failed = false;
-    try { await submitContact({ data: { ...v, phone: v.phone || null, business_name: v.business_name || null } }); }
-    catch { failed = true; }
-    setSending(false);
-    if (failed) { setError('Could not send your message. Please call or email us.'); return; }
-    form.reset(); setSent(true);
+    try {
+      const result = await submitContact({ data: { ...v, phone: v.phone || null, business_name: v.business_name || null } });
+      form.reset();
+      setSent(result.emailsAccepted ? "accepted" : "saved");
+    } catch {
+      setError("We couldn’t confirm receipt of your message. Please call or email our team.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -51,9 +54,9 @@ export default function ContactSection() {
           {sent ? (
             <div className="text-center py-12 space-y-3">
               <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-              <h3 className="text-xl font-bold text-slate-900">Message sent</h3>
-              <p className="text-sm text-slate-600">Thank you — our team will contact you soon.</p>
-              <button onClick={() => setSent(false)} className="text-sm font-semibold text-blue-600 hover:underline">Send another message</button>
+              <h3 className="text-xl font-bold text-slate-900">Message received</h3>
+              <p className="text-sm text-slate-600">{sent === "accepted" ? "Thank you. Our team will contact you soon." : "Your message was saved. Email delivery could not be confirmed. For urgent enquiries, please call our team."}</p>
+              <button onClick={() => setSent(null)} className="text-sm font-semibold text-blue-600 hover:underline">Send another message</button>
             </div>
           ) : (
             <form onSubmit={onSubmit} className="grid sm:grid-cols-2 gap-4">

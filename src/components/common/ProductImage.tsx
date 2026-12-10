@@ -46,11 +46,13 @@ export function ProductImage({
   src,
   className = "w-full h-full",
   showCredit = true,
+  discover = true,
 }: {
   product: ImageIdentity;
   src?: string | null | undefined;
   className?: string;
   showCredit?: boolean;
+  discover?: boolean;
 }) {
   const detect = useServerFn(detectPublicProductImages);
   const host = useRef<HTMLSpanElement>(null);
@@ -86,12 +88,12 @@ export function ProductImage({
       if (result?.error) throw new Error(result.error);
       return result?.image ?? null;
     },
-    enabled: visible && !src && product.name.trim().length >= 2,
+    enabled: discover && visible && !src && product.name.trim().length >= 2,
     staleTime: 86400000,
     gcTime: 86400000,
     retry: false,
   });
-  const candidate = src || lookup.data?.url;
+  const candidate = src || (discover ? lookup.data?.url : undefined);
   const isDefault = !candidate || candidate === failed;
   const image = isDefault ? null : candidate;
   return (
@@ -100,9 +102,9 @@ export function ProductImage({
       className={`${className} relative block`}
       title={isDefault ? "No product photo" : undefined}
     >
-      {image && <img
-        src={image}
-        alt={product.name}
+      {<img
+        src={image || "/images/default-medicine.jpg"}
+        alt={isDefault ? `Default product image for ${product.name}` : product.name}
         className="w-full h-full object-contain"
         loading="lazy"
         referrerPolicy="no-referrer"

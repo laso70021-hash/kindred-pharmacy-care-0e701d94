@@ -4,6 +4,8 @@ import { NativeAccountError } from "./native-accounts.server";
 import { ZodError } from "zod";
 import { primaryAuthMessage } from "./primary-auth-messages";
 import { AuthOriginError } from "./auth-origin.server";
+import {randomBytes} from 'node:crypto';
+import {secretEqual} from './primary-session.server';
 
 const SESSION = "afyadawa_primary_session",
   OAUTH = "afyadawa_google_binding";
@@ -56,7 +58,10 @@ export async function handlePrimaryAuth(request: Request) {
   const path = new URL(request.url).pathname;
   try {
     const runtime = primaryRuntime(request);
+    await runtime.ensureBusinessHost();
     const token = cookieValue(request, SESSION);
+    if(request.method==='GET'&&new URL(request.url).searchParams.get('business_context')==='1')
+      return Response.json({origin:runtime.origin,slug:runtime.businessSlug,enabled:runtime.businessDomainsEnabled},{headers});
     if (request.method === "GET" && path.endsWith("/google-callback")) {
       if (!(await runtime.isActive())) throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
       const params = new URL(request.url).searchParams;
@@ -105,6 +110,7 @@ export async function handlePrimaryAuth(request: Request) {
     const body = await readBody(request);
     if (!(await runtime.isActive())) throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
     const signedIn = async (identity: { id: string; version: string }) => {
+      if(runtime.businessSlug)await runtime.businesses!.authorize(identity,runtime.businessSlug);
       const result = await runtime.sessions.verifiedLink(identity.id, identity.version);
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
       return Response.json(
@@ -121,6 +127,22 @@ export async function handlePrimaryAuth(request: Request) {
         { headers },
       );
     };
+    if(body['action']==='business_login'){
+      if(!runtime.businessSlug)throw new CloudhikeAuthError(400,'INVALID_BUSINESS_LOGIN');
+      const state=String(body['state']??''),binding=cookieValue(request,'afyadawa_business_binding');
+      if(!binding||!/^[A-Za-z0-9_-]{43}$/.test(state)||!secretEqual(binding,state))throw new CloudhikeAuthError(401,'INVALID_BUSINESS_LOGIN');
+      const identity=await runtime.businesses!.consume(String(body['token']??''),runtime.businessSlug,state);
+      headers.append('Set-Cookie',cookie('afyadawa_business_binding','',request,0));
+      return await signedIn(identity);
+    }
+    if(body['action']==='business_start'){
+      if(!runtime.businessSlug)throw new CloudhikeAuthError(400,'INVALID_BUSINESS_LOGIN');
+      const state=randomBytes(32).toString('base64url');
+      headers.append('Set-Cookie',cookie('afyadawa_business_binding',state,request,120));
+      const destination=new URL('/auth',runtime.origin);
+      destination.searchParams.set('workspace',runtime.businessSlug);destination.searchParams.set('business_state',state);
+      return Response.json({url:destination.href},{headers});
+    }
     if (body["action"] === "signup")
       return Response.json(
         await runtime.accounts.signUp({
@@ -140,7 +162,7 @@ export async function handlePrimaryAuth(request: Request) {
         String(body["token"] ?? ""),
         body["action"] === "reset_password" ? String(body["password"] ?? "") : undefined,
       );
-      return signedIn(identity);
+      return await signedIn(identity);
     }
     if (body["action"] === "password") {
       if (
@@ -153,6 +175,10 @@ export async function handlePrimaryAuth(request: Request) {
       // Forwarded client IP is intentionally not trusted. A shared deployment bucket
       // is conservative until hosting supplies an authenticated address adapter.
       const result = await runtime.sessions.password(body["email"], body["password"], "deployment");
+      if(runtime.businessSlug){
+        try{await runtime.businesses!.authorize(result.user,runtime.businessSlug)}
+        catch(error){await runtime.sessions.logout(result.token,result.csrf,false);throw error}
+      }
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
       return Response.json(
         {
@@ -204,8 +230,12 @@ export async function handlePrimaryAuth(request: Request) {
     }
     const csrf = request.headers.get("x-afyadawa-csrf") ?? "";
     const actor = await runtime.sessions.authenticate(token, csrf);
+    if(body['action']==='business_transfer'){
+      if(!runtime.businesses)throw new CloudhikeAuthError(503,'BUSINESS_DOMAINS_NOT_CONFIGURED');
+      return Response.json(await runtime.businesses.transfer(actor,token!,String(body['slug']??''),String(body['state']??'')),{headers});
+    }
     if (body["action"] === "update_password")
-      return signedIn(
+      return await signedIn(
         await runtime.accounts.updatePassword(actor, actor.id, String(body["password"] ?? "")),
       );
     if (body["action"] === "logout") {

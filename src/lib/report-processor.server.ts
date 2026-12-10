@@ -3,7 +3,7 @@ import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
 import { cloudhikeAdmin as sb } from '@/lib/cloudhike-server-client.server';
 import { generateResponse,GatewayError } from './openrouter.server';
 import { reportPeriod } from './management';
-import { sendAppEmail } from './resend.server';
+import { sendAppEmail } from './cloudhike-email.server';
 import { hasPlanFeature } from './plan-features';
 import { operationalReportEmail, type OperationalEmailInput } from './operational-email-template';
 

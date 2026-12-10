@@ -6,7 +6,7 @@
 
 ## Delivered scope
 
-This increment addresses the directly requested email presentation, report link, branch monitoring and owner-controlled working hours. Existing manual shifts, overtime/review workflows, operating-hour storage, tenant permissions, Resend outbox and idempotency are reused. Completed shift corrections were not rebuilt.
+This increment addresses the directly requested email presentation, report link, branch monitoring and owner-controlled working hours. Existing manual shifts, overtime/review workflows, operating-hour storage, tenant permissions, transactional email outbox and idempotency are reused. Completed shift corrections were not rebuilt.
 
 - Shift closure emails now include branded HTML and a plain-text alternative, business/branch/employee details, local timestamps, recorded/planned duration, payments, gross/net sales, discounts, refunds, cash reconciliation and review status. Genuine zero-sales shifts are explicitly identified. Missing financial fields cause delivery failure/retry, rather than fabricated zero totals.
 - The report link opens the selected business and Shifts report. Sign-in retains only a strictly allowlisted internal report destination. Access remains subject to existing session, business and branch authorization. A report outside the selected branch or newest 500 visible shifts displays an explanatory message.

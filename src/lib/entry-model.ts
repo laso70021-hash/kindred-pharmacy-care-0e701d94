@@ -1,4 +1,6 @@
 import { profileValidation } from './business-profile';
+import { normalizeProductUnit } from './import-normalize';
+import { sameProductIdentity } from './product-identity';
 export type EntryModule = 'products' | 'batches' | 'suppliers' | 'categories' | 'branches' | 'staff' | 'settings';
 export type EntryRow = Record<string, string>;
 export interface EntryField { key: string; label: string; type?: 'number' | 'integer' | 'date' | 'email' | 'boolean'; required?: boolean; reference?: string; options?: string[]; default?: string }
@@ -33,7 +35,7 @@ export function validateEntries(module: EntryModule, rows: EntryRow[], existing:
    if(f.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))add(f.key,'Use a valid date in YYYY-MM-DD format');
    if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))add(f.key,'Enter a valid email address');
    if(f.type==='boolean'&&!['true','false'].includes(value.toLowerCase()))add(f.key,'Use true or false');
-   if(f.options&&!f.options.includes(value))add(f.key,'Choose one of: '+f.options.join(', '));
+   if(f.options&&!f.options.includes(f.key==='unit_of_measurement'?normalizeProductUnit(value):value))add(f.key,'Choose one of: '+f.options.join(', '));
    if(references[f.key]){
     const values=f.key==='branch_codes'?value.split(';').map(v=>v.trim()):[value];
     for(const v of values){const matches=(references[f.key] ?? []).filter(o=>o.value.toLowerCase()===v.toLowerCase());if(matches.length!==1)add(f.key,`Unknown or ambiguous reference: ${v}`);}
@@ -44,7 +46,7 @@ export function validateEntries(module: EntryModule, rows: EntryRow[], existing:
   if(module==='products'&&Number(r['quantity'])>0){for(const k of ['branch_code','batch_number','expiry_date'])if(!(r[k]??'').trim())add(k,'Required when opening stock quantity is entered');}
   if((module==='products'||module==='batches')&&Number(r['quantity'])>0&&/^\d{4}-\d{2}-\d{2}$/.test(r['expiry_date']??'')&&(r['expiry_date']??'')<new Date().toISOString().slice(0,10))add('expiry_date','Batch already expired; remove the row or set quantity to 0');
   if(module==='batches'&&Number(r['quantity'])===0)add('quantity','Opening stock quantity must be greater than zero');
-  if(model.unique.length&&model.unique.every(k=>r[k]?.trim())){const key=identity(r);if(seen.has(key)||old.has(key))add(model.unique.join(', '),'Duplicate record');seen.add(key);}
+  if(model.unique.length&&model.unique.every(k=>r[k]?.trim())){const key=identity(r);const existingReceipt=module==='products'&&existing.some(p=>identity(p)===key&&sameProductIdentity(p,r));if(seen.has(key)||(old.has(key)&&!existingReceipt))add(model.unique.join(', '),'Duplicate record');seen.add(key);}
  });
  if(rows.length>5000)errors.push({row:0,column:'file',reason:'Import no more than 5000 rows at a time'});
  return errors;

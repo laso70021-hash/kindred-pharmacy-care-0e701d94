@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import { defaultImportExpiry } from '@/lib/product-import-defaults';
 import {
   BULK_KEYS,
+  googleSheetShortcutUrl,
   emptyBulkValues,
   mapBulkColumns,
   mappedBulkRow,
@@ -45,7 +47,7 @@ it("uses the exact official template and leaves ambiguous prices unmapped", () =
     null,
   ]);
 });
-it("normalizes source values without inventing missing numbers or stock evidence", () => {
+it("normalizes values and defaults blank expiry without inventing missing numbers or batches", () => {
   const result = mappedBulkRow(
     ["Medicine", "2,000", "TSh 1,200"],
     mapBulkColumns(["name", "qty", "cost"]),
@@ -56,11 +58,13 @@ it("normalizes source values without inventing missing numbers or stock evidence
     quantity: "2000",
     cost_price: "1200",
     selling_price: "",
-    expiry_date: "",
+    expiry_date: defaultImportExpiry(),
     batch_number: "",
     barcode: "",
     branch_code: "MAIN",
   });
+  expect(result.meta.expiry_date).toMatchObject({source:'default',original:null});
+  expect(result.meta.expiry_date?.sourceRef).toContain('not manufacturer-verified');
 });
 it("permits product-only import without expiry or batch but rejects an invalid supplied date", () => {
   const current = row("1", "100", "160", "3");
@@ -105,4 +109,13 @@ it("separates patient/contact columns and protects exported CSV cells", () => {
   expect(privateColumn("Mobile number")).toBe(true);
   expect(privateColumn("Product name")).toBe(false);
   expect(safeCsvValue('=HYPERLINK("evil")')).toMatch(/^'/);
+});
+
+it("opens Google Drive shortcuts through the standard Sheets importer", () => {
+  const url = "https://docs.google.com/spreadsheets/d/stock_123";
+  expect(googleSheetShortcutUrl(JSON.stringify({ doc_id: "stock_123" }))).toBe(url);
+  expect(googleSheetShortcutUrl(JSON.stringify({ url: url + "/edit#gid=21" }))).toBe(url);
+  expect(() =>
+    googleSheetShortcutUrl(JSON.stringify({ url: "https://example.org/spreadsheets/d/stock_123" })),
+  ).toThrow();
 });

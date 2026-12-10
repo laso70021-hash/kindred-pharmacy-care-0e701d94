@@ -179,6 +179,7 @@ export const analyzeCovloDocumentSection = createServerFn({ method: "POST" })
     try {
       const result = await generateResponse({
         instructions: instruction,
+        temperature: 0,
         maxOutputTokens: 12000,
         text: {
           format: {
@@ -195,6 +196,7 @@ export const analyzeCovloDocumentSection = createServerFn({ method: "POST" })
               {
                 type: "input_text",
                 text: JSON.stringify({
+                  allowed_source_refs: data.sources.map(s => s.ref),
                   header_context: data.context,
                   sources: data.sources.map((s) => ({
                     ref: s.ref,

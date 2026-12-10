@@ -1,3 +1,6 @@
+vi.mock("@/hooks/useInventoryScope", () => ({
+  useInventoryScope: () => ({ branch: "branch", setBranch: vi.fn() }),
+}));
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -92,7 +95,11 @@ describe.each(["supplier", "pharmacy"])("bulk review for %s", (type) => {
         <BulkImportTab ws={{ id: type, business_type: type } as Workspace} />
       </QueryClientProvider>,
     );
-    await screen.findByRole("option", { name: "Warehouse (A)" });
+    await waitFor(() => expect(call.mock.calls.some(([args]) => args.data.action === "history")).toBe(true));
+    expect(screen.getByText("Drop your stock list here")).toBeInTheDocument();
+    expect(screen.queryByText("Try an example")).toBeNull();
+    expect(screen.queryByText("supplier_stock_list.jpg")).toBeNull();
+    expect(call.mock.calls.every(([arg]) => arg.data.action === "history")).toBe(true);
     fireEvent.click(screen.getByText("Paste text"));
     fireEvent.change(screen.getByLabelText("Stock list"), {
       target: { value: "name,quantity\nTest stock,4" },
@@ -104,5 +111,55 @@ describe.each(["supplier", "pharmacy"])("bulk review for %s", (type) => {
     fireEvent.click(button);
     await screen.findByRole("button", { name: "Undo" });
     expect(screen.getByRole("button", { name: "Import 0 ready rows" })).toBeDisabled();
+  });
+  it("reopens the linked sheet once in the authorized branch after Google consent", async () => {
+    const url = "https://docs.google.com/spreadsheets/d/abc123";
+    window.history.replaceState(null, "", "/pharmacy#imports/connected/state123");
+    sessionStorage.setItem(
+      "bulk-sheet:" + type,
+      JSON.stringify({ state: "state123", branch: "branch", url }),
+    );
+    call.mockImplementation(async ({ data }) => {
+      if (data.action === "history") return "[]";
+      if (data.action === "google") {
+        expect(data).toEqual({ action: "google", pharmacyId: type, branchId: "branch", url });
+        return JSON.stringify({ id: "sheet-job" });
+      }
+      if (data.action === "enrich") return "false";
+      if (data.action === "review")
+        return JSON.stringify({
+          job: {
+            id: "sheet-job",
+            file_name: "Google Sheet",
+            status: "review",
+            sheet_names: ["Products"],
+            selected_sheet: "Products",
+            warnings_json: [],
+            summary_json: {},
+          },
+          rows: [],
+          mapping: [],
+          sample: [],
+          headers: [],
+          categories: [],
+          receipts: [],
+          total: 0,
+          nextOffset: 0,
+          branchCode: "A",
+        });
+      throw Error("Unexpected command");
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <BulkImportTab ws={{ id: type, business_type: type } as Workspace} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("button", { name: "Replace file" });
+    expect(call.mock.calls.filter(([arg]) => arg.data.action === "google")).toHaveLength(1);
+    expect(sessionStorage.getItem("bulk-sheet:" + type)).toBeNull();
+    expect(location.hash).toBe("#imports");
+    window.history.replaceState(null, "", "/");
   });
 });

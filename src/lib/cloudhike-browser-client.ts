@@ -41,7 +41,13 @@ async function authCall(action?: Record<string, unknown>) {
   };
   // Retire a stalled read even if a transport ignores its abort signal. The next
   // attempt gets a new request; uncertain account mutations are never replayed.
-  return action ? request() : authStartupRead(request(), 20000);
+  if (action) return request();
+  return authStartupRead(request().catch(error => {
+    // A transient backend outage may recover on the next connection. Retry the
+    // session read once; password submissions and account changes are never replayed.
+    if (error?.code === 'AUTH_UNAVAILABLE') return request();
+    throw error;
+  }), 20000);
 }
 let currentRequest: Promise<Session | null> | null = null;
 function current(): Promise<Session | null> {
@@ -52,6 +58,22 @@ function current(): Promise<Session | null> {
   return currentRequest;
 }
 async function loadCurrent() {
+  if(new URLSearchParams(location.search).get('business_start')==='1'){
+    history.replaceState(null,'','/auth');
+    const result=await authCall({action:'business_start'});
+    if(result.error)throw result.error;
+    const destination=new URL(String(result.data.url));
+    if(!['https://afyadawa.co.tz','https://www.afyadawa.co.tz'].includes(destination.origin)||destination.pathname!=='/auth')throw new Error('Invalid sign-in destination');
+    location.assign(destination.href);return null;
+  }
+  const businessLogin=new URLSearchParams(location.hash.slice(1)).get('business_login');
+  if(businessLogin){
+    const state=new URLSearchParams(location.hash.slice(1)).get('state');
+    history.replaceState(null,'',location.pathname+location.search);
+    const result=await authCall({action:'business_login',token:businessLogin,state});
+    if(result.error)throw result.error;
+    return applySession(result.data);
+  }
   const callback = new URL(location.href);
   if (callback.searchParams.has("native_google")) {
     const state = callback.searchParams.get("native_google");
@@ -79,6 +101,20 @@ async function loadCurrent() {
   }
   const r = await authCall();
   return applySession(r.data);
+}
+/** Exchange a CSRF-authenticated session for a one-use, target-bound grant.
+ * The raw session cookie never leaves its host or enters a URL. */
+export async function openBusinessWorkspace(slug: string,state?:string){
+  const {businessOrigin}=await import('./business-domain');
+  const readiness=await fetch('/api/cloudhike-auth?business_context=1',{cache:'no-store'});
+  if(!readiness.ok||!(await readiness.json()).enabled)throw new Error('Your address is reserved. Business domain hosting is awaiting activation.');
+  if(!state){location.assign(businessOrigin(slug)+'/auth?business_start=1');return;}
+  if(!csrf)await current();
+  const result=await authCall({action:'business_transfer',slug,state});
+  if(result.error)throw result.error;
+  const url=new URL(String(result.data.url));
+  if(url.origin!==businessOrigin(slug)||url.pathname!=='/auth')throw new Error('Invalid business destination');
+  location.assign(url.href);
 }
 function applySession(
   data: {
@@ -113,7 +149,27 @@ function applySession(
   }
   return session;
 }
+const pendingPermissionReads = new Map<string, ReturnType<typeof performQuery>>();
 async function query(input: CloudQuery | Record<string, unknown>) {
+  // Current, comparison and demand panels ask the same permission concurrently.
+  // Share only that in-flight read, never cache a permission decision or a mutation.
+  const args = input.args as Record<string, unknown> | undefined;
+  if (
+    session && csrf && input.kind === "rpc" &&
+    input.name === "has_business_permission" && args?.["_write"] === false
+  ) {
+    const key = JSON.stringify([
+      session.user.id, csrf, Object.entries(args).sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+    const existing = pendingPermissionReads.get(key);
+    if (existing) return existing;
+    const pending = performQuery(input).finally(() => pendingPermissionReads.delete(key));
+    pendingPermissionReads.set(key, pending);
+    return pending;
+  }
+  return performQuery(input);
+}
+async function performQuery(input: CloudQuery | Record<string, unknown>) {
   const began = performance.now();
   try {
     if (!csrf) await current();
