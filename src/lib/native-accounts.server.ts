@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import { identityVersion, openIdentity, sealIdentity, type ContinuityIdentity } from './continuity-identity.server';
+import { NEW_PASSWORD_MIN_LENGTH, NEW_PASSWORD_MAX_LENGTH, newPasswordError } from './password-policy';
 import type { PrimaryActor } from './primary-session.server';
 export class NativeAccountError extends Error { readonly status = 400; }
 
@@ -11,7 +12,7 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
  const digest = (s: string) => createHash('sha256').update(s).digest('hex');
  const lookup = (s: string) => createHmac('sha256', config.lookupKey).update(s.trim().toLowerCase()).digest('hex');
  const emailSchema = z.string().trim().toLowerCase().email().max(320);
- const passwordSchema = z.string().min(8).max(72).refine(value=>Buffer.byteLength(value,'utf8')<=72,'Password is too long. Use fewer characters.');
+ const passwordSchema = z.string().min(NEW_PASSWORD_MIN_LENGTH).max(NEW_PASSWORD_MAX_LENGTH).refine(value=>newPasswordError(value)===null,'Password is too long. Use fewer characters.');
  const envelope = (identity: ContinuityIdentity) => sealIdentity(identity, config.project, config.identityKey, 'primary');
  const open = (r: { user_id: string; envelope: Parameters<typeof openIdentity>[0] }) => openIdentity(r.envelope, config.project, r.user_id, config.identityKey, 'primary');
  const claim = async (tx: postgres.TransactionSql, actor?: PrimaryActor) => {
@@ -90,7 +91,13 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
     const [r]=await tx`select user_id,envelope from afyadawa_primary.credentials where user_id=${t['user_id']} for update`;
     if(!r)throw new NativeAccountError('Account is unavailable.');const identity=open(r as Parameters<typeof open>[0]);
     if(identity.deleted||identity.mfa||identity.bannedUntil&&Date.parse(identity.bannedUntil)>Date.now())throw new NativeAccountError('Account is unavailable.');
-    if(password!==undefined){identity.passwordHash=await hash(password,12);identity.passwordRequired=false;await tx`update public.account_onboarding set password_required=false where user_id=${identity.id}`;}
+    if(password!==undefined){
+      identity.passwordHash=await hash(password,12);identity.passwordRequired=false;
+      await tx`update public.account_onboarding set password_required=false where user_id=${identity.id}`;
+      // Mailbox proof and a new password complete recovery. Clear this account's
+      // old failures, while retaining deployment/IP and recovery-request limits.
+      await tx`delete from afyadawa_primary.login_limits where key_hash=${lookup('email:'+identity.email)}`;
+    }
     await verified(tx,identity);
     await tx`update afyadawa_primary.email_tokens set consumed_at=now() where token_hash=${digest(value)}`;
     return save(tx,identity);

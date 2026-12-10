@@ -113,7 +113,7 @@ export function AuthPage() {
       if (error) throw error;
       if (!data.session) {
         setEmail(account.email);
-        setNotice("Registration received! Check your email to confirm your address, then sign in to follow your approval.");
+        setNotice("Check your email to confirm your address, then sign in. If you registered before, use your original password or choose Forgot password to change it.");
         setMode("signin");
       }
     } catch (err) {
@@ -123,8 +123,13 @@ export function AuthPage() {
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    const email = String(fields.get('email') ?? '');
+    const password = String(fields.get('password') ?? '');
+    setEmail(email);
+    setPassword(password);
     setBusy(true);
     setNotice(null);
     try {
@@ -234,12 +239,12 @@ export function AuthPage() {
           )}
           <div>
             <label className={labelClass} htmlFor="email">Email Address</label>
-            <input id="email" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
+            <input id="email" name="email" autoComplete="username" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
           </div>
           {mode !== "forgot" && (
             <div>
               <label className={labelClass} htmlFor="password">Password</label>
-              <input id="password" type="password" required minLength={6} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input id="password" name="password" autoComplete={mode==='staff'?'new-password':'current-password'} type="password" required minLength={mode==='staff'?8:1} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
           )}
           {mode === "signin" && (

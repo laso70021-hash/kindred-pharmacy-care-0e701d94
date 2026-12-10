@@ -14,6 +14,7 @@ import {
 } from "@/lib/billing";
 import type { BusinessType, RegistrationInput } from "@/lib/pharmacy-types";
 import { BUSINESS_DOMAIN, businessSubdomainBase } from '@/lib/business-domain';
+import { NEW_PASSWORD_MIN_LENGTH, NEW_PASSWORD_MAX_LENGTH, newPasswordError } from '@/lib/password-policy';
 
 export interface AccountFields {
   fullName: string;
@@ -56,6 +57,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   const [tin, setTin] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const plan = useMemo(() => plans.find((p) => p.slug === planSlug) || plans[0], [plans, planSlug]);
   const billingChoice = resolveBillingChoice(plan?.slug || planSlug, billing);
@@ -68,10 +71,30 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
   const back = () => setStep((s) => Math.max(s - 1, 0));
+  const advanceDetails = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (mode === 'signup') {
+      // Read the displayed values, including password-manager autofill, before
+      // the review step unmounts these inputs. Never trim a password.
+      const fields = new FormData(e.currentTarget);
+      const entered = String(fields.get('new-password') ?? '');
+      const confirmed = String(fields.get('confirm-password') ?? '');
+      setPassword(entered);setConfirmPassword(confirmed);
+      setEmail(String(fields.get('account-email') ?? email));
+      const error = newPasswordError(entered, confirmed);
+      setPasswordError(error);
+      if (error) return;
+    }
+    next();
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!plan) return;
+    if (mode === 'signup') {
+      const error = newPasswordError(password, confirmPassword);
+      if (error) { setPasswordError(error);setStep(2);return; }
+    }
     const registration: RegistrationInput = {
       business_type: businessType,
       plan_slug: plan.slug,
@@ -238,7 +261,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       )}
 
       {step === 2 && (
-        <form onSubmit={next} className="space-y-3">
+        <form onSubmit={advanceDetails} className="space-y-3">
           <div>
             <label className={labelClass} htmlFor="bizName">{businessType === "supplier" ? "Company name" : "Pharmacy name"} *</label>
             <input id="bizName" required className={inputClass} value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder={businessType === "supplier" ? "e.g. Kilimanjaro Pharma Wholesale" : "e.g. Afya Bora Pharmacy"} />
@@ -274,12 +297,18 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
               <div>
                 <label className={labelClass} htmlFor="email">Email address *</label>
-                <input id="email" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
+                <input id="email" name="account-email" autoComplete="username" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
               </div>
               <div>
                 <label className={labelClass} htmlFor="password">Password *</label>
-                <input id="password" type="password" required minLength={6} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <input id="password" name="new-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-describedby="registration-password-help" className={inputClass} value={password} onChange={(e) => {setPassword(e.target.value);setPasswordError(null);}} />
+                <p id="registration-password-help" className="mt-1 text-xs text-slate-500">Use at least 8 characters.</p>
               </div>
+              <div>
+                <label className={labelClass} htmlFor="confirmPassword">Confirm password *</label>
+                <input id="confirmPassword" name="confirm-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-invalid={Boolean(passwordError)} aria-describedby={passwordError?'registration-password-error':undefined} className={inputClass} value={confirmPassword} onChange={(e) => {setConfirmPassword(e.target.value);setPasswordError(null);}} />
+              </div>
+              {passwordError&&<p id="registration-password-error" role="alert" className="text-xs text-red-600 sm:col-span-2">{passwordError}</p>}
             </div>
           )}
           <div className="flex gap-2 pt-1">

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   oauth: vi.fn().mockResolvedValue({ error: null }),
+  password: vi.fn().mockResolvedValue({ error: null }),
   onboarding:vi.fn().mockResolvedValue({data:{password_required:false},error:null}),
   state: { user: null as null | { id: string }, isLoading: false, isSuperAdmin: false },
 }));
@@ -14,7 +15,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.state }));
-vi.mock('@/lib/cloudhike-browser-client', () => ({ cloudhike: { auth: { signInWithOAuth: mocks.oauth },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
+vi.mock('@/lib/cloudhike-browser-client', () => ({ cloudhike: { auth: { signInWithOAuth: mocks.oauth, signInWithPassword: mocks.password },from:()=>({select:()=>({eq:()=>({maybeSingle:mocks.onboarding})})}) } }));
 vi.mock('@/components/registration/RegistrationWizard', () => ({ RegistrationWizard: () => null }));
 
 import { AuthPage } from '@/routes/auth';
@@ -27,6 +28,16 @@ afterEach(() => {
 });
 
 describe('CloudHike account sign-in', () => {
+  it('submits displayed password-manager values without changing the password', async () => {
+    const page = render(<AuthPage />);
+    const email = page.getByLabelText('Email Address');
+    const password = page.getByLabelText('Password');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(email, 'Person@Example.com');
+    setter.call(password, ' Autofilled-password-2026! ');
+    fireEvent.submit(password.closest('form')!);
+    await waitFor(() => expect(mocks.password).toHaveBeenCalledWith({ email: 'person@example.com', password: ' Autofilled-password-2026! ' }));
+  });
   it('requires invited users to set a password before normal navigation',async()=>{
     mocks.state={user:{id:'invited-user'},isLoading:false,isSuperAdmin:false};
     mocks.onboarding.mockResolvedValue({data:{password_required:true},error:null});render(<AuthPage/>);

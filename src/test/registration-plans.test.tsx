@@ -65,6 +65,36 @@ it("shows loading and prevents continuing until the catalogue arrives", async ()
   resolve(plans);
   expect(await screen.findByText("Starter")).toBeInTheDocument();
 });
+
+it('requires matching signup passwords and submits the exact displayed password after review',async()=>{
+ mocks.plans.mockResolvedValue(plans);const submit=vi.fn();
+ render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><RegistrationWizard mode="signup" onSubmit={submit}/></QueryClientProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Continue'}));await screen.findByText('Starter');
+ fireEvent.click(screen.getByRole('button',{name:'Continue'}));
+ fireEvent.change(screen.getByLabelText('Pharmacy name *'),{target:{value:'Test pharmacy'}});
+ fireEvent.change(screen.getByLabelText('Your full name *'),{target:{value:'Test owner'}});
+ fireEvent.change(screen.getByLabelText('Phone *'),{target:{value:'+255700000000'}});
+ fireEvent.change(screen.getByLabelText('Email address *'),{target:{value:'owner@example.test'}});
+ const password=screen.getByLabelText('Password *'),confirmation=screen.getByLabelText('Confirm password *');
+ expect(password).toHaveAttribute('minlength','8');expect(password).toHaveAttribute('autocomplete','new-password');
+ fireEvent.change(password,{target:{value:' Password1! '}});fireEvent.change(confirmation,{target:{value:'Password1!'}});
+ fireEvent.submit(password.closest('form')!);expect(screen.getByRole('alert')).toHaveTextContent('do not match');expect(submit).not.toHaveBeenCalled();
+ fireEvent.change(confirmation,{target:{value:' Password1! '}});fireEvent.submit(password.closest('form')!);
+ fireEvent.click(screen.getByRole('button',{name:'Submit registration'}));
+ await waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({account:{fullName:'Test owner',email:'owner@example.test',password:' Password1! '}})));
+});
+
+it('captures password-manager values before the details inputs unmount',async()=>{
+ mocks.plans.mockResolvedValue(plans);const submit=vi.fn();
+ render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><RegistrationWizard mode="signup" onSubmit={submit}/></QueryClientProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Continue'}));await screen.findByText('Starter');fireEvent.click(screen.getByRole('button',{name:'Continue'}));
+ const password=screen.getByLabelText('Password *') as HTMLInputElement,confirmation=screen.getByLabelText('Confirm password *') as HTMLInputElement;
+ // Autofill can change the displayed DOM value without a React change event.
+ const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
+ setter.call(password,'Autofilled-pass-2026!');setter.call(confirmation,'Autofilled-pass-2026!');
+ fireEvent.submit(password.closest('form')!);fireEvent.click(screen.getByRole('button',{name:'Submit registration'}));
+ await waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({account:expect.objectContaining({password:'Autofilled-pass-2026!'})})));
+});
 it("shows a retry for a failed public catalogue instead of a blank plan step", async () => {
   mocks.plans.mockRejectedValueOnce(Error("Unavailable")).mockResolvedValue(plans);
   open();

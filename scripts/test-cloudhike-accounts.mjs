@@ -19,7 +19,7 @@ registerHooks({
 const { nativeAccounts } = await import("../src/lib/native-accounts.server.ts");
 const { executeCloudQuery } = await import("../src/lib/cloudhike-query.server.ts");
 const { createPrimarySessions } = await import("../src/lib/primary-session.server.ts");
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 const production = process.argv.includes("--production-rollback");
 if (production) {
   const { readFile } = await import("node:fs/promises");
@@ -81,9 +81,22 @@ try {
     const verify = messages[0][2].split("#native_verify=")[1];
     assert.equal(verify.length, 43);
     checks++;
+    const [{envelope:beforeVerification}] = await tx`select envelope from afyadawa_primary.credentials where user_id=${signup.user.id}`;
+    const repeated=await accounts.signUp({email,password:'Different-private-pass-2026!',fullName:'Repeated signup'});
+    assert.equal(repeated.user.id,signup.user.id);checks++;
     const identity = await accounts.redeem(verify);
     assert.equal(identity.id, signup.user.id);
     checks++;
+    const {openIdentity}=await import('../src/lib/continuity-identity.server.ts');
+    const [{envelope:afterVerification}] = await tx`select envelope from afyadawa_primary.credentials where user_id=${signup.user.id}`;
+    const openCredential=value=>openIdentity(value,process.env.CLOUDHIKE_SOURCE_PROJECT_ID,signup.user.id,process.env.CLOUDHIKE_PRIMARY_IDENTITY_KEY,'primary');
+    assert.equal(openCredential(beforeVerification).passwordHash,openCredential(afterVerification).passwordHash);
+    checks++;
+    const firstSessions=createPrimarySessions({db:nested,project:process.env.CLOUDHIKE_SOURCE_PROJECT_ID,identityKey:process.env.CLOUDHIKE_PRIMARY_IDENTITY_KEY,lookupKey:process.env.CLOUDHIKE_PRIMARY_LOOKUP_KEY,isActive:async()=>true});
+    const firstLogin=await firstSessions.password(email,password,'first-signup-rollback');
+    assert.equal(firstLogin.user.id,signup.user.id);checks++;
+    await assert.rejects(firstSessions.password(email,'Different-private-pass-2026!','first-signup-rollback'),error=>error.code==='AUTH_REJECTED');checks++;
+    await firstSessions.logout(firstLogin.token,firstLogin.csrf);
     await assert.rejects(accounts.redeem(verify));
     checks++;
     await tx`select set_config('afyadawa.rpc_definer','on',true)`;
@@ -95,9 +108,15 @@ try {
     const reset = messages.at(-1)[2].split("#native_reset=")[1];
     await accounts.requestReset(email);
     const latestReset = messages.at(-1)[2].split("#native_reset=")[1];
+    const loginBucket=value=>createHmac('sha256',process.env.CLOUDHIKE_PRIMARY_LOOKUP_KEY).update(value).digest('hex');
+    const emailBucket=loginBucket('email:'+email),addressBucket=loginBucket('ip:reset-recovery-rollback');
+    await tx`insert into afyadawa_primary.login_limits(key_hash,window_start,attempts) values(${emailBucket},clock_timestamp(),10),(${addressBucket},clock_timestamp(),2) on conflict(key_hash) do update set attempts=excluded.attempts,window_start=excluded.window_start`;
+    await assert.rejects(firstSessions.password(email,password,'reset-recovery-rollback'),error=>error.code==='AUTH_RATE_LIMITED');checks++;
     const changed = await accounts.redeem(latestReset, "Changed-private-pass-2026!");
     assert.notEqual(changed.version, identity.version);
     checks++;
+    assert.equal((await tx`select count(*)::int n from afyadawa_primary.login_limits where key_hash=${emailBucket}`)[0].n,0);checks++;
+    assert.equal((await tx`select attempts from afyadawa_primary.login_limits where key_hash=${addressBucket}`)[0].attempts,3);checks++;
     // Known credentials belong only to this rollback fixture. Real passwords are untouched.
     const sessions = createPrimarySessions({
       db: nested,
@@ -358,7 +377,7 @@ try {
       }
     }
     await accounts.requestReset("unknown@example.invalid");
-    assert.equal(messages.length, 3);
+    assert.equal(messages.length, 4);
     checks++;
     console.log(
       `CloudHike account checks passed: ${checks}; no emails sent; test records rolled back`,

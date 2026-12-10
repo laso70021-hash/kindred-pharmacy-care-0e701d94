@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { cloudhike } from "@/lib/cloudhike-browser-client";
+import { NEW_PASSWORD_MIN_LENGTH, NEW_PASSWORD_MAX_LENGTH, newPasswordError } from '@/lib/password-policy';
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -17,36 +18,37 @@ export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordPage,
 });
 
-function ResetPasswordPage() {
+export function ResetPasswordPage() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [passwordError, setPasswordError] = useState<string|null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.hash.slice(1)).has("native_reset")) setReady(true);
-    const isRecovery = window.location.hash.includes("type=recovery");
-    const { data: sub } = cloudhike.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setReady(true);
-    });
+    // AuthProvider owns the application's auth listener. Recovery uses the
+    // one-use email token or the existing authenticated session.
     cloudhike.auth.getSession().then(({ data }) => {
-      if (data.session && isRecovery) setReady(true);
-      else if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
+      if (data.session) setReady(true);
+    }).catch(()=>{});
   }, []);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const fields=new FormData(e.currentTarget),entered=String(fields.get('new-password')??''),confirmed=String(fields.get('confirm-password')??'');
+    setPassword(entered);setConfirmation(confirmed);
+    const validation=newPasswordError(entered,confirmed);setPasswordError(validation);if(validation)return;
     setBusy(true);
-    const { error } = await cloudhike.auth.updateUser({ password });
-    setBusy(false);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    toast.success("Password updated");
-    navigate({ to: "/admin", replace: true });
+    try{
+      const { error } = await cloudhike.auth.updateUser({ password:entered });
+      if(error)throw error;
+      toast.success("Password updated");
+      // The sign-in route waits for roles and chooses the account's own workspace.
+      await navigate({ to: "/auth", replace: true });
+    }catch(error){toast.error(error instanceof Error?error.message:'Password could not be saved.');}
+    finally{setBusy(false);}
   };
 
   return (
@@ -63,15 +65,22 @@ function ResetPasswordPage() {
               <label htmlFor="password" className="block text-xs font-bold text-slate-700 uppercase mb-1">New password</label>
               <input
                 id="password"
+                name="new-password"
+                autoComplete="new-password"
                 type="password"
                 required
-                minLength={8}
-                maxLength={72}
+                minLength={NEW_PASSWORD_MIN_LENGTH}
+                maxLength={NEW_PASSWORD_MAX_LENGTH}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
             </div>
+            <div>
+              <label htmlFor="confirmPassword" className="block text-xs font-bold text-slate-700 uppercase mb-1">Confirm new password</label>
+              <input id="confirmPassword" name="confirm-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} value={confirmation} onChange={e=>{setConfirmation(e.target.value);setPasswordError(null);}} aria-invalid={Boolean(passwordError)} aria-describedby={passwordError?'reset-password-error':undefined} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+            </div>
+            {passwordError&&<p id="reset-password-error" role="alert" className="text-xs text-red-600">{passwordError}</p>}
             <button
               type="submit"
               disabled={busy}
