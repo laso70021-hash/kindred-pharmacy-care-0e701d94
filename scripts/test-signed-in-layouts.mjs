@@ -101,6 +101,7 @@ try {
    if(process.env.AFYADAWA_SKIP_SUPPLIER_DESKTOP && actor.kind==='supplier' && size==='desktop') continue;
    await page.setViewport({width,height});
    const available=actor.kind==='supplier'?['POS','Purchase Orders','Customer Statements','Deliveries & Tracking','Dashboard','Current stock','Stock details / batches','Stock valuation','Price list','Stock adjustment','Stock count','Petty cash','Expenses','Invoices']:['POS','Purchase approvals','Deliveries & Tracking','Dashboard','Current stock','Stock details / batches','Stock valuation','Price list','Stock adjustment','Stock count','Petty cash','Expenses','Documents'];
+   if(process.env.AFYADAWA_PHASE_TWO)available.push('Historical valuation','Price history','Vendor payables','Sales reports','Purchasing reports','Inventory reports','Accounting reports','Reports catalogue');
    const labels=(process.env.AFYADAWA_LAYOUT_PAGES?.split('|')??available).filter(label=>available.includes(label)&&(!process.env.AFYADAWA_SKIP_OVERVIEW||label!=='Dashboard'));
    for(const label of labels){
     if(width<1280)await page.click('button[aria-label="Open navigation"]');
@@ -116,7 +117,25 @@ try {
     if(width<1280) await page.waitForSelector('[role="dialog"]:has(nav)',{hidden:true,timeout:10000});
     await page.waitForFunction(label=>document.querySelector('.af-workspace header h1')?.textContent.trim()===label,{timeout:30000},label);
     await page.waitForSelector('[aria-label="Loading workspace module"]',{hidden:true,timeout:90000});
-    await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access|Loading inventory|Loading corrections|Loading petty cash|Loading purchasing report/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
+    await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access|Loading inventory|Loading corrections|Loading petty cash|Loading purchasing report|Loading historical valuation|Loading price history|Loading vendor payables/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
+    if(process.env.AFYADAWA_PHASE_TWO&&['Sales reports','Purchasing reports','Inventory reports','Accounting reports','Reports catalogue'].includes(label)){
+      const expected={'Sales reports':15,'Purchasing reports':8,'Inventory reports':16,'Accounting reports':7,'Reports catalogue':15}[label];
+      const count=await page.evaluate(()=>Array.from(document.querySelectorAll('main select')).find(s=>Array.from(s.options).some(o=>o.textContent.includes('Report')||o.textContent==='Current Stock Value'))?.options.length);
+      assert.equal(count,expected,'Report catalogue options');
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('main button')).some(b=>b.textContent.trim()==='Generate report'&&!b.disabled),{timeout:90000});
+      await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Generate report').click());
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('main button')).some(b=>b.textContent.trim()==='Preview')||document.querySelector('main [role="alert"]'),{timeout:120000});
+      const errors=await page.$$eval('main [role="alert"]',els=>els.map(e=>e.textContent));assert.deepEqual(errors,[],'Report generation must succeed');
+    }
+    if(process.env.AFYADAWA_PHASE_TWO&&label==='Vendor payables'){
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('main button')).some(b=>b.textContent.includes('Register vendor bill')&&!b.disabled),{timeout:90000});
+      await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.includes('Register vendor bill')).click());
+      await page.waitForSelector('[role="dialog"][aria-label="Register vendor bill"]');
+      const modal=await page.$eval('[role="dialog"][aria-label="Register vendor bill"]',d=>{const footer=d.querySelector('footer').getBoundingClientRect();return{bottom:footer.bottom,height:innerHeight,scroll:d.querySelector('fieldset').scrollHeight>d.querySelector('fieldset').clientHeight};});
+      assert.ok(modal.bottom<=modal.height,'Vendor form actions must remain visible');
+      await page.screenshot({path:`${out}/${actor.kind}-${size}-vendor-form.png`});
+      await page.evaluate(()=>document.querySelector('[role="dialog"] button[aria-label="Close"]').click());
+    }
     let loadingError=null;
     if(label==='Purchase Orders'||label==='Purchase approvals') await page.waitForFunction(()=>!(/Loading purchasing records|Loading purchase requests/.test(document.querySelector('main')?.innerText||'')),{timeout:120000});
     if(label==='Dashboard') {
@@ -159,6 +178,7 @@ try {
     const pending=Array.from(requests.values()).map(r=>({name:r.name,seconds:Math.round((Date.now()-r.started)/1000)}));
     results.push({kind:actor.kind,size,label,loadingError,pending,...snapshot});
     writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
+    if(process.env.AFYADAWA_PHASE_TWO)assert.deepEqual(snapshot.errors,[],'Workspace alerts');
     if(loadingError)console.log('Pending native requests:',JSON.stringify(pending));
     console.log(JSON.stringify({kind:actor.kind,size,label,overflow:snapshot.overflow,errors:snapshot.errors}));
    }

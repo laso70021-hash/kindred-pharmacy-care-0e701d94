@@ -1794,6 +1794,154 @@ export class WorkspaceService {
   }
 
   // ---------- money ----------
+  static async historicalValuation(
+    pharmacyId: string,
+    branch: string | null,
+    at: string,
+  ): Promise<import("./workspace-history").HistoricalValuation> {
+    const { data, error } = await cloudhike.rpc("inventory_valuation_at", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _at: at,
+    });
+    fail(error);
+    return {
+      ...data,
+      total: data.total == null ? null : Number(data.total),
+      rows: data.rows.map((r: import("./workspace-history").ValuationRow) => ({
+        ...r,
+        quantity: Number(r.quantity),
+        unit_cost: Number(r.unit_cost),
+        value: Number(r.value),
+      })),
+    };
+  }
+  static async priceHistory(
+    pharmacyId: string,
+    branch: string | null,
+    product: string | null,
+    from: string | null,
+    to: string | null,
+    offset = 0,
+  ): Promise<import("./workspace-history").PriceHistory> {
+    const { data, error } = await cloudhike.rpc("product_price_history", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _product: product,
+      _from: from,
+      _to: to,
+      _offset: offset,
+    });
+    fail(error);
+    return data;
+  }
+  static async changePrices(
+    pharmacyId: string,
+    product: string,
+    expected: import("./workspace-history").ProductPrices,
+    prices: import("./workspace-history").ProductPrices,
+    reason: string,
+    request: string,
+  ): Promise<string> {
+    const { data, error } = await cloudhike.rpc("update_workspace_prices", {
+      _pharmacy: pharmacyId,
+      _product: product,
+      _expected: expected,
+      _prices: prices,
+      _reason: reason,
+      _request: request,
+    });
+    fail(error);
+    return data;
+  }
+  static async vendorPayables(
+    pharmacyId: string,
+    branch: string | null,
+    vendor: string | null = null,
+  ): Promise<import("./workspace-history").VendorPayables> {
+    const { data, error } = await cloudhike.rpc("vendor_payables_workspace", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _vendor: vendor,
+    });
+    fail(error);
+    return {
+      ...data,
+      invoices: data.invoices.map((r: import("./workspace-history").VendorInvoice) => ({
+        ...r,
+        amount: Number(r.amount),
+        paid_before: Number(r.paid_before),
+        source_credit: Number(r.source_credit),
+        balance: Number(r.balance),
+        settlements: r.settlements.map((e) => ({ ...e, amount: Number(e.amount) })),
+      })),
+      sources: data.sources.map((r: import("./workspace-history").VendorSource) => ({
+        ...r,
+        amount: Number(r.amount),
+      })),
+      platform: (data.platform ?? []).map((r: import("./workspace-history").PlatformPayable) => ({
+        ...r,
+        amount: Number(r.amount),
+        paid: Number(r.paid),
+        credit: Number(r.credit),
+        refunded: Number(r.refunded),
+        balance: Number(r.balance),
+      })),
+    };
+  }
+  static async vendorAction(
+    pharmacyId: string,
+    branch: string,
+    action: string,
+    payload: Record<string, unknown>,
+    request: string,
+  ): Promise<string> {
+    const { data, error } = await cloudhike.rpc("vendor_payable_action", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _action: action,
+      _payload: payload,
+      _request: request,
+    });
+    fail(error);
+    return data;
+  }
+  static async operationalReport(
+    pharmacyId: string,
+    branch: string | null,
+    report: string,
+    from: string,
+    to: string,
+    options: { subject?: string; threshold?: number } = {},
+  ): Promise<import("./operational-reports").OperationalReport> {
+    const { data, error } = await cloudhike.rpc("operational_report_facts", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _report: report,
+      _from: from,
+      _to: to,
+    });
+    fail(error);
+    const { buildOperationalReport } = await import("./operational-reports");
+    return buildOperationalReport(report, data, options);
+  }
+  static async reportFacts(
+    pharmacyId: string,
+    branch: string | null,
+    report: string,
+    from: string,
+    to: string,
+  ): Promise<import("./operational-reports").ReportFacts> {
+    const { data, error } = await cloudhike.rpc("operational_report_facts", {
+      _pharmacy: pharmacyId,
+      _branch: branch,
+      _report: report,
+      _from: from,
+      _to: to,
+    });
+    fail(error);
+    return data;
+  }
   static async pettyCash(pharmacyId:string,branchId:string,from:string|null,to:string|null,offset=0):Promise<PettyCashSnapshot> {
     const {data,error}=await cloudhike.rpc('business_petty_cash',{_pharmacy:pharmacyId,_branch:branchId,_from:from,_to:to,_offset:offset});fail(error);
     return {...data,opening:Number(data.opening),received:Number(data.received),paid_out:Number(data.paid_out),total:Number(data.total),entries:data.entries.map((e:PettyCashEntry)=>({...e,amount:Number(e.amount)}))};

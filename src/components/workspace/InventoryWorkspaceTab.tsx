@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HistoricalInventoryTab } from "./HistoricalInventoryTab";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Pencil, Download, Check, X } from "lucide-react";
 import { toast } from "sonner";
@@ -35,6 +36,14 @@ export function InventoryWorkspaceTab({
   userId: string;
   page: InventoryWorkspacePage;
 }) {
+  if (page === "historical-valuation" || page === "price-history")
+    return (
+      <HistoricalInventoryTab
+        key={`${ws.id}:${page}`}
+        ws={ws}
+        mode={page === "historical-valuation" ? "valuation" : "prices"}
+      />
+    );
   if (page === "current-stock" || page === "stock-details")
     return (
       <InventoryTab

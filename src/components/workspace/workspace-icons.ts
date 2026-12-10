@@ -1,4 +1,8 @@
 import {
+  CalendarRange,
+  ChartCandlestick,
+  HandCoins,
+  Gauge,
   Monitor,
   LayoutDashboard,
   Banknote,
@@ -59,6 +63,10 @@ import {
 
 /** One recognizable symbol per destination, shared by expanded and compact menus. */
 export const WORKSPACE_ICONS: Record<string, LucideIcon> = {
+  "historical-valuation": CalendarRange,
+  "price-history": ChartCandlestick,
+  "vendor-payables": HandCoins,
+  "performance-reports": Gauge,
   pos: Monitor,
   overview: LayoutDashboard,
   "cash-sales": Banknote,

@@ -176,11 +176,11 @@ import {
   workspaceStartTab,
 } from "@/lib/workspace-navigation";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
-const PurchasingReportsTab = lazy(() =>
-  import("./PurchasingReportsTab").then((m) => ({ default: m.PurchasingReportsTab })),
+const OperationalReportsTab = lazy(() =>
+  import("./OperationalReportsTab").then((m) => ({ default: m.OperationalReportsTab })),
 );
-const AccountingReportsTab = lazy(() =>
-  import("./AccountingReportsTab").then((m) => ({ default: m.AccountingReportsTab })),
+const VendorPayablesTab = lazy(() =>
+  import("./VendorPayablesTab").then((m) => ({ default: m.VendorPayablesTab })),
 );
 const PettyCashTab = lazy(() =>
   import("./PettyCashTab").then((m) => ({ default: m.PettyCashTab })),
@@ -244,10 +244,15 @@ export function PharmacyWorkspace({
     "purchase-returns",
     "imports",
     "petty-cash",
-    "report-purchasing",
-    "report-accounting",
+    "vendor-payables",
   ].includes(tab);
-  const scope = useInventoryScope(selectionWs, singleBranch, false);
+  const scope = useInventoryScope(
+    selectionWs,
+    singleBranch,
+    false,
+    false,
+    tab === "reports" || tab.startsWith("report-") ? "reports.view" : "inventory.organization",
+  );
   const ws: Workspace = { ...selectionWs, active_branch_id: scope.branch || null };
   const canPreview = realWs.role === "owner" || realWs.role === "admin";
   const userMode = ws.role !== "owner" && ws.role !== "admin";
@@ -727,7 +732,9 @@ export function PharmacyWorkspace({
       show: ws.role === "owner" || ws.role === "admin",
     },
   ].filter(permittedModule);
-  const existingNav = ws.business_type === "supplier" ? supplierNav : pharmacyNav;
+  const existingNav = (ws.business_type === "supplier" ? supplierNav : pharmacyNav).map((item) =>
+    item.id === "reports" ? { ...item, label: "Reports catalogue" } : item,
+  );
   const inventoryPages = Object.entries(INVENTORY_WORKSPACE_PAGES)
     .filter(
       ([, page]) =>
@@ -792,7 +799,32 @@ export function PharmacyWorkspace({
     !existingNav.some((n) => n.id === "categories") && hasPermission(ws, "products.edit", null)
       ? [{ id: "categories", s: "Settings", label: "Product categories", Icon: Boxes, show: true }]
       : [];
+  const secondPhasePages = [
+    ...(pettyCashPages.length
+      ? [
+          {
+            id: "vendor-payables",
+            s: "Accounting",
+            label: "Vendor payables",
+            Icon: Wallet,
+            show: true,
+          },
+        ]
+      : []),
+    ...(existingNav.some((n) => n.id === "reports")
+      ? [
+          {
+            id: "performance-reports",
+            s: "Reports",
+            label: "Performance reports",
+            Icon: BarChart3,
+            show: true,
+          },
+        ]
+      : []),
+  ];
   const nav = arrangeWorkspaceNavigation([
+    ...secondPhasePages,
     ...existingNav,
     ...inventoryPages,
     ...accountingPages,
@@ -1281,7 +1313,8 @@ export function PharmacyWorkspace({
                     )}
                   {tab === "availability" && <InventoryAvailability ws={ws} />}
                   {tab === "payments" && <SupplierPayments ws={ws} />}
-                  {tab === "reports" &&
+                  {tab === "reports" && <OperationalReportsTab ws={ws} />}
+                  {tab === "performance-reports" &&
                     (ws.business_type === "supplier" ? (
                       <SupplierReports ws={ws} />
                     ) : (
@@ -1376,41 +1409,25 @@ export function PharmacyWorkspace({
                       allowedTabs={nav.map((n) => n.id)}
                     />
                   )}
-                  {tab === "report-sales" && (
-                    <BusinessSalesTab
-                      ws={ws}
-                      range={range}
-                      onRangeChange={setRange}
-                      onReturn={openReturn}
-                    />
+                  {(["sales", "purchasing", "inventory", "accounting"] as const).map(
+                    (group) =>
+                      tab === `report-${group}` && (
+                        <OperationalReportsTab
+                          key={`${ws.id}:${group}`}
+                          ws={ws}
+                          initialGroup={group}
+                        />
+                      ),
                   )}
-                  {tab === "report-purchasing" && (
-                    <PurchasingReportsTab
+                  {tab === "vendor-payables" && (
+                    <VendorPayablesTab
                       key={`${ws.id}:${scope.branch}`}
                       ws={ws}
-                      range={range}
-                      onRangeChange={setRange}
-                    />
-                  )}
-                  {tab === "report-inventory" && (
-                    <InventoryWorkspaceTab
-                      key={`${ws.id}:${scope.branch}:report`}
-                      ws={ws}
-                      userId={userId}
-                      page={
-                        hasPermission(ws, "inventory.valuation", scope.branch || null)
-                          ? "stock-valuation"
-                          : "stock-details"
-                      }
-                    />
-                  )}
-                  {tab === "report-accounting" && (
-                    <AccountingReportsTab
-                      key={`${ws.id}:${scope.branch}`}
-                      ws={ws}
-                      userId={userId}
-                      range={range}
-                      onRangeChange={setRange}
+                      onOpenOrder={(id) => {
+                        setOrdersSide("buyer");
+                        setSelectedCustomerOrder(id);
+                        setTabRaw("orders");
+                      }}
                     />
                   )}
                   {tab === "petty-cash" && (

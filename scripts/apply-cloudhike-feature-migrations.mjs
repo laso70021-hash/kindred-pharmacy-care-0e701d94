@@ -11,7 +11,7 @@ const rpcNames = ['procurement_snapshot','save_procurement_draft','submit_procur
 try {
   const [marker] = await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`;
   if (marker?.runtime_environment !== 'development') throw new Error('Development database marker required');
-  const available = (await readdir('cloudhike/migrations')).filter(f => /^00(3[3-9]|[4-9][0-9])_.*\.sql$/.test(f)).sort();
+  const available = (await readdir('cloudhike/migrations')).filter(f => /^(?:00(?:3[3-9]|[4-9][0-9])|0[1-9][0-9]{2})_[a-z0-9_]+\.sql$/.test(f)).sort();
   const requested = process.argv.slice(2);
   if (requested.some(file=>!available.includes(file))) throw new Error('Unknown feature migration requested');
   const files = requested.length ? available.filter(file=>requested.includes(file)) : available;

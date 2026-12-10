@@ -5265,6 +5265,10 @@ export type Database = {
         Args: { _pharmacy: string; _branch?: string; _search?: string };
         Returns: Json;
       };
+      inventory_valuation_at: {
+        Args: { _pharmacy: string; _branch: string; _at: string };
+        Returns: Json;
+      };
       invite_supplier_employee: {
         Args: {
           _pharmacy: string;
@@ -5357,6 +5361,10 @@ export type Database = {
           _link: string;
         };
         Returns: undefined;
+      };
+      operational_report_facts: {
+        Args: { _pharmacy: string; _branch: string; _report: string; _from: string; _to: string };
+        Returns: Json;
       };
       operational_settings: { Args: { _pharmacy: string }; Returns: Json };
       order_fulfillment: {
@@ -5455,6 +5463,17 @@ export type Database = {
       preview_business_hours: { Args: { _pharmacy: string; _configuration: Json }; Returns: Json };
       process_shift_schedule_request: { Args: { [key: string]: never }; Returns: string };
       procurement_snapshot: { Args: { _pharmacy: string; _branch?: string }; Returns: Json };
+      product_price_history: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _product?: string;
+          _from?: string;
+          _to?: string;
+          _offset?: number;
+        };
+        Returns: Json;
+      };
       protect_owner_shift_rules: { Args: { [key: string]: never }; Returns: string };
       purchase_requisition_catalogue: {
         Args: {
@@ -6214,6 +6233,17 @@ export type Database = {
         Args: { _pharmacy: string; _membership: string; _row: Json };
         Returns: undefined;
       };
+      update_workspace_prices: {
+        Args: {
+          _pharmacy: string;
+          _product: string;
+          _expected: Json;
+          _prices: Json;
+          _reason: string;
+          _request: string;
+        };
+        Returns: string;
+      };
       user_belongs_to_pharmacy: { Args: { pharmacy_uuid: string }; Returns: boolean };
       valid_shift_push_endpoint: { Args: { _endpoint: string }; Returns: boolean };
       validate_business_entry: { Args: { [key: string]: never }; Returns: string };
@@ -6227,6 +6257,24 @@ export type Database = {
       validate_report_recipients: { Args: { [key: string]: never }; Returns: string };
       validate_staff_access: { Args: { [key: string]: never }; Returns: string };
       validate_weekly_hours: { Args: { _week: Json }; Returns: boolean };
+      vendor_payable_action: {
+        Args: {
+          _pharmacy: string;
+          _branch: string;
+          _action: string;
+          _payload: Json;
+          _request: string;
+        };
+        Returns: string;
+      };
+      vendor_payables: {
+        Args: { _pharmacy: string; _branch: string; _vendor?: string };
+        Returns: Json;
+      };
+      vendor_payables_workspace: {
+        Args: { _pharmacy: string; _branch: string; _vendor?: string };
+        Returns: Json;
+      };
       warehouse_batch_overview: {
         Args: {
           _pharmacy: string;

@@ -27,7 +27,13 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export function useInventoryScope(ws: Workspace, singleBranch = false, loadInventory = true, refreshInterval: number | false = false) {
+export function useInventoryScope(
+  ws: Workspace,
+  singleBranch = false,
+  loadInventory = true,
+  refreshInterval: number | false = false,
+  aggregatePermission = "inventory.organization",
+) {
   const { user } = useAuth();
   const { operations } = useOffline();
   const qc = useQueryClient();
@@ -76,7 +82,7 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
     enabled: !!user,
   });
   const branches = (branchQuery.data ?? []).filter((b) => ids === null || ids.includes(b.id));
-  const canAggregate = hasPermission(ws, "inventory.organization", null);
+  const canAggregate = hasPermission(ws, aggregatePermission, null);
   const resolved = resolveInventoryBranch(
     ids,
     branches,
@@ -91,7 +97,7 @@ export function useInventoryScope(ws: Workspace, singleBranch = false, loadInven
   const ready =
     !!user &&
     (branchQuery.isSuccess || (!!branchQuery.data && isNetworkFailure(branchQuery.error)));
-  const allowAll = !singleBranch && canAggregate && branches.length > 1;
+  const allowAll = !singleBranch && canAggregate && branches.length > 0;
   const enabled =
     ready && loadInventory && (!ws.access || hasPermission(ws, "inventory.view", branch || null));
   const batchOptions = {
