@@ -283,7 +283,7 @@ export function InventoryTab({
             get started.
           </Empty>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
             {shown.map((p) => {
               const st = stockState(qty(p), p.min_stock_level);
               return (
@@ -291,7 +291,7 @@ export function InventoryTab({
                   key={p.id}
                   className={`${cardCls} overflow-hidden flex flex-col ${p.is_active ? "" : "opacity-50"}`}
                 >
-                  <div className="aspect-square bg-slate-50 flex items-center justify-center relative">
+                  <div className="h-24 shrink-0 bg-slate-50 flex items-center justify-center relative">
                     {canDelete && (
                       <label className="absolute top-2 left-2 z-10 rounded-md bg-white p-2 shadow-sm">
                         <input
@@ -305,7 +305,7 @@ export function InventoryTab({
                     )}
                     {<ProductImage product={p} src={p.image_src} />}
                   </div>
-                  <div className="p-3 space-y-1.5 flex-1 flex flex-col">
+                  <div className="p-2.5 space-y-1 flex-1 flex flex-col">
                     <div className="font-black text-slate-900 text-sm leading-tight">
                       {p.name} <ProductNewBadge product={p} />
                     </div>
