@@ -62,6 +62,7 @@ export function ProductsCanvas({
   canReceive = editable,
   canDelete = editable,
   canValue = true,
+  clinical = false,
 }: {
   products: WsProduct[];
   batches: WsBatch[];
@@ -83,6 +84,7 @@ export function ProductsCanvas({
   canReceive?: boolean;
   canDelete?: boolean;
   canValue?: boolean;
+  clinical?: boolean;
 }) {
   const [filter, setFilter] = useState<CanvasFilter>("all");
   const [q, setQ] = useState("");
@@ -494,6 +496,15 @@ export function ProductsCanvas({
                         </div>
                         <div>
                           <div className="font-bold text-slate-900">{r.product.name}</div>
+                          {clinical && (
+                            <span
+                              className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-bold ${r.product.is_prescription_required ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}
+                            >
+                              {r.product.is_prescription_required
+                                ? "Prescription required"
+                                : "Non-prescription"}
+                            </span>
+                          )}
                           <div className="text-xs text-slate-500">
                             {[r.product.generic_name, r.product.strength]
                               .filter(Boolean)

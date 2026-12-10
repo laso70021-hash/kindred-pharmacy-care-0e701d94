@@ -96,3 +96,19 @@ it("keeps all permitted destinations accessible in the compact sidebar", () => {
   expect(screen.getByRole("button", { name: "POS" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByLabelText("3 incoming orders")).toBeVisible();
 });
+
+it("places pharmacy clinical sales and incoming purchasing in their own sections", () => {
+  const modules = ["rx", "orders", "deliveries", "sales-reports", "pos"].map((id) => ({
+    id,
+    s: "old",
+    label: id,
+  }));
+  const pharmacy = arrangeWorkspaceNavigation(modules, "pharmacy");
+  expect(pharmacy.find((n) => n.id === "rx")?.s).toBe("Sales");
+  expect(pharmacy.find((n) => n.id === "orders")?.s).toBe("Purchasing");
+  expect(pharmacy.find((n) => n.id === "deliveries")?.s).toBe("Purchasing");
+  expect(arrangeWorkspaceNavigation(modules, "supplier").find((n) => n.id === "orders")?.s).toBe(
+    "Sales",
+  );
+  expect(pharmacy[0]?.id).toBe("pos");
+});

@@ -9,7 +9,7 @@ import { ProductImage } from "@/components/common/ProductImage";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, PackagePlus, Search, Box, Upload } from "lucide-react";
+import { Plus, PackagePlus, Search, Upload } from "lucide-react";
 import { EntryForm } from "./EntryForm";
 import { ProductsCanvas } from "./ProductsCanvas";
 import { useInventoryScope } from "@/hooks/useInventoryScope";
@@ -17,7 +17,17 @@ import { EntryService, WorkspaceService } from "@/lib/pharmacy-service";
 import type { Workspace, WsProduct } from "@/lib/pharmacy-types";
 import { can, stockState, EXPIRY_WARNING_DAYS } from "@/lib/workspace";
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
-import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
+import {
+  cardCls,
+  Empty,
+  Field,
+  Modal,
+  errorText,
+  ghostBtn,
+  inputCls,
+  primaryBtn,
+  SectionHeader,
+} from "./ws-ui";
 import { hasPermission } from "@/lib/access";
 import { productStockEdit } from "@/lib/product-stock-edit";
 
@@ -25,12 +35,12 @@ export function InventoryTab({
   ws,
   userId,
   onImport,
-  initialView = 'grid',
+  initialView = "grid",
 }: {
   ws: Workspace;
   userId: string;
   onImport?: (() => void) | undefined;
-  initialView?: 'table' | 'grid' | 'batches';
+  initialView?: "table" | "grid" | "batches";
 }) {
   const pid = ws.id;
   const offline = useOffline(),
@@ -168,49 +178,35 @@ export function InventoryTab({
   return (
     <div className="space-y-5">
       <PublicProductImageScan products={products} disabled={busy} />
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
-            <Box className="w-7 h-7" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-              {view === "table" ? "Pharmacy Products" : "Inventory"}
-            </h2>
-            <p className="text-sm text-slate-500">
-              {view === "table"
-                ? "Manage your pharmacy catalogue and inventory across branches"
-                : `${products.length} products · stock per branch`}
-            </p>
-          </div>
-        </div>
-        {(editable || canCreate || canReceive) && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="h-11 px-4 rounded-xl border border-blue-600 text-blue-700 bg-white font-bold text-sm inline-flex items-center gap-2 disabled:opacity-50"
-              disabled={!canReceive || !refs["product_sku"]?.length || !branches.length}
-              onClick={() => setReceiving("")}
-            >
-              <PackagePlus className="w-4 h-4" /> Receive Stock
-            </button>
-            {onImport && (
+      <SectionHeader
+        title={ws.business_type === "pharmacy" ? "Medicines catalogue" : "Product catalogue"}
+        subtitle={
+          ws.business_type === "pharmacy"
+            ? "Medicines, retail prices, prescription requirements and branch stock."
+            : "Products, prices and stock across your warehouses."
+        }
+        action={
+          (editable || canCreate || canReceive) && (
+            <div className="flex flex-wrap gap-2">
               <button
-                className="h-11 px-4 rounded-xl border border-blue-600 text-blue-700 bg-white font-bold text-sm inline-flex items-center gap-2"
-                onClick={onImport}
+                className={ghostBtn}
+                disabled={!canReceive || !refs["product_sku"]?.length || !branches.length}
+                onClick={() => setReceiving("")}
               >
-                <Upload className="w-4 h-4" /> Bulk Import
+                <PackagePlus className="w-4 h-4" /> Receive Stock
               </button>
-            )}
-            <button
-              className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm inline-flex items-center gap-2"
-              disabled={!canCreate}
-              onClick={() => setEditing({})}
-            >
-              <Plus className="w-4 h-4" /> Add Product
-            </button>
-          </div>
-        )}
-      </div>
+              {onImport && (
+                <button className={ghostBtn} onClick={onImport}>
+                  <Upload className="w-4 h-4" /> Bulk Import
+                </button>
+              )}
+              <button className={primaryBtn} disabled={!canCreate} onClick={() => setEditing({})}>
+                <Plus className="w-4 h-4" /> Add Product
+              </button>
+            </div>
+          )
+        }
+      />
       {editable && branches.length === 0 && (
         <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5 font-semibold">
           Add a branch first so you can receive stock into it.
@@ -223,7 +219,7 @@ export function InventoryTab({
             onClick={() => setView(v)}
             className={`pb-2.5 -mb-px border-b-2 ${view === v ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >
-            {v === "grid" ? "Inventory" : v === "table" ? "Pharmacy Products" : "Batches"}
+            {v === "grid" ? "Cards" : v === "table" ? "Product list" : "Batches"}
           </button>
         ))}
       </div>
@@ -258,6 +254,7 @@ export function InventoryTab({
       ) : view === "table" ? (
         <ProductsCanvas
           key={`${pid}:${branch}`}
+          clinical={ws.business_type === "pharmacy"}
           products={products}
           batches={batches}
           branches={branches}

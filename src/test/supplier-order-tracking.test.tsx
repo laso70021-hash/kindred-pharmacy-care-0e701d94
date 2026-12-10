@@ -216,6 +216,9 @@ it("searches and paginates customer orders while keeping list position when retu
 });
 it("refreshes pharmacy status and preserves every historical update including updates without notes", async () => {
   const client = mount("buyer");
+  expect(await screen.findByRole("table")).toHaveTextContent("Chosen supplier");
+  expect(api.timeline).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "View order QR-TRACK" }));
   expect(await screen.findByText("Waiting for the supplier's prices.")).toBeInTheDocument();
   const states = [
     "quote_requested",

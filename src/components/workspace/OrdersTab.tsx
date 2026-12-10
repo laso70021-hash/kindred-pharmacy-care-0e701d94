@@ -61,7 +61,7 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
   const selectionScope = `${ws.id}:${side}:${ws.active_branch_id ?? ''}:${ws.access?.revision ?? ''}`;
   const [selection,setSelection]=useState<{id:string;scope:string}|null>(()=>initialOrderId?{id:initialOrderId,scope:selectionScope}:null);
   const selectedOrder = selection?.scope === selectionScope ? orders.find(order => order.id === selection.id) : undefined;
-  const visibleOrders = selectedOrder ? [selectedOrder] : side === 'supplier' ? [] : orders;
+  const visibleOrders = selectedOrder ? [selectedOrder] : [];
   useEffect(()=>{
     if(!selectedOrder)return;
     let active=true;
@@ -101,7 +101,7 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
         action={side === 'supplier' && !selectedOrder ? <button className={primaryBtn} disabled={readOnly} onClick={() => setCreating(true)}>Create customer order</button> : undefined}
         subtitle={selectedOrder ? 'Order details, payment, fulfillment and transportation from request to receipt. Updates refresh every 15 seconds.' : side === 'supplier' ? 'Find a customer and open their order to review products, respond and manage transportation.' : 'Track each order to your door. Status and history refresh every 15 seconds. Stock is added when you confirm you received it.'} />
       {(ordersError||amendmentsError||timelineError)&&<p role="alert">{errorText(ordersError??amendmentsError??timelineError)} <button className={ghostBtn} onClick={refresh}>Reload orders</button></p>}
-      {side==='supplier'&&!isLoading&&<CustomerOrdersList key={selectionScope} orders={orders} hidden={!!selectedOrder} onView={id=>{setSelection({id,scope:selectionScope});setFulfillment(false);setDispatchOrder(undefined);}} statusLabel={order=>orderStatusLabel(order,side)}/>}
+      {!isLoading&&<CustomerOrdersList side={side} key={selectionScope} orders={orders} hidden={!!selectedOrder} onView={id=>{setSelection({id,scope:selectionScope});setFulfillment(false);setDispatchOrder(undefined);}} statusLabel={order=>orderStatusLabel(order,side)}/>}
       {isLoading ? <Empty>Loading orders…</Empty> : side==='buyer'&&orders.length === 0 ? <Empty>No orders yet.</Empty> : visibleOrders.map((o) => (
         <div key={o.id} className={`${cardCls} p-4 space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">

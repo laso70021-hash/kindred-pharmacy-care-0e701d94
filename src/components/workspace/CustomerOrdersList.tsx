@@ -10,27 +10,34 @@ export function CustomerOrdersList({
   hidden,
   onView,
   statusLabel,
+  side = "supplier",
 }: {
+  side?: "supplier" | "buyer";
   orders: WholesaleOrder[];
   hidden: boolean;
   onView: (id: string) => void;
   statusLabel: (order: WholesaleOrder) => string;
 }) {
+  const buyer = side === "buyer";
+  const title = buyer ? "Supplier" : "Customer";
+  const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const term = search.trim().toLocaleLowerCase();
-  const filtered = orders.filter((order) =>
-    [
-      order.order_number,
-      order.buyer_name,
-      order.buyer_location,
-      order.delivery_address,
-      order.branch_name,
-      order.contact_name,
-      order.contact_phone,
-      order.buyer_phone,
-      statusLabel(order),
-    ].some((value) => value?.toLocaleLowerCase().includes(term)),
+  const filtered = orders.filter(
+    (order) =>
+      [
+        order.order_number,
+        buyer ? order.supplier_name : order.buyer_name,
+        order.buyer_location,
+        order.delivery_address,
+        order.branch_name,
+        order.contact_name,
+        order.contact_phone,
+        order.buyer_phone,
+        statusLabel(order),
+      ].some((value) => value?.toLocaleLowerCase().includes(term)) &&
+      (!status || order.status === status),
   );
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages - 1);
@@ -38,9 +45,9 @@ export function CustomerOrdersList({
   if (hidden) return null;
 
   return (
-    <section aria-label="Customer order list" className="space-y-3">
+    <section aria-label={`${title} order list`} className="space-y-3">
       <label className="block text-sm font-semibold">
-        Search customer orders
+        Search {title.toLowerCase()} orders
         <input
           className={`${inputCls} mt-1`}
           type="search"
@@ -52,22 +59,42 @@ export function CustomerOrdersList({
           placeholder="Business, location, contact or order number"
         />
       </label>
+      <label className="block text-sm font-semibold">
+        Status
+        <select
+          className={`${inputCls} mt-1 sm:max-w-xs`}
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="">All statuses</option>
+          {[...new Set(orders.map((o) => o.status))].map((value) => (
+            <option key={value} value={value}>
+              {statusLabel(orders.find((o) => o.status === value)!)}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className={`${cardCls} overflow-x-auto`}>
         {shown.length === 0 ? (
           <Empty>
-            {orders.length ? "No customer orders match your search." : "No customer orders yet."}
+            {orders.length
+              ? `No ${title.toLowerCase()} orders match your filters.`
+              : `No ${title.toLowerCase()} orders yet.`}
           </Empty>
         ) : (
           <table className="w-full min-w-[800px] text-left text-sm">
             <caption className="sr-only">
-              Customer orders with business location, contact and order status
+              {title} orders with branch, contact and order status
             </caption>
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 {[
-                  "Business name",
-                  "Business location",
-                  "Contact",
+                  buyer ? "Supplier" : "Business name",
+                  buyer ? "Receiving branch" : "Business location",
+                  buyer ? "Delivery contact" : "Contact",
                   "Order",
                   "Status",
                   "Total",
@@ -82,10 +109,18 @@ export function CustomerOrdersList({
             <tbody className="divide-y divide-slate-100">
               {shown.map((order) => (
                 <tr key={order.id}>
-                  <td className="p-3 font-bold">{order.buyer_name}</td>
+                  <td className="p-3 font-bold">
+                    {buyer ? order.supplier_name : order.buyer_name}
+                  </td>
                   <td className="p-3">
-                    <div>{order.buyer_location || order.delivery_address || "Not provided"}</div>
-                    <div className="text-xs text-slate-500">{order.branch_name}</div>
+                    <div>
+                      {buyer
+                        ? order.branch_name || "Assigned branch"
+                        : order.buyer_location || order.delivery_address || "Not provided"}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {buyer ? order.delivery_address : order.branch_name}
+                    </div>
                   </td>
                   <td className="p-3">
                     <div>{order.contact_name || order.buyer_name}</div>
@@ -124,7 +159,7 @@ export function CustomerOrdersList({
         )}
       </div>
       <nav
-        aria-label="Customer order pages"
+        aria-label={`${title} order pages`}
         className="flex flex-wrap items-center justify-between gap-3 text-sm"
       >
         <span>

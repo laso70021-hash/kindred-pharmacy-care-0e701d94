@@ -611,7 +611,9 @@ export function PharmacyWorkspace({
       id: "rx",
       label: "Prescriptions",
       Icon: Pill,
-      show: ws.business_type === "pharmacy" && can(ws, "sell", "active"),
+      show:
+        ws.business_type === "pharmacy" &&
+        hasPermission(ws, "prescriptions.view", ws.active_branch_id ?? null),
     },
     {
       s: "Sales & Dispensing",
@@ -667,7 +669,7 @@ export function PharmacyWorkspace({
     {
       s: "Inventory",
       id: "inventory",
-      label: ws.business_type === "supplier" ? "Wholesale catalog" : "Inventory",
+      label: "Medicines catalogue",
       Icon: Boxes,
       show: true,
     },
@@ -823,15 +825,18 @@ export function PharmacyWorkspace({
         ]
       : []),
   ];
-  const nav = arrangeWorkspaceNavigation([
-    ...secondPhasePages,
-    ...existingNav,
-    ...inventoryPages,
-    ...accountingPages,
-    ...pettyCashPages,
-    ...reportPages,
-    ...categoryPages,
-  ]);
+  const nav = arrangeWorkspaceNavigation(
+    [
+      ...secondPhasePages,
+      ...existingNav,
+      ...inventoryPages,
+      ...accountingPages,
+      ...pettyCashPages,
+      ...reportPages,
+      ...categoryPages,
+    ],
+    ws.business_type,
+  );
   const sidebarNav = nav;
   const canViewMessages = nav.some((item) => item.id === "messages");
   const unreadChat = useUnreadBusinessMessages(ws, userId, canViewMessages);
@@ -1443,6 +1448,7 @@ export function PharmacyWorkspace({
                   )}
                   {tab === "inventory" && (
                     <InventoryTab
+                      initialView={ws.business_type === "pharmacy" ? "table" : "grid"}
                       ws={ws}
                       userId={userId}
                       onImport={

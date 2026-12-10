@@ -24,6 +24,7 @@ export const WORKSPACE_GROUP_ORDER = [
 
 const sections: Record<string, string> = {
   pos: "Workspace",
+  rx: "Sales",
   overview: "Workspace",
   "cash-sales": "Sales",
   "credit-sales": "Sales",
@@ -83,6 +84,7 @@ const order = [
   "overview",
   "cash-sales",
   "credit-sales",
+  "rx",
   "delivery-notes",
   "orders",
   "sales-reports",
@@ -137,11 +139,15 @@ const order = [
 
 export function arrangeWorkspaceNavigation<T extends { id: string; s: string; label: string }>(
   modules: readonly T[],
+  businessType?: "supplier" | "pharmacy",
 ): T[] {
   return modules
     .map((n) => ({
       ...n,
-      s: sections[n.id] ?? "AfyaDawa",
+      s:
+        businessType === "pharmacy" && ["orders", "deliveries"].includes(n.id)
+          ? "Purchasing"
+          : (sections[n.id] ?? "AfyaDawa"),
       label: n.id === "overview" ? "Dashboard" : n.id === "pos" ? "POS" : n.label,
     }))
     .sort((a, b) => {
