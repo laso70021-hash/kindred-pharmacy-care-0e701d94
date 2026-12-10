@@ -4,7 +4,6 @@ import { useOnline } from "@/hooks/useOnline";
 import { useProductSelection } from "@/hooks/useProductSelection";
 import { ProductBulkActions } from "./ProductBulkActions";
 import { DeleteProductsDialog } from "./DeleteProductsDialog";
-import { PublicProductImageScan } from "@/components/common/PublicProductImageScan";
 import { ProductImage } from "@/components/common/ProductImage";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -177,7 +176,6 @@ export function InventoryTab({
 
   return (
     <div className="space-y-5">
-      <PublicProductImageScan products={products} disabled={busy} />
       <SectionHeader
         title={ws.business_type === "pharmacy" ? "Medicines catalogue" : "Product catalogue"}
         subtitle={

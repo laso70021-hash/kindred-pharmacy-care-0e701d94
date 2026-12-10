@@ -5,15 +5,17 @@ const api = vi.hoisted(() => ({ rpc: vi.fn(), conversations: vi.fn(), orders: vi
 vi.mock("@/lib/cloudhike-browser-client", () => ({ cloudhike: { rpc: api.rpc } }));
 vi.mock("@/lib/pharmacy-service", () => ({
   SupplierPortalService: { conversations: api.conversations },
-  WholesaleService: { orders: api.orders, conversations: api.conversations, unreadMessages: async () => ({total:0,conversations:[]}) },
+  WholesaleService: {
+    orders: api.orders,
+    conversations: api.conversations,
+    unreadMessages: async () => ({ total: 0, conversations: [] }),
+  },
   NotificationService: {},
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "actor" } }) }));
 vi.mock("@/hooks/useInventoryScope", () => ({ useInventoryScope: () => ({}) }));
 vi.mock("@/components/workspace/WholesaleChat", () => ({ WholesaleChat: () => null }));
-vi.mock("@/components/common/PublicProductImageScan", () => ({
-  PublicProductImageScan: () => null,
-}));
+
 vi.mock("@/components/common/ProductImage", () => ({ ProductImage: () => null }));
 import { MarketDemandTab } from "@/components/workspace/MarketDemandTab";
 import { SupplierMessages } from "@/components/workspace/SupplierPortal";

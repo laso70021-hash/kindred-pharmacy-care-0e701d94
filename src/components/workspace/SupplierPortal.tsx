@@ -1,5 +1,4 @@
 import { ProductImage } from "@/components/common/ProductImage";
-import { PublicProductImageScan } from "@/components/common/PublicProductImageScan";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { hasPermission } from "@/lib/access";
 const SupplierInvoicePaymentLedger = lazy(() =>
@@ -383,7 +382,6 @@ export function InventoryAvailability({ ws }: { ws: Workspace }) {
           </button>
         }
       />
-      <PublicProductImageScan products={scope.products} disabled={isLoading} />
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Kpi
           label="Units available"

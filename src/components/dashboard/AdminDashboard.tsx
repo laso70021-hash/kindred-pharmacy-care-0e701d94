@@ -9,7 +9,6 @@ import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
 import {useOffline} from '@/components/pwa/OfflineProvider';
 import { ExpenseDeleteAction } from '@/components/common/ExpenseDeleteAction';
 import { ProductImage } from '@/components/common/ProductImage';
-import { PublicProductImageScan } from '@/components/common/PublicProductImageScan';
 import { MobileNavigation } from '@/components/common/MobileNavigation';
 import { RecordActions } from '@/components/common/RecordActions';
 import { toast } from 'sonner';
@@ -1017,7 +1016,6 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 </button>
               </div>
 
-              <PublicProductImageScan products={products}/>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>

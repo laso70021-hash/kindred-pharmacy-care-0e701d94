@@ -49,9 +49,7 @@ vi.mock("@/hooks/useInventoryScope", () => ({
   }),
 }));
 vi.mock("@/components/common/ProductImage", () => ({ ProductImage: () => null }));
-vi.mock("@/components/common/PublicProductImageScan", () => ({
-  PublicProductImageScan: () => null,
-}));
+
 vi.mock("@/components/workspace/EntryForm", () => ({ EntryForm: () => null }));
 vi.mock("sonner", () => ({
   toast: { success: services.success, info: services.info, error: services.error },

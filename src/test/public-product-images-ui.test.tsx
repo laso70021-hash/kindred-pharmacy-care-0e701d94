@@ -2,8 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductImage } from "@/components/common/ProductImage";
-import { PublicProductImageScan } from "@/components/common/PublicProductImageScan";
-import { publicImageQueryKey } from "@/lib/public-product-images";
 const detect = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/public-product-images.functions", () => ({ detectPublicProductImages: detect }));
@@ -40,15 +38,6 @@ describe("automatic product images", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("resumes a full scan automatically after a temporary rate limit", async () => {
-    detect
-      .mockResolvedValueOnce([{ image: null, error: "Paused", retryAfterMs: 1 }])
-      .mockResolvedValueOnce([{ image, error: null, retryAfterMs: 0 }]);
-    mount(<PublicProductImageScan products={[product]} />);
-    fireEvent.click(screen.getByRole("button", { name: /Detect missing images/ }));
-    await screen.findByText(/Checked 1\/1 identities · 1 images found/);
-    expect(detect).toHaveBeenCalledTimes(2);
-  });
   it("automatically detects a missing photo and shows its attribution", async () => {
     detect.mockResolvedValue([{ image, error: null }]);
     mount(<ProductImage product={product} />);
@@ -72,36 +61,5 @@ describe("automatic product images", () => {
     mount(<ProductImage product={product} src="https://our-storage.test/broken" />);
     fireEvent.error(screen.getByRole("img"));
     expect(screen.getByRole("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
-  });
-  it("scans old imports once per public identity, skips uploaded images, and fills the shared display cache", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    detect.mockResolvedValue([{ image, error: null }]);
-    mount(
-      <PublicProductImageScan
-        products={[
-          product,
-          { ...product },
-          { name: "Already uploaded", image_path: "tenant/photo" },
-        ]}
-      />,
-      client,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Detect missing images/ }));
-    await screen.findByText(/Checked 1\/1 identities · 1 images found/);
-    expect(detect).toHaveBeenCalledWith({ data: { products: [product] } });
-    expect(client.getQueryData(publicImageQueryKey(product))).toEqual(image);
-  });
-  it("reports unmatched separately from failures and offers original-source research links", async () => {
-    detect.mockResolvedValue([
-      { image: null, error: null },
-      { image: null, error: "Provider down" },
-    ]);
-    mount(<PublicProductImageScan products={[product, { name: "Other" }]} />);
-    fireEvent.click(screen.getByRole("button", { name: /Detect missing images/ }));
-    await screen.findByText(/0 images found · 1 unmatched · 1 unavailable/);
-    expect(screen.getByRole("link", { name: "Google Images" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("google.com/search"),
-    );
   });
 });
