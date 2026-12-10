@@ -59,10 +59,12 @@ try {
     const [a] = await tx`select user_id from public.user_roles where role='super_admin' limit 1`;
     const [totals] =
       await tx`select (select count(*)::int from pharmacies) businesses,(select count(*)::int from profiles) users,(select count(*)::int from sales) sales,(select sum(total) from sales where coalesce(payment_status,'') not in ('refunded','cancelled','void')) total,(select count(*)::int from wholesale_orders) wholesale`;
-    assert.equal(totals.businesses, 3);
-    assert.equal(totals.users, 16);
-    assert.equal(totals.sales, 865);
-    assert.equal(totals.wholesale, 7);
+    const committed=JSON.parse(await readFile('tmp/cutover-20261210/merge-commit-evidence.json.local','utf8'));
+    assert.equal(committed.verified,true);assert.equal(committed.rollbackOnly,false);
+    assert.equal(totals.businesses, committed.totals.businesses);
+    assert.equal(totals.users, committed.totals.accounts);
+    assert.equal(totals.sales, committed.totals.sales);
+    assert.equal(totals.wholesale, committed.preservation.find(t=>t.name==='public.wholesale_orders').rows);
     await tx`select set_config('request.jwt.claim.sub',${a.user_id},true),set_config('request.jwt.claim.role','authenticated',true),set_config('afyadawa.rpc_definer','off',true)`;
     const [overview] = await tx`select public.admin_dashboard_records(null,null) result`;
     assert.equal(overview.result.pharmacyCount, totals.businesses);

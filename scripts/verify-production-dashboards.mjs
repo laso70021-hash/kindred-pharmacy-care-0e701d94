@@ -29,7 +29,7 @@ try {
     );
     await tx`select set_config('afyadawa.rpc_definer','on',true)`;
     const businesses =
-      await tx`select p.id,p.owner_id,p.business_type,(select count(*)::int from sales s where s.pharmacy_id=p.id and s.payment_status is distinct from 'refunded') sales,(select coalesce(sum(total),0) from sales s where s.pharmacy_id=p.id and s.payment_status is distinct from 'refunded') total from pharmacies p order by id`;
+      await tx`select p.id,p.owner_id,p.business_type,p.status,(select count(*)::int from branches b where b.pharmacy_id=p.id and b.is_active) branches,(select count(*)::int from sales s where s.pharmacy_id=p.id and s.payment_status is distinct from 'refunded') sales,(select coalesce(sum(total),0) from sales s where s.pharmacy_id=p.id and s.payment_status is distinct from 'refunded') total from pharmacies p order by id`;
     const [totals] =
       await tx`select (select count(*)::int from pharmacies) businesses,(select count(*)::int from profiles) users,(select coalesce(sum(total),0) from sales where coalesce(payment_status,'') not in ('refunded','cancelled','void')) sales,(select count(*) from sales)+(select count(*) from purchase_orders)+(select count(*) from wholesale_orders) orders`;
     const [admin] = await tx`select user_id from user_roles where role='super_admin' limit 1`;
@@ -37,6 +37,11 @@ try {
   });
   let checks = 0;
   for (const b of source.businesses) {
+    if(b.status==='pending'||b.status==='rejected'||b.branches===0){
+      assert.equal(b.sales,0,'Unapproved or unconfigured registration must not acquire operational sales');
+      await assert.rejects(db.begin('read only',async tx=>{await tx`select set_config('request.jwt.claim.sub',${b.owner_id},true),set_config('request.jwt.claim.role','authenticated',true),set_config('afyadawa.rpc_definer','off',true)`;await tx`select dashboard_pos_records(${b.id},null,'1900-01-01','2100-01-01',true)`;}),error=>error.code==='42501');checks++;
+      continue;
+    }
     if (b.business_type === "supplier") {
       await db.begin("read only", async (tx) => {
         const nested = new Proxy(tx, {

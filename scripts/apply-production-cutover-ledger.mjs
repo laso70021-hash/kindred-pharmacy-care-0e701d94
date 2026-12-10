@@ -1,0 +1,10 @@
+import postgres from'postgres';import{readFile,writeFile}from'node:fs/promises';import{parseEnv}from'node:util';import{cutoverRoot,sha256}from'./cutover-archive.mjs';
+const env=parseEnv(await readFile('.env.cloudhike.production.source','utf8'));if(![env.DATABASE_URL,env.DIRECT_URL].includes(process.env.CLOUDHIKE_DIRECT_URL))throw Error('Verified production only');
+const name='production/0003_live_source_merge_ledger.sql',body=await readFile('cloudhike/migrations/'+name,'utf8'),digest=sha256(body),db=postgres(process.env.CLOUDHIKE_DIRECT_URL,{max:1,prepare:false,onnotice(){}});let report;
+try{await db.begin('isolation level repeatable read',async tx=>{await tx`select set_config('afyadawa.rpc_definer','on',true),pg_advisory_xact_lock(hashtext('afyadawa-feature-migrations'))`;const[prior]=await tx`select sha256 from afyadawa_primary.extension_migrations where name=${name}`;if(prior){if(prior.sha256!==digest)throw Error('Migration bytes changed');report={alreadyApplied:true};return;}
+const[before]=await tx`select (select count(*) from auth.users) accounts,(select count(*) from pharmacies) businesses,(select count(*) from sales) sales,(select sum(total)::text from sales) sales_total`;
+await tx.unsafe(body).simple();
+const[proof]=await tx`select (select count(*) from afyadawa_primary.production_extension_lineage) lineage,(select count(*) from afyadawa_primary.live_source_merges) merges`;
+if(Number(proof.lineage)!==40||Number(proof.merges)<1)throw Error('Existing cutover evidence missing');
+const[after]=await tx`select (select count(*) from auth.users) accounts,(select count(*) from pharmacies) businesses,(select count(*) from sales) sales,(select sum(total)::text from sales) sales_total`;if(JSON.stringify(before)!==JSON.stringify(after))throw Error('Evidence migration changed business records');
+await tx`insert into afyadawa_primary.extension_migrations(name,sha256) values(${name},${digest})`;report={verified:true,name,sha256:digest,preserved:after,evidence:proof};});await writeFile(cutoverRoot+'ledger-migration.json.local',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}finally{await db.end({timeout:2})}

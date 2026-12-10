@@ -5,7 +5,7 @@ DO $$
 DECLARE tenant uuid; actor uuid; warehouse uuid; product uuid; other_branch uuid; sale uuid; price numeric; before_stock bigint; denied boolean; total numeric; checks integer:=0;
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM afyadawa_primary.workspace_state WHERE singleton AND runtime_environment='development') THEN RAISE EXCEPTION 'Development target required'; END IF;
- SELECT p.id,p.owner_id INTO STRICT tenant,actor FROM pharmacies p WHERE business_type='supplier' AND pharmacy_is_current(p.id) LIMIT 1;
+ SELECT p.id,p.owner_id INTO STRICT tenant,actor FROM pharmacies p WHERE business_type='supplier' AND pharmacy_is_current(p.id) AND EXISTS(SELECT 1 FROM inventory_batches b JOIN products q ON q.id=b.product_id WHERE b.pharmacy_id=p.id AND b.quantity>2 AND b.expiry_date>=current_date AND b.quality_status='released' AND q.is_active AND q.selling_price>0) ORDER BY p.id LIMIT 1;
  SELECT b.branch_id,b.product_id,p.selling_price INTO STRICT warehouse,product,price FROM inventory_batches b JOIN products p ON p.id=b.product_id WHERE b.pharmacy_id=tenant AND b.quantity>2 AND b.expiry_date>=current_date AND b.quality_status='released' AND p.is_active AND p.selling_price>0 LIMIT 1;
  SELECT id INTO STRICT other_branch FROM branches WHERE pharmacy_id<>tenant LIMIT 1;
  SELECT sum(quantity) INTO before_stock FROM inventory_batches WHERE product_id=product AND branch_id=warehouse;

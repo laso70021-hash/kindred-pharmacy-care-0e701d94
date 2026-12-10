@@ -6,6 +6,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 const source=parseEnv(await readFile('.env.cloudhike.production.source','utf8'));
 const url=process.env.CLOUDHIKE_DIRECT_URL;if(![source.DIRECT_URL,source.DATABASE_URL].includes(url))throw Error('Verified production target required');
 const db=postgres(url,{max:1,prepare:false,connect_timeout:15,onnotice(){}});
+const stem=process.argv.includes('--after')?'native-production-after':'native-production-before';
 const q=s=>'"'+s.replaceAll('"','""')+'"';const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
  const capture=await db.begin('isolation level repeatable read read only',async tx=>{
@@ -22,10 +23,10 @@ try{
  });
  const bytes=Buffer.from(JSON.stringify(capture)),key=Buffer.from(parseEnv(await readFile('.env.cutover-20261210.backup','utf8')).CUTOVER_BACKUP_KEY,'hex'),nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,nonce);
  const encrypted=Buffer.concat([cipher.update(gzipSync(bytes)),cipher.final()]);const envelope={version:1,nonce:nonce.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:encrypted.toString('base64')};
- const path='tmp/cutover-20261210/native-production-before.json.enc';await writeFile(path,JSON.stringify(envelope),{mode:0o600,flag:'wx'});
+ const path='tmp/cutover-20261210/'+stem+'.json.enc';await writeFile(path,JSON.stringify(envelope),{mode:0o600,flag:'wx'});
  const readBack=JSON.parse(await readFile(path,'utf8')),decipher=createDecipheriv('aes-256-gcm',key,Buffer.from(readBack.nonce,'base64'));decipher.setAuthTag(Buffer.from(readBack.tag,'base64'));
  if(sha(gunzipSync(Buffer.concat([decipher.update(Buffer.from(readBack.data,'base64')),decipher.final()])))!==sha(bytes))throw Error('Backup read-back mismatch');
  const manifest={path,capturedAt:capture.capturedAt,sha256:sha(bytes),encryptedSha256:sha(await readFile(path)),tables:capture.tables.length,rows:capture.records.reduce((s,t)=>s+t.rows.length,0),counts:Object.fromEntries(capture.records.map(r=>[r.name,r.rows.length])),verified:true,sourceWrites:0};
- await writeFile('tmp/cutover-20261210/native-production-before.manifest',JSON.stringify(manifest,null,2),{mode:0o600});
+ await writeFile('tmp/cutover-20261210/'+stem+'.manifest',JSON.stringify(manifest,null,2),{mode:0o600});
  console.log(JSON.stringify({backupVerified:true,tables:manifest.tables,records:manifest.rows,sourceWrites:0}));
 }finally{await db.end({timeout:2})}

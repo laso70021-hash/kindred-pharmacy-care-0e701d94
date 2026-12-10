@@ -4,9 +4,12 @@ DO $$
 DECLARE tenant uuid; owner_actor uuid; staff_actor uuid; warehouse uuid; other_warehouse uuid; profile uuid:=gen_random_uuid(); fixture uuid; product uuid; result jsonb; denied boolean; checks integer:=0;
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM afyadawa_primary.workspace_state WHERE singleton AND runtime_environment='development') THEN RAISE EXCEPTION 'Development target required'; END IF;
- SELECT p.id,p.owner_id INTO STRICT tenant,owner_actor FROM pharmacies p WHERE p.business_type='supplier' LIMIT 1;
- SELECT s.branch_id INTO STRICT warehouse FROM sales s WHERE s.pharmacy_id=tenant LIMIT 1;
+ SELECT p.id,p.owner_id INTO STRICT tenant,owner_actor FROM pharmacies p WHERE p.business_type='supplier' AND EXISTS(SELECT 1 FROM sales s WHERE s.pharmacy_id=p.id) AND (SELECT count(*) FROM branches b WHERE b.pharmacy_id=p.id)>=2 ORDER BY p.id LIMIT 1;
+ SELECT b.id INTO STRICT warehouse FROM branches b WHERE b.pharmacy_id=tenant ORDER BY b.is_main DESC,b.id LIMIT 1;
  SELECT b.id INTO STRICT other_warehouse FROM branches b WHERE b.pharmacy_id=tenant AND b.id<>warehouse LIMIT 1;
+ -- The production supplier may have archived warehouses. Activate only inside
+ -- this rollback fixture so the assertion tests assignment, not archival state.
+ UPDATE branches SET is_active=true WHERE id IN(warehouse,other_warehouse);
  SELECT p.id INTO STRICT staff_actor FROM profiles p WHERE p.id<>owner_actor AND NOT EXISTS(SELECT 1 FROM user_roles r WHERE r.user_id=p.id AND r.role='super_admin') ORDER BY EXISTS(SELECT 1 FROM pharmacy_memberships m WHERE m.pharmacy_id=tenant AND m.user_id=p.id) DESC LIMIT 1;
  PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true); PERFORM set_config('request.jwt.claim.role','authenticated',true);
  INSERT INTO pharmacy_access_roles(id,pharmacy_id,code,name,legacy_role,permissions) VALUES(profile,tenant,'test-'||profile::text,'Rollback dashboard scope','manager',ARRAY['sales.history','prices.selling']);
