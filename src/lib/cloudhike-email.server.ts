@@ -1,3 +1,5 @@
+import { appEmailTemplate } from "./app-email-template";
+import { resolveEmailRecipientName } from "./email-recipient.server";
 export const escapeEmail = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Shared server-only sender. All transactional messages use CloudHike. */
 export async function sendAppEmail(
@@ -6,7 +8,7 @@ export async function sendAppEmail(
   text: string,
   key: string,
   html?: string,
-  options?: { replyTo?: string },
+  options?: { replyTo?: string; recipientName?: string },
 ) {
   const url = process.env["EMAIL_API_URL"];
   const emailKey = process.env["EMAIL_API_KEY"];
@@ -15,6 +17,14 @@ export async function sendAppEmail(
   if (endpoint.protocol !== "https:") throw new Error("CloudHike email URL must use HTTPS.");
   // CloudHike selects its own project address from the authenticated email service.
   const sender = process.env["EMAIL_FROM"]?.trim();
+  const name = options?.recipientName ?? (await resolveEmailRecipientName(to));
+  const message = appEmailTemplate({
+    to,
+    name: name ?? null,
+    subject,
+    text,
+    ...(html ? { html } : {}),
+  });
   const response = await fetch(url.replace(/\/$/, "") + "/send", {
     method: "POST",
     headers: {
@@ -25,8 +35,8 @@ export async function sendAppEmail(
     body: JSON.stringify({
       to,
       subject: subject.replace(/[\r\n]+/g, " ").slice(0, 200),
-      text,
-      ...(html ? { html } : {}),
+      text: message.text,
+      html: message.html,
       fromName: "Afyadawa",
       replyTo: options?.replyTo ?? "info@swahivo.com",
       ...(sender && !/@cloudhike\.dev$/i.test(sender) ? { from: sender } : {}),

@@ -2,9 +2,17 @@ import postgres from 'postgres';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
-const target=process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL;
-assert.equal(process.env.CLOUDHIKE_AUTH_DEVELOPMENT,'1');
-assert.ok(target&&![process.env.CLOUDHIKE_DATABASE_URL,process.env.CLOUDHIKE_DIRECT_URL].includes(target));
+const production=process.argv.includes('--production');
+const target=production?process.env.CLOUDHIKE_DIRECT_URL:process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL;
+if(production){
+ const {parseEnv}=await import('node:util');
+ const source=parseEnv(await readFile('.env.cloudhike.production.source','utf8'));
+ assert.ok([source.DIRECT_URL,source.DATABASE_URL].includes(target));
+ assert.notEqual(target,process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL);
+} else {
+ assert.equal(process.env.CLOUDHIKE_AUTH_DEVELOPMENT,'1');
+ assert.ok(target&&![process.env.CLOUDHIKE_DATABASE_URL,process.env.CLOUDHIKE_DIRECT_URL].includes(target));
+}
 const db=postgres(target,{max:1,prepare:false,onnotice(){},connection:{statement_timeout:120000}});
 const tenant='7c7e1cc5-efdb-4b02-93fb-5bacdd2a10ab',rollback=Error('verified rollback');let checks=0;
 async function snapshot(tx){
@@ -17,7 +25,7 @@ async function snapshot(tx){
  return result;
 }
 try{
- assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,'development');
+ assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,production?'production':'development');
  const before=await db.begin(async tx=>{await tx`set transaction read only`;await tx`select set_config('afyadawa.rpc_definer','on',true)`;return snapshot(tx);});
  const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
  if(process.argv.includes('--verify-preservation'))assert.equal(digest(before),JSON.parse(await readFile('tmp/duplicate-safety-hashes-before.json','utf8')).digest,'Existing operational records changed since the saved baseline');
@@ -29,19 +37,28 @@ try{
   const [p]=await tx`select owner_id from pharmacies where id=${tenant}`;
   await tx`select set_config('request.jwt.claim.sub',${p.owner_id},true),set_config('request.jwt.claim.role','authenticated',true)`;
   const branches=await tx`select id,code,name from branches where pharmacy_id=${tenant} and is_active order by is_main desc,id`;
-  const [hq]=await tx`select b.id,b.code from branches b join inventory_batches i on i.branch_id=b.id join products p on p.id=i.product_id where p.pharmacy_id=${tenant} and p.sku='PH-374148' limit 1`;
-  const [other]=await tx`select b.id,b.code from branches b join inventory_batches i on i.branch_id=b.id join products p on p.id=i.product_id where p.pharmacy_id=${tenant} and p.sku='374148' limit 1`;
+  let skuA='PH-374148',skuB='374148';
+  let [hq]=await tx`select b.id,b.code from branches b join inventory_batches i on i.branch_id=b.id join products p on p.id=i.product_id where p.pharmacy_id=${tenant} and p.sku='PH-374148' limit 1`;
+  let [other]=await tx`select b.id,b.code from branches b join inventory_batches i on i.branch_id=b.id join products p on p.id=i.product_id where p.pharmacy_id=${tenant} and p.sku='374148' limit 1`;
+  if(production && (!hq || !other)) {
+   [hq,other]=branches;assert.ok(hq&&other,'Two branches required');
+   skuA='VERIFY-A-'+randomUUID();skuB='VERIFY-B-'+randomUUID();
+   for(const [branch,sku] of [[hq,skuA],[other,skuB]]) {
+    const [product]=await tx`insert into products(pharmacy_id,name,sku,selling_price,cost_price,unit_of_measurement) values(${tenant},${'Branch check '+sku},${sku},10,5,'tablet') returning id`;
+    await tx`insert into inventory_batches(pharmacy_id,branch_id,product_id,batch_number,quantity,cost_per_unit,expiry_date) values(${tenant},${branch.id},${product.id},${randomUUID()},2,5,'2029-12-31')`;
+   }
+  }
   assert.notEqual(hq.id,other.id);checks++;
   const read=async branch=>await tx`select p->>'id' id,p->>'sku' sku from workspace_products(${tenant},${[branch]}::uuid[],false,0,999)p`;
   const a=await read(hq.id),b=await read(other.id);
-  assert.ok(a.some(p=>p.sku==='PH-374148'));assert.ok(!a.some(p=>p.sku==='374148'));checks++;
-  assert.ok(b.some(p=>p.sku==='374148'));assert.ok(!b.some(p=>p.sku==='PH-374148'));checks++;
-  const [sample]=await tx`select to_jsonb(p) row from products p where pharmacy_id=${tenant} and sku='PH-374148'`;
+  assert.ok(a.some(p=>p.sku===skuA));assert.ok(!a.some(p=>p.sku===skuB));checks++;
+  assert.ok(b.some(p=>p.sku===skuB));assert.ok(!b.some(p=>p.sku===skuA));checks++;
+  const [sample]=await tx`select to_jsonb(p) row from products p where pharmacy_id=${tenant} and sku=${skuA}`;
   await tx`update products set selling_price=selling_price+1 where id=${sample.row.id}`;checks++;
   await tx`update products set selling_price=${sample.row.selling_price} where id=${sample.row.id}`;
   const save=async moduleRow=>(await tx`select save_business_entry(${tenant},'products',${tx.json(moduleRow)},NULL) id`)[0].id;
   assert.equal(await save({...sample.row,branch_code:hq.code,quantity:'0'}),sample.row.id);checks++;
-  await assert.rejects(tx.savepoint(()=>save({...sample.row,sku:'374148',branch_code:hq.code,quantity:'0'})));checks++;
+  await assert.rejects(tx.savepoint(()=>save({...sample.row,sku:skuB,branch_code:hq.code,quantity:'0'})));checks++;
   const row={name:'Branch isolation '+randomUUID(),sku:'ISOLATE-'+randomUUID(),strength:'10mg',unit_of_measurement:'tablet',dosage_form:'Tablet',generic_name:'',brand_name:'',packaging:'',selling_price:'10',cost_price:'5',quantity:'0',branch_code:hq.code};
   const id=await save(row);assert.ok(!(await read(hq.id)).some(p=>p.id===id));checks++;
   const batch='SAFE-'+randomUUID();

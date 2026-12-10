@@ -6,7 +6,8 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 const source=parseEnv(await readFile('.env.cloudhike.production.source','utf8'));
 const url=process.env.CLOUDHIKE_DIRECT_URL;if(![source.DIRECT_URL,source.DATABASE_URL].includes(url))throw Error('Verified production target required');
 const db=postgres(url,{max:1,prepare:false,connect_timeout:15,onnotice(){}});
-const stem=process.argv.includes('--after')?'native-production-after':'native-production-before';
+const supplied=process.argv.find(arg=>arg.startsWith('--name='))?.slice(7);if(supplied&&!/^[a-z0-9-]+$/.test(supplied))throw Error('Invalid backup name');
+const stem=supplied??(process.argv.includes('--after')?'native-production-after':'native-production-before');
 const q=s=>'"'+s.replaceAll('"','""')+'"';const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
  const capture=await db.begin('isolation level repeatable read read only',async tx=>{

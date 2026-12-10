@@ -119,6 +119,21 @@ try {
     await page.waitForFunction(label=>document.querySelector('.af-workspace header h1')?.textContent.trim()===label,{timeout:30000},label);
     await page.waitForSelector('[aria-label="Loading workspace module"]',{hidden:true,timeout:90000});
     await page.waitForFunction(()=>!(/Loading business reporting clock|Loading authorized daily activity|Checking branch access|Loading inventory|Loading corrections|Loading petty cash|Loading purchasing report|Loading historical valuation|Loading price history|Loading vendor payables/.test(document.querySelector('main')?.innerText||'')),{timeout:90000});
+    if(process.env.AFYADAWA_POS_MODE_CHECK && label==='POS') {
+      await page.waitForSelector('.pos-reference-product:not(:disabled)',{timeout:90000});
+      await page.click('.pos-reference-product:not(:disabled)');
+      const cart=await page.$eval('.pos-checkout',e=>e.innerText);
+      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='POS mode').click());
+      await page.waitForSelector('.af-pos-focused');
+      await page.waitForFunction(()=>{const e=document.querySelector('.pos-checkout-footer');return e&&e.getBoundingClientRect().bottom<=innerHeight;});
+      assert.equal(await page.$eval('.af-workspace-header',e=>getComputedStyle(e).display),'none');
+      assert.equal(await page.$eval('.pos-checkout',e=>e.innerText),cart,'Entering POS mode preserves sale');
+      await page.screenshot({path:`${out}/${actor.kind}-${size}-focused-pos.png`});
+      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Exit POS').click());
+      await page.waitForSelector('.af-pos-focused',{hidden:true});
+      assert.equal(await page.$eval('.pos-checkout',e=>e.innerText),cart,'Exiting POS mode preserves sale');
+      await page.click('button[aria-label="Remove"]');
+    }
     if(process.env.AFYADAWA_BRANCH_STOCK_CHECK && label==='Current stock') {
       for(const [branchId,sku] of [['1f578333-8486-4476-8c8b-a4c8d702f706','PH-374148'],['0e881404-a90b-43a2-883f-715cf60bb069','374148']]) {
         await page.waitForSelector('.af-workspace header select[aria-label="Branch"]',{timeout:90000});

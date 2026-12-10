@@ -54,6 +54,7 @@ export const submitContact = createServerFn({ method: "POST" })
         "We received your message and our team will contact you soon.",
         `contact-confirm:${contactId}`,
         `<div style="font-family:Arial,sans-serif"><h2 style="color:#1d4ed8">Thank you, ${n}</h2><p>We received your message and our team will contact you soon.</p><p>Call us: 0771 888 881 · 0674 766 586<br/>Email: ${OWNER}</p></div>`,
+        { recipientName: data.full_name },
       ),
     ]);
     deliveries.forEach((delivery, index) => {

@@ -1,10 +1,19 @@
 import postgres from 'postgres';import assert from 'node:assert/strict';import {readFile}from'node:fs/promises';import{randomUUID}from'node:crypto';import{registerHooks}from'node:module';
 registerHooks({resolve(s,c,next){try{return next(s,c);}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'&&s.startsWith('.')&&!s.endsWith('.ts'))return next(s+'.ts',c);throw e;}}});
 const{OPERATIONAL_REPORTS,buildOperationalReport}=await import('../src/lib/operational-reports.ts');
-const target=process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL;
-assert.equal(process.env.CLOUDHIKE_AUTH_DEVELOPMENT,'1');assert.ok(target&&![process.env.CLOUDHIKE_DATABASE_URL,process.env.CLOUDHIKE_DIRECT_URL].includes(target));
+const production=process.argv.includes('--production');
+const target=production?process.env.CLOUDHIKE_DIRECT_URL:process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL;
+if(production){
+ const {parseEnv}=await import('node:util');
+ const source=parseEnv(await readFile('.env.cloudhike.production.source','utf8'));
+ assert.ok([source.DIRECT_URL,source.DATABASE_URL].includes(target));
+ assert.notEqual(target,process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL);
+} else {
+ assert.equal(process.env.CLOUDHIKE_AUTH_DEVELOPMENT,'1');
+ assert.ok(target&&![process.env.CLOUDHIKE_DATABASE_URL,process.env.CLOUDHIKE_DIRECT_URL].includes(target));
+}
 const db=postgres(target,{max:1,prepare:false,onnotice(){},connection:{statement_timeout:180000}}),rollback=Error('Rollback phase two');let checks=0;
-try{assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,'development');
+try{assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,production?'production':'development');
 try{await db.begin(async tx=>{
  await tx`select set_config('afyadawa.rpc_definer','on',true)`;
  for(const name of ['0100_inventory_history.sql','0101_vendor_payables.sql','0102_operational_reports.sql','0103_price_and_vendor_workflows.sql'])if(!(await tx`select 1 from afyadawa_primary.extension_migrations where name=${name}`).length)await tx.unsafe(await readFile('cloudhike/migrations/'+name,'utf8')).simple();

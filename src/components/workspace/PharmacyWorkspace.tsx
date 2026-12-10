@@ -1,3 +1,4 @@
+import { usePosMode } from "@/hooks/usePosMode";
 import { ModuleSkeleton } from "@/components/common/ModuleSkeleton";
 const PrescriptionCaptureLedger = lazy(() =>
   import("./PrescriptionCaptureLedger").then((m) => ({ default: m.PrescriptionCaptureLedger })),
@@ -70,6 +71,8 @@ import {
   BarChart3,
   PanelLeftClose,
   PanelLeftOpen,
+  Expand,
+  Minimize2,
   UserRound,
 } from "lucide-react";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -211,6 +214,7 @@ export function PharmacyWorkspace({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
   const [tab, setTabRaw] = useState(workspaceStartTab);
+  const posMode = usePosMode(tab);
   const [posOrder, setPosOrder] = useState<{ id: string; version: number }>();
   const purchasingNavigationGuard = useRef<null | (() => boolean)>(null);
   const { data: previewProfiles = [] } = useQuery({
@@ -956,19 +960,24 @@ export function PharmacyWorkspace({
   return (
     <div
       style={{ "--workspace-sidebar": sidebarCollapsed ? "72px" : "240px" } as React.CSSProperties}
-      className="af-workspace min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased"
+      className={`af-workspace min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased ${posMode.focused ? "af-pos-focused" : ""}`}
     >
       <div
-        className={`hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? "w-[72px]" : "w-60"}`}
+        className={`af-workspace-sidebar hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? "w-[72px]" : "w-60"}`}
       >
         {navigation(sidebarCollapsed)}
       </div>
 
       <div
-        className={`flex-1 min-w-0 flex flex-col overflow-x-hidden ${sidebarCollapsed ? "xl:ml-[72px]" : "xl:ml-60"}`}
+        className={`af-workspace-content flex-1 min-w-0 flex flex-col overflow-x-hidden ${sidebarCollapsed ? "xl:ml-[72px]" : "xl:ml-60"}`}
       >
-        <AdminWorkspaceBanner businessName={realWs.name} viewingAsAdmin={realWs.role === "admin"} />
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="af-workspace-admin-banner">
+          <AdminWorkspaceBanner
+            businessName={realWs.name}
+            viewingAsAdmin={realWs.role === "admin"}
+          />
+        </div>
+        <header className="af-workspace-header sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <MobileNavigation>{navigation()}</MobileNavigation>
             <div className="min-w-0 flex-1">
@@ -1156,6 +1165,25 @@ export function PharmacyWorkspace({
         </header>
 
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
+          {tab === "pos" && (
+            <div className="af-pos-mode-controls flex items-center justify-end gap-3">
+              {posMode.focused && (
+                <span className="mr-auto min-w-0 truncate text-sm font-bold">
+                  {ws.name} - {scope.branches.find((b) => b.id === scope.branch)?.name}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-pressed={posMode.focused}
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold"
+                onClick={posMode.toggle}
+              >
+                {posMode.focused ? <Minimize2 className="size-4" /> : <Expand className="size-4" />}
+                {posMode.focused ? "Exit POS" : "POS mode"}
+              </button>
+            </div>
+          )}
+
           {viewAs && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-bold text-amber-900">
               <span>

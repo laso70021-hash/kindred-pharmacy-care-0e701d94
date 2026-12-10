@@ -1,3 +1,4 @@
+vi.mock("@/lib/email-recipient.server", () => ({ resolveEmailRecipientName: async () => "Issa" }));
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendAppEmail } from "@/lib/cloudhike-email.server";
 const request = vi.fn();
@@ -32,8 +33,8 @@ it("routes all shared transactional emails to CloudHike using server-only creden
     to: "recipient@example.test",
     fromName: "Afyadawa",
     replyTo: "reply@example.test",
-    text: "Plain text",
-    html: "<p>HTML</p>",
+    text: expect.stringContaining("Hello Issa,"),
+    html: expect.stringContaining("<p>HTML</p>"),
   });
   expect(options.body).not.toContain("private-test-key");
 });
@@ -43,7 +44,12 @@ it.each([
 ])("selects the reset email sender for %s", async (setting, expected) => {
   vi.stubEnv("EMAIL_FROM", setting);
   request.mockResolvedValue(Response.json({ results: [{ id: "delivery", status: "queued" }] }));
-  await sendAppEmail("user@example.test", "Reset your Afyadawa password", "Reset link", "reset-key");
+  await sendAppEmail(
+    "user@example.test",
+    "Reset your Afyadawa password",
+    "Reset link",
+    "reset-key",
+  );
   expect(JSON.parse(request.mock.calls[0]![1].body).from).toBe(expected);
   expect(request).toHaveBeenCalledOnce();
 });
