@@ -43,10 +43,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
-it("surfaces the existing update action when a worker is waiting", async () => {
+it("keeps waiting worker updates silent until device transactions are opened manually", async () => {
   render(<PwaStatus />);
   await waitFor(() => expect(state.options).not.toBeNull());
   act(() => state.options!.onNeedRefresh());
+  expect(screen.queryByRole("region", { name: "Device transactions" })).not.toBeInTheDocument();
+  expect(state.apply).not.toHaveBeenCalled();
+  act(() => window.dispatchEvent(new Event("afyadawa:app-update")));
+  expect(
+    screen.queryByText("Transactions synchronize automatically when a connection is available."),
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Update app" }));
   expect(state.apply).toHaveBeenCalledWith(true);
 });
@@ -64,6 +70,9 @@ it("keeps update blocked while saved transactions still need synchronization", a
   render(<PwaStatus />);
   await waitFor(() => expect(state.options).not.toBeNull());
   act(() => state.options!.onNeedRefresh());
+  expect(screen.queryByRole("region", { name: "Device transactions" })).not.toBeInTheDocument();
+  expect(state.apply).not.toHaveBeenCalled();
+  act(() => window.dispatchEvent(new Event("afyadawa:app-update")));
   expect(screen.getByRole("button", { name: "Update app after sync" })).toBeDisabled();
   expect(state.apply).not.toHaveBeenCalled();
 });

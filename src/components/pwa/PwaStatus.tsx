@@ -50,7 +50,7 @@ export function PwaStatus() {
               setUpdate(() => () => {
                 void apply(true);
               });
-              setOpen(true);
+              // Updates stay available in the manual device menu without interrupting work.
             }
           },
         });
@@ -95,7 +95,6 @@ export function PwaStatus() {
               Close
             </button>
           </div>
-          <p>Transactions synchronize automatically when a connection is available.</p>
           {error && (
             <p role="alert" className="text-rose-700">
               {error}
