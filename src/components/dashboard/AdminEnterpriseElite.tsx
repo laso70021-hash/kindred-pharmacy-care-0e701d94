@@ -5,6 +5,7 @@ import { EnterpriseService } from "@/lib/pharmacy-service";
 import {
   ENTERPRISE_FEATURES,
   emptyEnterprise,
+  hasEnterpriseAgreement,
   type EnterpriseConfiguration,
   type EnterpriseBusiness,
   type EnterpriseFeature,
@@ -161,7 +162,8 @@ function EnterpriseEditor({
     setBusy(true);
     setNotice("");
     try {
-      const { business_id, revision, ...payload } = draft;
+      const { business_id, revision, ...configuration } = draft;
+      const payload = { ...configuration, active: hasEnterpriseAgreement(draft) };
       const serialized = JSON.stringify(payload);
       if (request.current?.payload !== serialized)
         request.current = { payload: serialized, id: crypto.randomUUID() };
@@ -194,14 +196,10 @@ function EnterpriseEditor({
         </p>
       </div>
       <fieldset disabled={busy} className="space-y-5">
-        <label className="flex gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3">
-          <input
-            type="checkbox"
-            checked={draft.active}
-            onChange={(e) => update("active", e.target.checked)}
-          />
-          <span className="text-sm font-bold">Activate Enterprise Elite for this business</span>
-        </label>
+        <p className="text-sm text-slate-500">
+          Saving assigns this agreement automatically. Clear the services, price, end date and
+          capacity overrides to return to the standard plan.
+        </p>
         <Field
           label="Service end date"
           hint="Leave empty for no additional service end date. The business subscription must still be current."
@@ -283,58 +281,6 @@ function EnterpriseEditor({
             </Field>
           </div>
         </section>
-        <section className="space-y-3 border-t pt-4">
-          <h4 className="text-sm font-black">Imports and product pricing</h4>
-          <Field label="Stock template Code means">
-            <select
-              className={inputCls}
-              value={draft.code_mode}
-              onChange={(e) => update("code_mode", e.target.value as "sku" | "external")}
-            >
-              <option value="external">
-                External system reference — review exact product matches
-              </option>
-              <option value="sku">Existing AfyaDawa product SKU</option>
-            </select>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(["retail_markup", "wholesale_markup"] as const).map((key) => (
-              <Field
-                key={key}
-                label={
-                  key === "retail_markup" ? "Default retail markup %" : "Default wholesale markup %"
-                }
-              >
-                <input
-                  type="number"
-                  className={inputCls}
-                  min="0"
-                  max="100000"
-                  step="0.0001"
-                  value={draft[key]}
-                  onChange={(e) => update(key, Number(e.target.value))}
-                />
-              </Field>
-            ))}
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={draft.allow_price_override}
-              onChange={(e) => update("allow_price_override", e.target.checked)}
-            />
-            Allow authorized staff to edit prices and markup percentages
-          </label>
-        </section>
-        <Field label="Internal service notes">
-          <textarea
-            className={inputCls}
-            maxLength={2000}
-            rows={3}
-            value={draft.note}
-            onChange={(e) => update("note", e.target.value)}
-          />
-        </Field>
       </fieldset>
       {notice && (
         <p

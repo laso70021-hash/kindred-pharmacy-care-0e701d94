@@ -55,6 +55,14 @@ export function emptyEnterprise(business: string): EnterpriseConfiguration {
 }
 export const priceFromMarkup = (cost: number, markup: number) =>
   Math.round(cost * (1 + markup / 100) * 100) / 100;
+/** Saving an agreement assigns it; activation is not a separate administrator action. */
+export const hasEnterpriseAgreement = (config: EnterpriseConfiguration) =>
+  config.features.length > 0 ||
+  !!config.ends_at ||
+  config.price_tzs !== null ||
+  config.max_branches !== null ||
+  config.max_employees !== null ||
+  config.ai_monthly_tokens !== null;
 export const markupFromPrice = (cost: number, price: number): number | null =>
   cost > 0 ? ((price - cost) / cost) * 100 : null;
 export const enterpriseEnabled = (

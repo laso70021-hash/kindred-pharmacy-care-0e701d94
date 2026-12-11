@@ -70,7 +70,7 @@ try{
    await claim(business.owner_id);
    await assert.rejects(tx.savepoint(()=>tx`select enterprise_import_preview(${business.id},${foreign.id},'stock',${tx.json(stock)},${tx.json(defaults)},'custom_imports')`));checks++;
    await claim(randomUUID());await assert.rejects(tx.savepoint(()=>tx`select enterprise_configuration(${business.id})`));checks++;
-   await claim(admin.user_id);await tx`select admin_save_enterprise(${business.id},${saved.revision},${tx.json({...cfg,active:false})},${randomUUID()})`;checks++;
+   await claim(admin.user_id);await tx`select admin_save_enterprise(${business.id},${saved.revision},${tx.json({...cfg,active:false,features:[],price_tzs:null,ends_at:null,max_branches:null,max_employees:null,ai_monthly_tokens:null})},${randomUUID()})`;checks++;
    await claim(business.owner_id);assert.deepEqual((await tx`select pharmacy_plan_limits(${business.id}) limits`)[0].limits,prior);checks++;
    await assert.rejects(tx.savepoint(()=>preview('products',products)));checks++;
   }

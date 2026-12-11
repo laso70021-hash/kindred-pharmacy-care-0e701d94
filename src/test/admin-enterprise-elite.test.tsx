@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
 import { AdminEnterpriseElite } from "@/components/dashboard/AdminEnterpriseElite";
+import { emptyEnterprise } from "@/lib/enterprise-elite";
 const mock = vi.hoisted(() => ({ businesses: vi.fn(), save: vi.fn() }));
 vi.mock("@/lib/pharmacy-service", () => ({ EnterpriseService: mock }));
 afterEach(() => {
@@ -24,7 +25,14 @@ it("saves selected business services, capacity and pricing without changing anot
       business_type: "supplier",
       account_type: "supplier",
       business_category: "Cosmetics",
-      configuration: null,
+      configuration: {
+        ...emptyEnterprise("supplier-b"),
+        code_mode: "sku",
+        retail_markup: 66.6667,
+        wholesale_markup: 26.5,
+        allow_price_override: false,
+        note: "Existing agreement notes",
+      },
     },
   ]);
   mock.save.mockImplementation(async (id, revision, payload) => ({
@@ -40,9 +48,11 @@ it("saves selected business services, capacity and pricing without changing anot
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole("button", { name: /Supplier B/ }));
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Activate Enterprise Elite for this business" }),
-  );
+  expect(
+    screen.queryByRole("checkbox", { name: /Activate Enterprise Elite/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Stock template Code means")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Internal service notes")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Custom product and stock imports" }));
   fireEvent.change(screen.getByLabelText(/Branches/), { target: { value: "25" } });
   fireEvent.change(screen.getByLabelText(/Agreed price/), { target: { value: "900000" } });
@@ -54,10 +64,15 @@ it("saves selected business services, capacity and pricing without changing anot
     features: ["custom_imports"],
     max_branches: 25,
     price_tzs: 900000,
+    code_mode: "sku",
+    retail_markup: 66.6667,
+    wholesale_markup: 26.5,
+    allow_price_override: false,
+    note: "Existing agreement notes",
   });
   fireEvent.click(screen.getByRole("button", { name: /Pharmacy A/ }));
   expect(
-    screen.getByRole("checkbox", { name: "Activate Enterprise Elite for this business" }),
+    screen.getByRole("checkbox", { name: "Custom product and stock imports" }),
   ).not.toBeChecked();
 });
 it("shows an actionable loading failure", async () => {

@@ -73,3 +73,13 @@ Migrations 0125–0126 build tenant-owned product/name/barcode/SKU/external-code
 The opt-in `AFYADAWA_ENTERPRISE_VALIDATE_LARGE=1` browser check additionally uploads the supplied Stock XLSX and validates all 3,317 rows through the actual authenticated HTTP endpoint. It asserts HTTP 200, no transport/database error, normal row results and no save. Temporary test accounts are removed while the existing business configuration is retained.
 
 Workspace failures now carry a safe correlation reference through the service layer to import feedback. Server diagnostics record operation/code/schema identifiers without row payloads, credentials or raw SQL messages. Validation timeouts have an actionable message; unexpected transport/database failures do not claim that an uncertain result definitely saved nothing. Tests cover safe error redaction and reference handling.
+
+## Agreement assignment without an activation checkbox
+
+Admin now edits only custom services, service end date, capacity overrides and agreed pricing/billing period. Saving a nonempty agreement assigns it automatically. Clearing all these fields returns to the standard plan; zero price or zero AI capacity remain explicit assignments. Hidden legacy import/pricing settings and notes remain in the draft and saved payload.
+
+Migration 0127 derives assignment in the existing admin-only save function. Client-provided active flags cannot override it. Existing configurations are not mass-reactivated; the new rule applies on the next explicit administrator save. The original request payload, retry receipts, revision checks, capacity guards and supplier-only forecasting rule are retained. Service expiry and ordinary subscription/tenant/branch restrictions continue to apply. The migration was applied to the existing CloudHike development database only.
+
+Verification: six focused component/domain tests and 37 rolled-back configuration checks covering pharmacy/supplier, administrator permissions, stale revisions, idempotent retries, expiry, zero overrides and tenant isolation passed. These checks execute no import. The user-requested live UI test on Paman Supplier with stock_import_completed_TEST_ONLY.xlsx remains pending: both browser-control and native UI kernels fail to initialize (kernel assets path error). Opening the production URL was queued through the app tool; no live UI interaction, stock upload, import or deletion was completed. No production deployment was performed for this change.
+
+The local production-preview build and TypeScript no-emit check passed. The component regression also verifies that existing code mode, markups, price-override permissions and internal notes survive editing the visible agreement fields.

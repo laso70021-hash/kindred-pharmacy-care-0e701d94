@@ -45,7 +45,7 @@ try{
    await page.waitForSelector('#enterprise-search',{timeout:120000});await page.type('#enterprise-search',tenant.name);
    await page.waitForFunction(name=>Array.from(document.querySelectorAll('[aria-label="Enterprise businesses"] button')).some(b=>b.textContent.includes(name)),{timeout:120000},tenant.name);
    await page.evaluate(name=>Array.from(document.querySelectorAll('[aria-label="Enterprise businesses"] button')).find(b=>b.textContent.includes(name)).click(),tenant.name);
-   for(const text of ['Activate Enterprise Elite for this business','Custom product and stock imports','Retail and wholesale pricing workspace'])await page.evaluate(text=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.trim()===text).querySelector('input').click(),text);
+   for(const text of ['Custom product and stock imports','Retail and wholesale pricing workspace'])await page.evaluate(text=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.trim()===text).querySelector('input').click(),text);
    await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save Enterprise configuration').click());
    await page.waitForFunction(()=>document.body.innerText.includes('revision 1'),{timeout:120000});
    await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Save Enterprise configuration'&&!b.disabled),{timeout:120000});
