@@ -81,6 +81,29 @@ describe("inventory bulk deletion selection", () => {
   });
 });
 describe("product deletion confirmation", () => {
+  it("explains a failed review and lets the user retry without deleting anything", async () => {
+    const confirm = vi.fn();
+    const preview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Review timed out"))
+      .mockResolvedValueOnce({ deleted: 1, kept: 0 });
+    render(
+      <DeleteProductsDialog
+        products={products.slice(0, 1)}
+        busy={false}
+        onConfirm={confirm}
+        onCancel={vi.fn()}
+        onPreview={preview}
+      />,
+    );
+    await screen.findByText("Review timed out");
+    expect(screen.getByRole("button", { name: "Permanently delete 1 product" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry eligibility check" }));
+    await screen.findByText("1 eligible for deletion; 0 protected.");
+    expect(screen.getByText(/Type DELETE in the confirmation field/)).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(confirm).not.toHaveBeenCalled();
+  });
   it("previews unused stock separately and requires confirmation again after changing scope", async () => {
     const confirm = vi.fn();
     const preview = vi.fn(async (remove: boolean) =>
@@ -102,11 +125,12 @@ describe("product deletion confirmation", () => {
     const button = screen.getByRole("button", { name: "Permanently delete 2 products" });
     fireEvent.change(input, { target: { value: "DELETE" } });
     expect(button).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByText(/Stock is still attached/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review unused imported stock" }));
     await screen.findByText("1 eligible for deletion; 1 protected.");
     expect(input).toHaveValue("");
     expect(button).toBeDisabled();
-    fireEvent.change(input, { target: { value: "DELETE" } });
+    fireEvent.change(input, { target: { value: " DELETE " } });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(confirm).toHaveBeenCalledWith(true);

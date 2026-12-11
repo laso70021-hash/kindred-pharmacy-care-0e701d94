@@ -33,7 +33,10 @@ const products: WsProduct[] = [1, 2].map((n) => ({
 }));
 vi.mock("@/lib/pharmacy-service", () => ({
   EntryService: { list: vi.fn(async () => []), references: vi.fn(async () => ({})) },
-  WorkspaceService: { deleteProducts: services.remove, previewProductDeletion: vi.fn(async()=>({deleted:1,kept:1})) },
+  WorkspaceService: {
+    deleteProducts: services.remove,
+    previewProductDeletion: vi.fn(async () => ({ deleted: 1, kept: 1 })),
+  },
 }));
 vi.mock("@/hooks/useInventoryScope", () => ({
   useInventoryScope: () => ({
@@ -72,10 +75,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 it("bulk deletes from the inventory grid only after confirmation, reports kept products and clears selection", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const dependentKeys = [
+    ["ws", "business", "operational-report", "a"],
+    ["ws", "business", "historical-valuation", "a"],
+    ["enterprise-product-choices", "business", "a"],
+    ["daily-dashboard-stock", "business", "owner"],
+    ["business-dashboard-v2", "business", "owner"],
+    ["bulk-history", "business", "a"],
+  ];
+  for (const key of [...dependentKeys, ["ws", "another-business", "products"]])
+    client.setQueryData(key, { cached: true });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <InventoryTab ws={ws} userId="owner" />
     </QueryClientProvider>,
   );
@@ -88,10 +102,26 @@ it("bulk deletes from the inventory grid only after confirmation, reports kept p
   fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
     target: { value: "DELETE" },
   });
-  await waitFor(()=>expect(screen.getByRole("button", { name: "Permanently delete 2 products" })).toBeEnabled());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Permanently delete 2 products" })).toBeEnabled(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Permanently delete 2 products" }));
-  await waitFor(() => expect(services.remove).toHaveBeenCalledWith("business", ["p1", "p2"],expect.objectContaining({branch:"a",removeUnusedStock:false,request:expect.any(String)})));
+  await waitFor(() =>
+    expect(services.remove).toHaveBeenCalledWith(
+      "business",
+      ["p1", "p2"],
+      expect.objectContaining({
+        branch: "a",
+        removeUnusedStock: false,
+        request: expect.any(String),
+      }),
+    ),
+  );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(services.success).toHaveBeenCalledWith(expect.stringContaining("1 kept"));
   expect(screen.getByRole("button", { name: "Delete selected (0)" })).toBeDisabled();
+  await waitFor(() => {
+    for (const key of dependentKeys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+  expect(client.getQueryState(["ws", "another-business", "products"])?.isInvalidated).toBe(false);
 });

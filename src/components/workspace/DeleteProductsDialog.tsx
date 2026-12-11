@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { WsProduct } from "@/lib/pharmacy-types";
-import { Modal, ghostBtn, inputCls } from "./ws-ui";
+import { Modal, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
 export function DeleteProductsDialog({
   products,
@@ -26,6 +26,7 @@ export function DeleteProductsDialog({
   } | null>(null);
   const [checking, setChecking] = useState(!!onPreview);
   const [error, setError] = useState("");
+  const [reviewVersion, setReviewVersion] = useState(0);
   const previewFn = useRef(onPreview);
   previewFn.current = onPreview;
   useEffect(() => {
@@ -48,7 +49,21 @@ export function DeleteProductsDialog({
     return () => {
       current = false;
     };
-  }, [removeUnusedStock, products]);
+  }, [removeUnusedStock, products, reviewVersion]);
+  const confirmed = confirmation.trim() === "DELETE";
+  const nextStep = busy
+    ? "Deleting selected inventory. Wait for the result before closing this window."
+    : checking
+      ? "Checking eligibility. Deletion becomes available when the review finishes."
+      : error
+        ? "The review failed. Retry the check before deleting."
+        : onPreview && preview?.deleted === 0
+          ? !removeUnusedStock && preview.reasons?.["stock"]
+            ? "Stock is still attached. Click Review unused imported stock below to check it for removal."
+            : "None of the selected products can be deleted. Their stock, history or branch access is protected."
+          : !confirmed
+            ? "Type DELETE in the confirmation field to enable the delete button."
+            : "Ready. The delete button will remove only the eligible products shown in the review.";
   return (
     <Modal
       title={`Delete ${products.length} selected product${products.length === 1 ? "" : "s"}?`}
@@ -80,9 +95,17 @@ export function DeleteProductsDialog({
         </label>
         {checking && <p role="status">Checking stock, history and branch access…</p>}
         {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
+          <div role="alert" className="text-red-700 space-y-2">
+            <p>{error}</p>
+            <button
+              type="button"
+              className={ghostBtn}
+              disabled={busy || checking}
+              onClick={() => setReviewVersion((v) => v + 1)}
+            >
+              Retry eligibility check
+            </button>
+          </div>
         )}
         {preview && (
           <div role="status" className="rounded-lg border p-3">
@@ -90,10 +113,25 @@ export function DeleteProductsDialog({
               {preview.deleted} eligible for deletion; {preview.kept} protected.
             </p>
             {!!preview.reasons?.["stock"] && (
-              <p>
-                Selected products still have stock. Enable unused opening-stock removal above to
-                check whether it can be safely removed.
-              </p>
+              <div className="mt-2 space-y-2">
+                <p>
+                  Selected products still have stock. Review unused imported stock to check whether
+                  it can be safely removed.
+                </p>
+                {!removeUnusedStock && (
+                  <button
+                    type="button"
+                    className={primaryBtn}
+                    disabled={busy || checking}
+                    onClick={() => {
+                      setRemoveUnusedStock(true);
+                      setConfirmation("");
+                    }}
+                  >
+                    Review unused imported stock
+                  </button>
+                )}
+              </div>
             )}
             {!!preview.reasons?.["history"] && (
               <p>
@@ -123,31 +161,38 @@ export function DeleteProductsDialog({
             value={confirmation}
             disabled={busy}
             autoComplete="off"
+            aria-describedby="product-deletion-next-step"
             onChange={(e) => setConfirmation(e.target.value)}
           />
         </label>
       </div>
-      <div className="shrink-0 border-t border-slate-200 px-4 sm:px-5 py-3 flex justify-end gap-2">
-        <button type="button" className={ghostBtn} disabled={busy} onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold disabled:opacity-50"
-          disabled={
-            busy ||
-            checking ||
-            !!error ||
-            (onPreview && (!preview || preview.deleted === 0)) ||
-            confirmation !== "DELETE" ||
-            !products.length
-          }
-          onClick={() => onConfirm(removeUnusedStock)}
-        >
-          {busy
-            ? "Deleting…"
-            : `Permanently delete ${products.length} product${products.length === 1 ? "" : "s"}`}
-        </button>
+      <div className="shrink-0 border-t border-slate-200 px-4 sm:px-5 py-3 space-y-3">
+        <p id="product-deletion-next-step" role="status" className="text-sm font-medium">
+          {nextStep}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className={ghostBtn} disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold disabled:opacity-50"
+            disabled={
+              busy ||
+              checking ||
+              !!error ||
+              (onPreview && (!preview || preview.deleted === 0)) ||
+              !confirmed ||
+              !products.length
+            }
+            onClick={() => onConfirm(removeUnusedStock)}
+            aria-describedby="product-deletion-next-step"
+          >
+            {busy
+              ? "Deleting…"
+              : `Permanently delete ${products.length} product${products.length === 1 ? "" : "s"}`}
+          </button>
+        </div>
       </div>
     </Modal>
   );

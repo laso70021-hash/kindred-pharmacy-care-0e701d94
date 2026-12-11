@@ -85,10 +85,9 @@ export function InventoryTab({
   }, [branch]);
 
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["ws", pid, "products"] });
-    void qc.invalidateQueries({ queryKey: ["ws", pid, "batches"] });
-    void qc.invalidateQueries({ queryKey: ["ws", pid, "entry-products"] });
-    void qc.invalidateQueries({ queryKey: ["ws", pid, "entry-refs"] });
+    // Reports, POS, import choices and dashboards also cache this business's stock.
+    // Mark inactive views stale too, so reopening them never shows deleted inventory.
+    void qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(pid) });
   };
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -158,9 +157,6 @@ export function InventoryTab({
       toast.error(errorText(error));
     } finally {
       refresh();
-      void qc.invalidateQueries({ queryKey: ["entry", pid] });
-      void qc.invalidateQueries({ queryKey: ["entry-refs", pid] });
-      void qc.invalidateQueries({ queryKey: ["ws", pid, "entry-refs"] });
       setBusy(false);
     }
   };
