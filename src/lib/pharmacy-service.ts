@@ -1069,6 +1069,8 @@ export class PharmacyService {
       name: d.name,
       business_subdomain: d.business_subdomain,
       business_type: d.business_type === 'supplier' ? 'supplier' : 'pharmacy',
+      account_type: d.settings?.account_type??d.business_type,
+      business_category: d.settings?.business_category??'Medicine',
       owner_id: d.owner_id ?? null,
       owner_name: d.owner_name ?? null,
       email: d.email ?? null,
@@ -1188,6 +1190,25 @@ export class PharmacyService {
     const { data, error } = await cloudhike.storage.from('payment-receipts').createSignedUrl(path, 600);
     if (error || !data) throw new Error(error?.message || 'Receipt not available');
     return data.signedUrl;
+  }
+}
+
+export interface EnterprisePreviewRow {row:number;product_id:string|null;sku:string|null;name:string;code:string;cost:number|null;retail:number|null;wholesale:number|null;quantity:number|null;total_cost:number|null;batch_number:string;expiry_date:string;errors:string[]}
+export interface EnterprisePreview {revision:number;valid:boolean;rows:EnterprisePreviewRow[]}
+export class EnterpriseService {
+  static products(business:string,branch:string){return this.call<{id:string;name:string;sku:string|null;strength?:string;unit_of_measurement?:string;packaging?:string;barcode?:string;cost_price:number;selling_price:number;wholesale_price:number;quantity:number}[]>('enterprise_product_choices',{_business:business,_branch:branch});}
+  private static async call<T>(name:string,args:Record<string,unknown>):Promise<T>{const {data,error}=await (typedCloudHike as CloudHikeClient).rpc(name,args);fail(error);return data as T;}
+  static businesses(){return this.call<import('./enterprise-elite').EnterpriseBusiness[]>('enterprise_configuration',{_business:null});}
+  static save(business:string,revision:number,input:object,request:string){
+    const fields=['active','ends_at','features','max_branches','max_employees','ai_monthly_tokens','price_tzs','billing_period','retail_markup','wholesale_markup','allow_price_override','code_mode','note'];
+    const payload=Object.fromEntries(Object.entries(input).filter(([key])=>fields.includes(key)));
+    return this.call<import('./enterprise-elite').EnterpriseConfiguration>('admin_save_enterprise',{_business:business,_revision:revision,_payload:payload,_request:request});
+  }
+  static preview(business:string,branch:string,kind:'products'|'stock',rows:Record<string,string>[],defaults:Record<string,string>,feature='custom_imports'){
+    return this.call<EnterprisePreview>('enterprise_import_preview',{_business:business,_branch:branch,_kind:kind,_rows:rows,_defaults:defaults,_feature:feature});
+  }
+  static commit(business:string,branch:string,kind:'products'|'stock',rows:Record<string,string>[],defaults:Record<string,string>,feature:string,revision:number,request:string){
+    return this.call<{id:string;saved:number}>('enterprise_commit_import',{_business:business,_branch:branch,_kind:kind,_rows:rows,_defaults:defaults,_feature:feature,_revision:revision,_request:request});
   }
 }
 
@@ -1518,6 +1539,10 @@ export class DailyDashboardService {
 export interface BusinessShelf {id:string;name:string;code:string;description:string;branch_id:string;is_active:boolean;created_at:string;updated_at:string}
 const shelfSchema=z.object({id:z.string().uuid(),name:z.string(),code:z.string(),description:z.string(),branch_id:z.string().uuid(),is_active:z.boolean(),created_at:z.string(),updated_at:z.string()});
 export class WorkspaceService {
+  static async enterprise(pharmacyId:string) {
+    const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('enterprise_configuration',{_business:pharmacyId});fail(error);
+    return data as import('./enterprise-elite').EnterpriseConfiguration|null;
+  }
   static async getShelves(pharmacyId:string):Promise<BusinessShelf[]> {
     const {data,error}=await typedCloudHike.from('pharmacies').select('settings').eq('id',pharmacyId).single();if(error)throw new Error(error.message);
     const settings=data.settings as Record<string,unknown>|null;
@@ -1537,13 +1562,18 @@ export class WorkspaceService {
     const { data: business, error } = await cloudhike.from('pharmacies').select('status,trial_ends_at,subscription_ends_at,subscription_plans!pharmacies_plan_id_fkey(has_ai_insights,has_prescription_stt_ttt,has_advanced_ai_forecasting,has_bulk_import_ocr,has_delivery_management)').eq('id', pharmacyId).single();
     fail(error);
     if (!business) throw new Error('Business not found.');
-    return { status: effectiveStatus(business), plan: business.subscription_plans as import('./plan-features').PlanFeatureFlags | null };
+    const enterprise=await this.enterprise(pharmacyId);
+    const plan={...(business.subscription_plans??{})} as import('./plan-features').PlanFeatureFlags;
+    const {enterpriseEnabled}=await import('./enterprise-elite');
+    const {FEATURE_COLUMNS}=await import('./plan-features');
+    for(const feature of ['ai','forecasting','import_ai','delivery'] as const) if(enterpriseEnabled(enterprise,feature))plan[FEATURE_COLUMNS[feature]]=true;
+    return { status: effectiveStatus(business), plan };
   }
   static async listWorkspaces(userId: string, isAdmin: boolean): Promise<Workspace[]> {
     const [{ data: rows, error }, { data: memberships }] = await Promise.all([
       cloudhike
         .from('pharmacies')
-        .select('id, name, business_subdomain, business_type, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
+        .select('id, name, business_subdomain, business_type, settings, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
         .order('created_at', { ascending: true }),
       cloudhike.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
     ]);
@@ -1566,6 +1596,8 @@ export class WorkspaceService {
           id: d.id,
           name: d.name,
           business_type: d.business_type === 'supplier' ? 'supplier' : 'pharmacy',
+          account_type: d.settings?.account_type??d.business_type,
+          business_category: d.settings?.business_category??'Medicine',
           city: d.city ?? null,
           role,
           business_subdomain: d.business_subdomain,
@@ -1580,9 +1612,9 @@ export class WorkspaceService {
       })
       .filter((w): w is Workspace => w !== null);
     return Promise.all(workspaces.map(async ws=>{
-      const {data,error}=await cloudhike.rpc('business_access_snapshot',{_pharmacy:ws.id});
+      const [{data,error},enterprise]=await Promise.all([cloudhike.rpc('business_access_snapshot',{_pharmacy:ws.id}),this.enterprise(ws.id)]);
       fail(error);
-      return {...ws,access:data as import('./access').BusinessAccess};
+      return {...ws,enterprise,access:data as import('./access').BusinessAccess};
     }));
   }
 

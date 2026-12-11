@@ -178,10 +178,10 @@ export function InventoryTab({
   return (
     <div className="space-y-5">
       <SectionHeader
-        title={ws.business_type === "pharmacy" ? "Medicines catalogue" : "Product catalogue"}
+        title={ws.business_type === "pharmacy"&&ws.account_type!=='other' ? "Medicines catalogue" : "Product catalogue"}
         subtitle={
           ws.business_type === "pharmacy"
-            ? "Medicines, retail prices, prescription requirements and branch stock."
+            ? (ws.account_type==='other'?'Products, retail prices and branch stock.':"Medicines, retail prices, prescription requirements and branch stock.")
             : "Products, prices and stock across your warehouses."
         }
         action={

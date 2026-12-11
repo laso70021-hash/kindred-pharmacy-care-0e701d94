@@ -144,7 +144,7 @@ export function RegistrationsPanel() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-sm text-slate-900">{r.name}</span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                          {r.business_type === 'supplier' ? 'Supplier' : 'Pharmacy'}
+                          {r.account_type==='other'?'Other Business':r.business_type === 'supplier' ? 'Supplier' : 'Pharmacy'} · {r.business_category??'Medicine'}
                         </span>
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${statusBadge[r.effective_status]}`}>
                           {STATUS_LABELS[r.effective_status]}

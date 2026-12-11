@@ -4551,6 +4551,10 @@ export type Database = {
         Args: { _accounts: Json; _qr_path: string; _instructions: string };
         Returns: undefined;
       };
+      admin_save_enterprise: {
+        Args: { _business: string; _revision: number; _payload: Json; _request: string };
+        Returns: Json;
+      };
       admin_set_report_features: { Args: { _plan: string; _features: Json }; Returns: undefined };
       admin_set_subscription: {
         Args: {
@@ -5185,6 +5189,33 @@ export type Database = {
       enforce_invite_limit: { Args: { [key: string]: never }; Returns: string };
       enforce_membership_rules: { Args: { [key: string]: never }; Returns: string };
       enforce_owner_shift_duration: { Args: { [key: string]: never }; Returns: string };
+      enterprise_commit_import: {
+        Args: {
+          _business: string;
+          _branch: string;
+          _kind: string;
+          _rows: Json;
+          _defaults: Json;
+          _feature: string;
+          _revision: number;
+          _request: string;
+        };
+        Returns: Json;
+      };
+      enterprise_configuration: { Args: { _business?: string }; Returns: Json };
+      enterprise_import_preview: {
+        Args: {
+          _business: string;
+          _branch: string;
+          _kind: string;
+          _rows: Json;
+          _defaults: Json;
+          _feature?: string;
+        };
+        Returns: Json;
+      };
+      enterprise_product_choices: { Args: { _business: string; _branch: string }; Returns: Json };
+      enterprise_service_features: { Args: { _business: string }; Returns: Json };
       evaluate_business_hours: { Args: { _configuration: Json; _at: string }; Returns: Json };
       extend_trial: { Args: { _pharmacy_id: string; _days: number }; Returns: undefined };
       finalize_covlo_audio_request: {

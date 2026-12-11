@@ -266,6 +266,8 @@ export interface SubscriptionPayment {
 }
 
 export interface BusinessRegistration {
+  account_type?: 'pharmacy'|'supplier'|'other';
+  business_category?: string;
   business_subdomain?: string;
   id: string;
   name: string;
@@ -294,7 +296,8 @@ export interface BusinessRegistration {
 }
 
 export interface RegistrationInput {
-  business_type: BusinessType;
+  business_type: BusinessType | 'other';
+  business_category?: import('./enterprise-elite').BusinessCategory;
   plan_slug: string;
   billing_choice: 'trial' | 'annual';
   business_name: string;
@@ -312,6 +315,9 @@ export interface RegistrationInput {
 // PHARMACY WORKSPACE (owner + staff)
 // ==========================================
 export interface Workspace {
+  account_type?: 'pharmacy' | 'supplier' | 'other';
+  business_category?: string;
+  enterprise?: import('./enterprise-elite').EnterpriseConfiguration | null;
   business_subdomain?: string;
   access?: import('./access').BusinessAccess;
   active_branch_id?: string | null;

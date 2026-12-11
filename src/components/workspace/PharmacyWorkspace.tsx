@@ -1,4 +1,7 @@
 import { usePosMode } from "@/hooks/usePosMode";
+import { enterpriseEnabled } from '@/lib/enterprise-elite';
+import { WorkspaceService } from '@/lib/pharmacy-service';
+const EnterpriseWorkspace = lazy(()=>import('./EnterpriseWorkspace').then(m=>({default:m.EnterpriseWorkspace})));
 import { ModuleSkeleton } from "@/components/common/ModuleSkeleton";
 const PrescriptionCaptureLedger = lazy(() =>
   import("./PrescriptionCaptureLedger").then((m) => ({ default: m.PrescriptionCaptureLedger })),
@@ -73,6 +76,7 @@ import {
   PanelLeftOpen,
   Expand,
   Minimize2,
+  Gem,
   UserRound,
 } from "lucide-react";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -209,6 +213,10 @@ export function PharmacyWorkspace({
   onSignOut: () => void;
 }) {
   realWs = useWorkspaceSubscription(realWs);
+  const enterpriseQuery=useQuery({queryKey:['enterprise-configuration',realWs.id],queryFn:()=>WorkspaceService.enterprise(realWs.id),refetchInterval:30000,retry:false});
+  const enterprise=enterpriseQuery.data??null;
+  const enterpriseActive=enterprise?.active&&(!enterprise.ends_at||Date.parse(enterprise.ends_at)>Date.now());
+  realWs={...realWs,enterprise,limits:enterpriseActive?{max_branches:enterprise.max_branches??realWs.limits.max_branches,max_employees:enterprise.max_employees??realWs.limits.max_employees}:realWs.limits};
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -247,6 +255,7 @@ export function PharmacyWorkspace({
     "goods-receiving",
     "purchase-returns",
     "imports",
+    "enterprise",
     "petty-cash",
     "vendor-payables",
   ].includes(tab);
@@ -377,6 +386,8 @@ export function PharmacyWorkspace({
     "sales-reports": "sales.history",
   };
   const permittedModule = (item: { id: string; show: boolean }) => {
+    if(ws.account_type==='other'&&['rx','rx-capture'].includes(item.id))return false;
+    if(item.id==='enterprise')return (enterpriseEnabled(ws.enterprise,'custom_imports')||enterpriseEnabled(ws.enterprise,'custom_pricing'))&&hasPermission(ws,'inventory.view',ws.active_branch_id??null);
     const customerFinance =
       ws.role === "owner" ||
       ws.role === "admin" ||
@@ -739,7 +750,7 @@ export function PharmacyWorkspace({
     },
   ].filter(permittedModule);
   const existingNav = (ws.business_type === "supplier" ? supplierNav : pharmacyNav).map((item) =>
-    item.id === "reports" ? { ...item, label: "Reports catalogue" } : item,
+    item.id === "reports" ? { ...item, label: "Reports catalogue" } : ws.account_type==='other'&&item.id==='inventory'?{...item,label:'Products catalogue'}:item,
   );
   const inventoryPages = Object.entries(INVENTORY_WORKSPACE_PAGES)
     .filter(
@@ -838,6 +849,7 @@ export function PharmacyWorkspace({
       ...pettyCashPages,
       ...reportPages,
       ...categoryPages,
+      ...([{id:'enterprise',s:'Inventory Workspace',label:'Enterprise Elite',Icon:Gem,show:true}].filter(permittedModule)),
     ],
     ws.business_type,
   );
@@ -1429,6 +1441,7 @@ export function PharmacyWorkspace({
                     </PlanFeatureGate>
                   )}
                   {tab === "imports" && <ImportsTab ws={ws} />}
+                  {tab === "enterprise" && <EnterpriseWorkspace ws={ws} />}
                   {(["suppliers", "categories"] as const).map(
                     (module) =>
                       tab === module && <RecordsTab key={module} ws={ws} module={module} />,

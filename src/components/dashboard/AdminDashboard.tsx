@@ -1,6 +1,7 @@
 import { ModuleSkeleton } from '@/components/common/ModuleSkeleton';
 import { adminListNeeds, shareAdminRead, type AdminList } from '@/lib/admin-list-needs';
 import { AdminSubscriptions } from './AdminSubscriptions';
+import { AdminEnterpriseElite } from './AdminEnterpriseElite';
 import { AdminOverview } from './AdminOverview';
 import { AdminBusinessRegistryState } from './AdminBusinessRegistryState';
 import { AdminDemoManager } from './AdminDemoManager';
@@ -499,6 +500,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     { id: 'expenses', label: 'Expenses', icon: DollarSign },
     { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
     { id: 'subscriptions', label: 'Subscriptions & Billing', icon: CreditCard },
+    { id: 'enterprise-elite', label: 'Enterprise Elite', icon: ShieldCheck },
     { id: 'plans', label: 'Plans & Entitlements', icon: Sliders },
     { id: 'ai-features', label: 'AI Features', icon: Sparkles, badge: 'Active' },
     { id: 'settings', label: 'System Settings', icon: Settings },
@@ -1480,6 +1482,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
               MODULE 13: SUBSCRIPTIONS & BILLING
              ======================================================== */}
           {activeNav === 'subscriptions' && <AdminSubscriptions registrations={registrations} plans={plans} onApprovals={()=>setActiveNav('registrations')} />}
+          {activeNav === 'enterprise-elite' && <AdminEnterpriseElite />}
 
           {/* ========================================================
               MODULE 14: PLANS & ENTITLEMENTS

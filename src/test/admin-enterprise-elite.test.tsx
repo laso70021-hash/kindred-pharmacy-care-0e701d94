@@ -1,0 +1,74 @@
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, it, expect, vi } from "vitest";
+import { AdminEnterpriseElite } from "@/components/dashboard/AdminEnterpriseElite";
+const mock = vi.hoisted(() => ({ businesses: vi.fn(), save: vi.fn() }));
+vi.mock("@/lib/pharmacy-service", () => ({ EnterpriseService: mock }));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+it("saves selected business services, capacity and pricing without changing another business", async () => {
+  mock.businesses.mockResolvedValue([
+    {
+      id: "pharmacy-a",
+      name: "Pharmacy A",
+      business_type: "pharmacy",
+      account_type: "pharmacy",
+      business_category: "Medicine",
+      configuration: null,
+    },
+    {
+      id: "supplier-b",
+      name: "Supplier B",
+      business_type: "supplier",
+      account_type: "supplier",
+      business_category: "Cosmetics",
+      configuration: null,
+    },
+  ]);
+  mock.save.mockImplementation(async (id, revision, payload) => ({
+    ...payload,
+    business_id: id,
+    revision: revision + 1,
+  }));
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <AdminEnterpriseElite />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Supplier B/ }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Activate Enterprise Elite for this business" }),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Custom product and stock imports" }));
+  fireEvent.change(screen.getByLabelText(/Branches/), { target: { value: "25" } });
+  fireEvent.change(screen.getByLabelText(/Agreed price/), { target: { value: "900000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Enterprise configuration" }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalled());
+  expect(mock.save.mock.calls[0]?.[0]).toBe("supplier-b");
+  expect(mock.save.mock.calls[0]?.[2]).toMatchObject({
+    active: true,
+    features: ["custom_imports"],
+    max_branches: 25,
+    price_tzs: 900000,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Pharmacy A/ }));
+  expect(
+    screen.getByRole("checkbox", { name: "Activate Enterprise Elite for this business" }),
+  ).not.toBeChecked();
+});
+it("shows an actionable loading failure", async () => {
+  mock.businesses.mockRejectedValue(Error("Network failure"));
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <AdminEnterpriseElite />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load Enterprise Elite");
+  expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+});

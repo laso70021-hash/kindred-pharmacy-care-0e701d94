@@ -45,6 +45,7 @@ const sections: Record<string, string> = {
   suppliers: "Purchasing",
   restock: "Purchasing",
   inventory: "Inventory Workspace",
+  enterprise: "Inventory Workspace",
   "current-stock": "Inventory Workspace",
   "stock-details": "Inventory Workspace",
   "stock-valuation": "Inventory Workspace",

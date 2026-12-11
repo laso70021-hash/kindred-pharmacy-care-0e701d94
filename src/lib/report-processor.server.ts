@@ -22,7 +22,10 @@ async function processAIReportsCore(now:Date){
    if(pref.frequency!=='daily'&&pref.frequency!=='weekly'&&pref.frequency!=='monthly')continue;
    const {data:business}=await sb.from('pharmacies').select('name,email,business_type,owner_id,status,trial_ends_at,subscription_ends_at,plan_id').eq('id',pref.pharmacy_id).single();if(!business||!business.email||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(business.email.trim()))continue;
    const {data:plan}=business.plan_id?await sb.from('subscription_plans').select('has_ai_insights').eq('id',business.plan_id).maybeSingle():{data:null};
-   if(!hasPlanFeature(plan,'ai'))continue;
+   if(!hasPlanFeature(plan,'ai')){
+    const {data:enterpriseFeatures,error:enterpriseError}=await (sb as unknown as CloudHikeClient).rpc('enterprise_service_features',{_business:pref.pharmacy_id});if(enterpriseError)throw enterpriseError;
+    if(!(Array.isArray(enterpriseFeatures)&&enterpriseFeatures.includes('ai')))continue;
+   }
    const until=business.status==='trial'?business.trial_ends_at:business.status==='active'?business.subscription_ends_at:null;if(!until||new Date(until)<=now)continue;
    const period=reportPeriod(pref.frequency,now);
    for(const recipient of pref.recipient_ids){

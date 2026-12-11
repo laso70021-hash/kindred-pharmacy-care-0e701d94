@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Truck, Check, ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { Building2, Truck, Store, Check, ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { BUSINESS_CATEGORIES, type BusinessCategory } from '@/lib/enterprise-elite';
 import { PharmacyService } from "@/lib/pharmacy-service";
 import { formatNumber } from "@/lib/utils";
 import {
@@ -44,7 +45,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   });
 
   const [step, setStep] = useState(0);
-  const [businessType, setBusinessType] = useState<BusinessType>("pharmacy");
+  const [businessType, setBusinessType] = useState<BusinessType | 'other'>("pharmacy");
+  const [businessCategory, setBusinessCategory] = useState<BusinessCategory>('Medicine');
   const [planSlug, setPlanSlug] = useState(initialPlan || "starter");
   const [pickPlan, setPickPlan] = useState(!initialPlan);
   const [billing, setBilling] = useState<BillingChoice>("trial");
@@ -97,6 +99,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
     }
     const registration: RegistrationInput = {
       business_type: businessType,
+      business_category: businessCategory,
       plan_slug: plan.slug,
       billing_choice: billingChoice,
       business_name: businessName.trim(),
@@ -136,6 +139,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
               [
                 { value: "pharmacy", title: "Pharmacy Owner", desc: "Run your pharmacy, branches, staff, stock and sales.", Icon: Building2 },
                 { value: "supplier", title: "Wholesale Supplier", desc: "Sell medicines to pharmacies and manage their orders.", Icon: Truck },
+                { value: "other", title: "Other Business", desc: "Manage your products, branches, staff, stock and sales.", Icon: Store },
               ] as const
             ).map(({ value, title, desc, Icon }) => (
               <button
@@ -155,7 +159,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
             ))}
           </div>
           <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-            Pharmacists, cashiers and other staff don&apos;t register here — the pharmacy owner invites them to their team.
+            Pharmacists, cashiers and other staff don&apos;t register here — the business owner invites them to their team.
           </p>
           <button type="submit" className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2">
             Continue <ArrowRight className="w-4 h-4" />
@@ -263,11 +267,15 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       {step === 2 && (
         <form onSubmit={advanceDetails} className="space-y-3">
           <div>
-            <label className={labelClass} htmlFor="bizName">{businessType === "supplier" ? "Company name" : "Pharmacy name"} *</label>
-            <input id="bizName" required className={inputClass} value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder={businessType === "supplier" ? "e.g. Kilimanjaro Pharma Wholesale" : "e.g. Afya Bora Pharmacy"} />
+            <label className={labelClass} htmlFor="bizName">{businessType === "pharmacy" ? "Pharmacy name" : businessType==='supplier'?'Company name':"Business name"} *</label>
+            <input id="bizName" required className={inputClass} value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder={businessType === "supplier" ? "e.g. Kilimanjaro Pharma Wholesale" : businessType==='other'?'e.g. Issa Cosmetics':"e.g. Afya Bora Pharmacy"} />
             {businessName.trim()&&<p className="mt-2 text-xs text-slate-600">Your business address: <strong>{businessSubdomainBase(businessName)}.{BUSINESS_DOMAIN}</strong>. A number is added automatically if the name is taken. Your address is reserved when registration is submitted; business access still requires approval.</p>}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass} htmlFor="businessCategory">Business category *</label>
+              <select id="businessCategory" required className={inputClass} value={businessCategory} onChange={e=>setBusinessCategory(e.target.value as BusinessCategory)}>{BUSINESS_CATEGORIES.map(category=><option key={category}>{category}</option>)}</select>
+            </div>
             <div>
               <label className={labelClass} htmlFor="ownerName">Your full name *</label>
               <input id="ownerName" required className={inputClass} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
@@ -285,7 +293,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
               <input id="address" className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} />
             </div>
             <div>
-              <label className={labelClass} htmlFor="reg">{businessType === "supplier" ? "Business licence no." : "Pharmacy Council licence no."}</label>
+              <label className={labelClass} htmlFor="reg">{businessType === "pharmacy" ? "Pharmacy Council licence no." : "Business licence no."}</label>
               <input id="reg" className={inputClass} value={regNumber} onChange={(e) => setRegNumber(e.target.value)} />
             </div>
             <div>
@@ -325,7 +333,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       {step === 3 && plan && (
         <form onSubmit={submit} className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5">
-            <Row label="Business" value={`${businessName} (${businessType === "supplier" ? "Wholesale supplier" : "Pharmacy"})`} />
+            <Row label="Business" value={`${businessName} (${businessType === "supplier" ? "Wholesale supplier" : businessType==='other' ? 'Other Business' : "Pharmacy"})`} />
+            <Row label="Business category" value={businessCategory} />
             <Row label="Contact" value={`${ownerName} · ${phone}`} />
             <Row label="Location" value={[address, city].filter(Boolean).join(", ")} />
             <Row label="Plan" value={plan.name} />
