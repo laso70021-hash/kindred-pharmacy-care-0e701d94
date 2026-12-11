@@ -87,3 +87,33 @@ it("shows an actionable loading failure", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load Enterprise Elite");
   expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
 });
+it("includes Enterprise plan imports and pricing without a manual feature assignment", async () => {
+  mock.businesses.mockResolvedValue([
+    {
+      id: "elite",
+      name: "Elite business",
+      business_type: "pharmacy",
+      account_type: "pharmacy",
+      business_category: "Medicine",
+      plan_slug: "enterprise",
+      configuration: null,
+    },
+  ]);
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <AdminEnterpriseElite />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Elite business/ }));
+  for (const name of [
+    "Custom product and stock imports",
+    "Retail and wholesale pricing workspace",
+  ]) {
+    expect(screen.getByRole("checkbox", { name })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+  }
+  expect(screen.getByLabelText(/Agreed price/)).toBeEnabled();
+  expect(screen.getByLabelText(/Service end date/)).toBeEnabled();
+});

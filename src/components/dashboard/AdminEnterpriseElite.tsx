@@ -89,7 +89,11 @@ export function AdminEnterpriseElite() {
                         · {b.business_category}
                       </span>
                       <span className="text-xs text-blue-700">
-                        {b.configuration?.active ? "Configured" : "Standard service"}
+                        {b.plan_slug === "enterprise"
+                          ? "Enterprise services included"
+                          : b.configuration?.active
+                            ? "Configured"
+                            : "Standard service"}
                       </span>
                     </button>
                   ))}
@@ -197,9 +201,15 @@ function EnterpriseEditor({
       </div>
       <fieldset disabled={busy} className="space-y-5">
         <p className="text-sm text-slate-500">
-          Saving assigns this agreement automatically. Clear the services, price, end date and
-          capacity overrides to return to the standard plan.
+          Saving assigns this agreement automatically. Clear the additional services, price, end
+          date and capacity overrides to use only the services included in the business plan.
         </p>
+        {business.plan_slug === "enterprise" && (
+          <p className="text-sm text-blue-700">
+            This plan includes custom product/stock imports and retail/wholesale pricing
+            automatically. Set additional services, pricing, dates and capacity below.
+          </p>
+        )}
         <Field
           label="Service end date"
           hint="Leave empty for no additional service end date. The business subscription must still be current."
@@ -223,8 +233,16 @@ function EnterpriseEditor({
               <label key={key} className="flex items-start gap-2 rounded-xl border p-3 text-sm">
                 <input
                   type="checkbox"
-                  disabled={key === "forecasting" && business.business_type !== "supplier"}
-                  checked={draft.features.includes(key as EnterpriseFeature)}
+                  disabled={
+                    (business.plan_slug === "enterprise" &&
+                      (key === "custom_imports" || key === "custom_pricing")) ||
+                    (key === "forecasting" && business.business_type !== "supplier")
+                  }
+                  checked={
+                    (business.plan_slug === "enterprise" &&
+                      (key === "custom_imports" || key === "custom_pricing")) ||
+                    draft.features.includes(key as EnterpriseFeature)
+                  }
                   onChange={(e) =>
                     update(
                       "features",

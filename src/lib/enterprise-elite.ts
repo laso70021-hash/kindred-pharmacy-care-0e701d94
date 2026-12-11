@@ -32,6 +32,7 @@ export interface EnterpriseBusiness {
   business_type: "pharmacy" | "supplier";
   account_type: string;
   business_category: string;
+  plan_slug?: string;
   configuration: EnterpriseConfiguration | null;
 }
 export function emptyEnterprise(business: string): EnterpriseConfiguration {
