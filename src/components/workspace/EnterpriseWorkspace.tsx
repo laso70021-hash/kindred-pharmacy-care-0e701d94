@@ -338,6 +338,9 @@ function EnterprisePanel({
         preview.revision,
         request.current.id,
       );
+      // A confirmed save finishes this request. A later import of the same file
+      // needs a fresh key; uncertain saves keep their key in the catch path.
+      request.current = null;
       setRows([]);
       setPreview(null);
       setConfirmed(false);
