@@ -33,7 +33,7 @@ const products: WsProduct[] = [1, 2].map((n) => ({
 }));
 vi.mock("@/lib/pharmacy-service", () => ({
   EntryService: { list: vi.fn(async () => []), references: vi.fn(async () => ({})) },
-  WorkspaceService: { deleteProducts: services.remove },
+  WorkspaceService: { deleteProducts: services.remove, previewProductDeletion: vi.fn(async()=>({deleted:1,kept:1})) },
 }));
 vi.mock("@/hooks/useInventoryScope", () => ({
   useInventoryScope: () => ({
@@ -88,8 +88,9 @@ it("bulk deletes from the inventory grid only after confirmation, reports kept p
   fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
     target: { value: "DELETE" },
   });
+  await waitFor(()=>expect(screen.getByRole("button", { name: "Permanently delete 2 products" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Permanently delete 2 products" }));
-  await waitFor(() => expect(services.remove).toHaveBeenCalledWith("business", ["p1", "p2"]));
+  await waitFor(() => expect(services.remove).toHaveBeenCalledWith("business", ["p1", "p2"],expect.objectContaining({branch:"a",removeUnusedStock:false,request:expect.any(String)})));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(services.success).toHaveBeenCalledWith(expect.stringContaining("1 kept"));
   expect(screen.getByRole("button", { name: "Delete selected (0)" })).toBeDisabled();

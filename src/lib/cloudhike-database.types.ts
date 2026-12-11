@@ -5129,6 +5129,17 @@ export type Database = {
       };
       delete_document_draft: { Args: { _review: string }; Returns: Json };
       delete_expense_record: { Args: { _id: string; _confirmation: string }; Returns: string };
+      delete_inventory_products: {
+        Args: {
+          _business: string;
+          _branch: string;
+          _ids: string[];
+          _remove_unused_stock: boolean;
+          _confirmation: string;
+          _request: string;
+        };
+        Returns: Json;
+      };
       delete_shift_schedule_entry: {
         Args: {
           _schedule: string;

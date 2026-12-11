@@ -5,7 +5,7 @@ import { useProductSelection } from "@/hooks/useProductSelection";
 import { ProductBulkActions } from "./ProductBulkActions";
 import { DeleteProductsDialog } from "./DeleteProductsDialog";
 import { ProductImage } from "@/components/common/ProductImage";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, PackagePlus, Search, Upload } from "lucide-react";
@@ -75,6 +75,7 @@ export function InventoryTab({
     products: WsProduct[];
   } | null>(null);
   const [selectionRevision, setSelectionRevision] = useState(0);
+  const deleteRequest = useRef<{ payload: string; id: string } | null>(null);
   useEffect(() => {
     setPendingDelete(null);
   }, [pid, branch, canDelete]);
@@ -109,7 +110,7 @@ export function InventoryTab({
     ];
     if (selected.length) setPendingDelete({ pid, branch, products: selected });
   };
-  const confirmDelete = async () => {
+  const confirmDelete = async (removeUnusedStock: boolean) => {
     if (
       !pendingDelete ||
       pendingDelete.pid !== pid ||
@@ -120,17 +121,36 @@ export function InventoryTab({
       return;
     setBusy(true);
     try {
-      const { deleted, kept } = await WorkspaceService.deleteProducts(
+      const payload = JSON.stringify({
+        pid,
+        branch,
+        ids: pendingDelete.products.map((p) => p.id).sort(),
+        removeUnusedStock,
+      });
+      if (deleteRequest.current?.payload !== payload)
+        deleteRequest.current = { payload, id: crypto.randomUUID() };
+      const { deleted, kept, reasons } = await WorkspaceService.deleteProducts(
         pid,
         pendingDelete.products.map((p) => p.id),
+        { branch: branch || null, removeUnusedStock, request: deleteRequest.current.id },
       );
+      const detail = [
+        reasons?.["stock"]
+          ? `${reasons["stock"]} still have stock (enable unused import stock removal if appropriate)`
+          : "",
+        reasons?.["history"] ? `${reasons["history"]} have protected history or used stock` : "",
+        reasons?.["other_branch"] ? `${reasons["other_branch"]} have stock in another branch` : "",
+        reasons?.["not_found_or_access"] ? `${reasons["not_found_or_access"]} unavailable` : "",
+      ]
+        .filter(Boolean)
+        .join("; ");
       if (deleted)
         toast.success(
-          `Deleted ${deleted} product(s)${kept ? ` · ${kept} kept (stock, history or access restrictions)` : ""}`,
+          `Deleted ${deleted} product(s)${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
         );
       else
         toast.info(
-          `${kept} product(s) kept because of stock, history or access restrictions. Mark products inactive if needed.`,
+          `${kept} product(s) kept${detail ? `: ${detail}` : " because of protected history"}.`,
         );
       setPendingDelete(null);
       setSelectionRevision((v) => v + 1);
@@ -178,10 +198,16 @@ export function InventoryTab({
   return (
     <div className="space-y-5">
       <SectionHeader
-        title={ws.business_type === "pharmacy"&&ws.account_type!=='other' ? "Medicines catalogue" : "Product catalogue"}
+        title={
+          ws.business_type === "pharmacy" && ws.account_type !== "other"
+            ? "Medicines catalogue"
+            : "Product catalogue"
+        }
         subtitle={
           ws.business_type === "pharmacy"
-            ? (ws.account_type==='other'?'Products, retail prices and branch stock.':"Medicines, retail prices, prescription requirements and branch stock.")
+            ? ws.account_type === "other"
+              ? "Products, retail prices and branch stock."
+              : "Medicines, retail prices, prescription requirements and branch stock."
             : "Products, prices and stock across your warehouses."
         }
         action={
@@ -462,7 +488,15 @@ export function InventoryTab({
             products={pendingDelete.products}
             busy={busy}
             onCancel={() => setPendingDelete(null)}
-            onConfirm={() => void confirmDelete()}
+            onConfirm={(removeUnusedStock) => void confirmDelete(removeUnusedStock)}
+            onPreview={(removeUnusedStock) =>
+              WorkspaceService.previewProductDeletion(
+                pid,
+                pendingDelete.products.map((p) => p.id),
+                branch || null,
+                removeUnusedStock,
+              )
+            }
           />
         )}
       {editing && editing.id && !entryProducts.some((p) => p.id === editing.id) && (

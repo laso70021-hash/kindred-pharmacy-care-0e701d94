@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductsCanvas } from "@/components/workspace/ProductsCanvas";
 import { DeleteProductsDialog } from "@/components/workspace/DeleteProductsDialog";
@@ -81,6 +81,37 @@ describe("inventory bulk deletion selection", () => {
   });
 });
 describe("product deletion confirmation", () => {
+  it("previews unused stock separately and requires confirmation again after changing scope", async () => {
+    const confirm = vi.fn();
+    const preview = vi.fn(async (remove: boolean) =>
+      remove
+        ? { deleted: 1, kept: 1, reasons: { history: 1 } }
+        : { deleted: 0, kept: 2, reasons: { stock: 2 } },
+    );
+    render(
+      <DeleteProductsDialog
+        products={products.slice(0, 2)}
+        busy={false}
+        onConfirm={confirm}
+        onCancel={vi.fn()}
+        onPreview={preview}
+      />,
+    );
+    await screen.findByText("0 eligible for deletion; 2 protected.");
+    const input = screen.getByLabelText("Type DELETE to confirm product deletion");
+    const button = screen.getByRole("button", { name: "Permanently delete 2 products" });
+    fireEvent.change(input, { target: { value: "DELETE" } });
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    await screen.findByText("1 eligible for deletion; 1 protected.");
+    expect(input).toHaveValue("");
+    expect(button).toBeDisabled();
+    fireEvent.change(input, { target: { value: "DELETE" } });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalledWith(true);
+    expect(preview.mock.calls.map(([remove]) => remove)).toEqual([false, true]);
+  });
   it("requires the exact confirmation text, explains catalogue scope, and supports cancellation", () => {
     const confirm = vi.fn(),
       cancel = vi.fn();

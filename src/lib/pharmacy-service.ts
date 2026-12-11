@@ -2097,27 +2097,26 @@ export class WorkspaceService {
     fail(error);
   }
 
-  /** Deletes products permanently (batches/movements cascade). Products with sales or purchase history are kept to protect records. */
-  static async deleteProducts(pharmacyId: string, ids: string[]): Promise<{ deleted: number; kept: number }> {
-    const used = new Set<string>();
-    for (let i = 0; i < ids.length; i += 200) {
-      const chunk = ids.slice(i, i + 200);
-      const [a, b, stock] = await Promise.all([
-        cloudhike.from('sale_items').select('product_id').in('product_id', chunk),
-        cloudhike.from('purchase_order_items').select('product_id').in('product_id', chunk),
-        allRows((from,to) => cloudhike.from('inventory_batches').select('product_id').eq('pharmacy_id',pharmacyId).in('product_id',chunk).gt('quantity',0).order('id').range(from,to)),
-      ]);
-      fail(a.error); fail(b.error); fail(stock.error);
-      for (const r of [...(a.data ?? []), ...(b.data ?? []), ...stock.data]) if (r.product_id) used.add(r.product_id as string);
-    }
-    const free = ids.filter((id) => !used.has(id));
-    let deleted = 0;
-    for (let i = 0; i < free.length; i += 200) {
-      const { data, error } = await cloudhike.from('products').delete().eq('pharmacy_id', pharmacyId).in('id', free.slice(i, i + 200)).select('id');
-      fail(error);
-      deleted += data?.length ?? 0;
-    }
-    return { deleted, kept: ids.length - deleted };
+  /** Server-validated deletion; unused imported opening stock requires explicit confirmation. */
+  static async previewProductDeletion(
+    pharmacyId: string, ids: string[], branch: string | null, removeUnusedStock: boolean,
+  ): Promise<{ deleted: number; kept: number; reasons?: Record<string, number> }> {
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('delete_inventory_products', {
+      _business: pharmacyId, _branch: branch, _ids: [...new Set(ids)],
+      _remove_unused_stock: removeUnusedStock, _confirmation: 'PREVIEW', _request: crypto.randomUUID(),
+    });
+    fail(error);
+    return data as { deleted: number; kept: number; reasons?: Record<string, number> };
+  }
+  static async deleteProducts(
+    pharmacyId: string, ids: string[], options: { branch: string | null; removeUnusedStock: boolean; request: string },
+  ): Promise<{ deleted: number; kept: number; reasons?: Record<string, number>; job: string }> {
+    const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('delete_inventory_products', {
+      _business: pharmacyId, _branch: options.branch, _ids: [...new Set(ids)],
+      _remove_unused_stock: options.removeUnusedStock, _confirmation: 'DELETE', _request: options.request,
+    });
+    fail(error);
+    return data as { deleted: number; kept: number; reasons?: Record<string, number>; job: string };
   }
 
   static async deleteExpense(id: string): Promise<void> {
