@@ -379,246 +379,253 @@ function EnterprisePanel({
               : `${cardCls} p-4 space-y-4`
           }
         >
-          <fieldset
-            disabled={busy}
-            className={
-              mode === "manual" ? "min-h-0 flex-1 overflow-y-auto p-4 space-y-4" : "space-y-4"
-            }
-          >
-            {mode === "import" ? (
-              <div className="flex flex-wrap items-end gap-3">
-                <Field label="Import XLSX or CSV">
-                  <input
-                    aria-label="Enterprise import file"
-                    type="file"
-                    accept=".xlsx,.csv"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void loadFile(f);
-                      e.target.value = "";
-                    }}
-                    className={inputCls}
-                  />
-                </Field>
-                <button type="button" className={ghostBtn} onClick={() => void template()}>
-                  <Download className="size-4" />
-                  Download template
-                </button>
-              </div>
-            ) : kind === "products" ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Product Name">
-                  <input
-                    required
-                    className={inputCls}
-                    value={name}
-                    onChange={(e) => edit(() => setName(e.target.value))}
-                  />
-                </Field>
-                <Field label="Barcode">
-                  <input
-                    className={inputCls}
-                    value={barcode}
-                    onChange={(e) => edit(() => setBarcode(e.target.value))}
-                  />
-                </Field>
-                <Field label="Category">
-                  <input
-                    className={inputCls}
-                    value={category}
-                    onChange={(e) => edit(() => setCategory(e.target.value))}
-                  />
-                </Field>
-                <Field label="Min Stock">
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    required
-                    className={inputCls}
-                    value={minimum}
-                    onChange={(e) => edit(() => setMinimum(e.target.value))}
-                  />
-                </Field>
-                <Field label="Type">
-                  <input className={inputCls} value="Stockable" readOnly />
-                </Field>
-              </div>
-            ) : (
-              <>
-                {choices.error && (
-                  <p role="alert">
-                    Could not load products.{" "}
-                    <button
-                      type="button"
-                      className={ghostBtn}
-                      onClick={() => void choices.refetch()}
-                    >
-                      Retry
-                    </button>
-                  </p>
-                )}
-                <Field label="Product">
-                  <select
-                    required
-                    className={inputCls}
-                    value={product}
-                    onChange={(e) =>
-                      edit(() => {
-                        setProduct(e.target.value);
-                        const p = choices.data?.find((p) => p.id === e.target.value);
-                        setCost(String(p?.cost_price ?? ""));
-                        setRetail(
-                          String(
-                            config.allow_price_override
-                              ? (p?.selling_price ?? "")
-                              : priceFromMarkup(p?.cost_price ?? 0, config.retail_markup),
-                          ),
-                        );
-                        setWholesale(
-                          String(
-                            config.allow_price_override
-                              ? (p?.wholesale_price ?? "")
-                              : priceFromMarkup(p?.cost_price ?? 0, config.wholesale_markup),
-                          ),
-                        );
-                        setRetailPercent(
-                          String(
-                            (config.allow_price_override
-                              ? markupFromPrice(p?.cost_price ?? 0, p?.selling_price ?? 0)
-                              : null) ?? config.retail_markup,
-                          ),
-                        );
-                        setWholesalePercent(
-                          String(
-                            (config.allow_price_override
-                              ? markupFromPrice(p?.cost_price ?? 0, p?.wholesale_price ?? 0)
-                              : null) ?? config.wholesale_markup,
-                          ),
-                        );
-                      })
-                    }
-                  >
-                    <option value="">
-                      {choices.isPending ? "Loading products…" : "Choose product from this branch"}
-                    </option>
-                    {choices.data?.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} · {p.strength || p.unit_of_measurement || ""} (
-                        {p.sku || p.id.slice(0, 8)})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Quantity to add">
+          <div className={mode === "manual" ? "min-h-0 flex-1 overflow-y-auto" : ""}>
+            <fieldset
+              disabled={busy}
+              className={mode === "manual" ? "min-w-0 p-4 space-y-4" : "space-y-4"}
+            >
+              {mode === "import" ? (
+                <div className="flex flex-wrap items-end gap-3">
+                  <Field label="Import XLSX or CSV">
                     <input
-                      required
-                      type="number"
-                      min="1"
-                      step="1"
+                      aria-label="Enterprise import file"
+                      type="file"
+                      accept=".xlsx,.csv"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void loadFile(f);
+                        e.target.value = "";
+                      }}
                       className={inputCls}
-                      value={qty}
-                      onChange={(e) => edit(() => setQty(e.target.value))}
                     />
                   </Field>
-                  <Field label="Unit Cost (TZS)">
+                  <button type="button" className={ghostBtn} onClick={() => void template()}>
+                    <Download className="size-4" />
+                    Download template
+                  </button>
+                </div>
+              ) : kind === "products" ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Product Name">
                     <input
                       required
+                      className={inputCls}
+                      value={name}
+                      onChange={(e) => edit(() => setName(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Barcode">
+                    <input
+                      className={inputCls}
+                      value={barcode}
+                      onChange={(e) => edit(() => setBarcode(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Category">
+                    <input
+                      className={inputCls}
+                      value={category}
+                      onChange={(e) => edit(() => setCategory(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Min Stock">
+                    <input
                       type="number"
                       min="0"
-                      step="0.01"
+                      step="1"
+                      required
                       className={inputCls}
-                      value={cost}
-                      onChange={(e) => changeCost(e.target.value)}
+                      value={minimum}
+                      onChange={(e) => edit(() => setMinimum(e.target.value))}
                     />
                   </Field>
-                  {(["retail", "wholesale"] as const).map((which) => (
-                    <div key={which} className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
-                      <Field label={which === "retail" ? "Retail Price" : "Wholesale Price"}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          required
-                          readOnly={!config.allow_price_override}
-                          className={inputCls}
-                          value={which === "retail" ? retail : wholesale}
-                          onChange={(e) => changePrice(which, e.target.value)}
-                        />
-                      </Field>
-                      <Field label="Markup %">
-                        <input
-                          type="number"
-                          step="any"
-                          readOnly={!config.allow_price_override || Number(cost) <= 0}
-                          className={inputCls}
-                          value={
-                            Number(cost) > 0
-                              ? markupEditing === which
-                                ? which === "retail"
-                                  ? retailPercent
-                                  : wholesalePercent
-                                : (which === "retail" ? retailPercent : wholesalePercent) === ""
-                                  ? ""
-                                  : String(
-                                      Number(
-                                        Number(
-                                          which === "retail" ? retailPercent : wholesalePercent,
-                                        ).toFixed(4),
-                                      ),
-                                    )
-                              : ""
-                          }
-                          onFocus={() => setMarkupEditing(which)}
-                          onBlur={() => setMarkupEditing(null)}
-                          placeholder="—"
-                          onChange={(e) => changePercent(which, e.target.value)}
-                        />
-                      </Field>
-                    </div>
-                  ))}
-                  <Field label="Total Cost (TZS)">
-                    <output className={`${inputCls} block`}>
-                      {cost !== "" && qty !== ""
-                        ? (Number(cost) * Number(qty)).toLocaleString(undefined, {
-                            maximumFractionDigits: 2,
-                          })
-                        : "—"}
-                    </output>
-                  </Field>
-                  <Field label="Available Quantity (this branch)">
-                    <output className={`${inputCls} block`}>{selected?.quantity ?? "—"}</output>
+                  <Field label="Type">
+                    <input className={inputCls} value="Stockable" readOnly />
                   </Field>
                 </div>
-              </>
-            )}
-            {kind === "stock" && (
-              <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
-                <Field
-                  label="Batch No"
-                  hint={mode === "import" ? "Default for rows without a Batch No column." : ""}
-                >
-                  <input
-                    required={mode === "manual"}
-                    className={inputCls}
-                    value={batch}
-                    onChange={(e) => edit(() => setBatch(e.target.value))}
-                  />
-                </Field>
-                <Field label="Expiry Date" hint="Use the actual expiry from the product packaging.">
-                  <input
-                    required={mode === "manual"}
-                    type="date"
-                    className={inputCls}
-                    value={expiry}
-                    onChange={(e) => edit(() => setExpiry(e.target.value))}
-                  />
-                </Field>
-              </div>
-            )}
-          </fieldset>
-          <footer className={mode === "manual" ? "shrink-0 border-t p-4" : ""}>
+              ) : (
+                <>
+                  {choices.error && (
+                    <p role="alert">
+                      Could not load products.{" "}
+                      <button
+                        type="button"
+                        className={ghostBtn}
+                        onClick={() => void choices.refetch()}
+                      >
+                        Retry
+                      </button>
+                    </p>
+                  )}
+                  <Field label="Product">
+                    <select
+                      required
+                      className={inputCls}
+                      value={product}
+                      onChange={(e) =>
+                        edit(() => {
+                          setProduct(e.target.value);
+                          const p = choices.data?.find((p) => p.id === e.target.value);
+                          setCost(String(p?.cost_price ?? ""));
+                          setRetail(
+                            String(
+                              config.allow_price_override
+                                ? (p?.selling_price ?? "")
+                                : priceFromMarkup(p?.cost_price ?? 0, config.retail_markup),
+                            ),
+                          );
+                          setWholesale(
+                            String(
+                              config.allow_price_override
+                                ? (p?.wholesale_price ?? "")
+                                : priceFromMarkup(p?.cost_price ?? 0, config.wholesale_markup),
+                            ),
+                          );
+                          setRetailPercent(
+                            String(
+                              (config.allow_price_override
+                                ? markupFromPrice(p?.cost_price ?? 0, p?.selling_price ?? 0)
+                                : null) ?? config.retail_markup,
+                            ),
+                          );
+                          setWholesalePercent(
+                            String(
+                              (config.allow_price_override
+                                ? markupFromPrice(p?.cost_price ?? 0, p?.wholesale_price ?? 0)
+                                : null) ?? config.wholesale_markup,
+                            ),
+                          );
+                        })
+                      }
+                    >
+                      <option value="">
+                        {choices.isPending
+                          ? "Loading products…"
+                          : "Choose product from this branch"}
+                      </option>
+                      {choices.data?.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.strength || p.unit_of_measurement || ""} (
+                          {p.sku || p.id.slice(0, 8)})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Quantity to add">
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        step="1"
+                        className={inputCls}
+                        value={qty}
+                        onChange={(e) => edit(() => setQty(e.target.value))}
+                      />
+                    </Field>
+                    <Field label="Unit Cost (TZS)">
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className={inputCls}
+                        value={cost}
+                        onChange={(e) => changeCost(e.target.value)}
+                      />
+                    </Field>
+                    {(["retail", "wholesale"] as const).map((which) => (
+                      <div key={which} className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+                        <Field label={which === "retail" ? "Retail Price" : "Wholesale Price"}>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            required
+                            readOnly={!config.allow_price_override}
+                            className={inputCls}
+                            value={which === "retail" ? retail : wholesale}
+                            onChange={(e) => changePrice(which, e.target.value)}
+                          />
+                        </Field>
+                        <Field label="Markup %">
+                          <input
+                            type="number"
+                            step="any"
+                            readOnly={!config.allow_price_override || Number(cost) <= 0}
+                            className={inputCls}
+                            value={
+                              Number(cost) > 0
+                                ? markupEditing === which
+                                  ? which === "retail"
+                                    ? retailPercent
+                                    : wholesalePercent
+                                  : (which === "retail" ? retailPercent : wholesalePercent) === ""
+                                    ? ""
+                                    : String(
+                                        Number(
+                                          Number(
+                                            which === "retail" ? retailPercent : wholesalePercent,
+                                          ).toFixed(4),
+                                        ),
+                                      )
+                                : ""
+                            }
+                            onFocus={() => setMarkupEditing(which)}
+                            onBlur={() => setMarkupEditing(null)}
+                            placeholder="—"
+                            onChange={(e) => changePercent(which, e.target.value)}
+                          />
+                        </Field>
+                      </div>
+                    ))}
+                    <Field label="Total Cost (TZS)">
+                      <output className={`${inputCls} block`}>
+                        {cost !== "" && qty !== ""
+                          ? (Number(cost) * Number(qty)).toLocaleString(undefined, {
+                              maximumFractionDigits: 2,
+                            })
+                          : "—"}
+                      </output>
+                    </Field>
+                    <Field label="Available Quantity (this branch)">
+                      <output className={`${inputCls} block`}>{selected?.quantity ?? "—"}</output>
+                    </Field>
+                  </div>
+                </>
+              )}
+              {kind === "stock" && (
+                <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+                  <Field
+                    label="Batch No"
+                    hint={mode === "import" ? "Default for rows without a Batch No column." : ""}
+                  >
+                    <input
+                      required={mode === "manual"}
+                      className={inputCls}
+                      value={batch}
+                      onChange={(e) => edit(() => setBatch(e.target.value))}
+                    />
+                  </Field>
+                  <Field
+                    label="Expiry Date"
+                    hint="Use the actual expiry from the product packaging."
+                  >
+                    <input
+                      required={mode === "manual"}
+                      type="date"
+                      className={inputCls}
+                      value={expiry}
+                      onChange={(e) => edit(() => setExpiry(e.target.value))}
+                    />
+                  </Field>
+                </div>
+              )}
+            </fieldset>
+          </div>
+          <footer
+            className={mode === "manual" ? "relative z-10 shrink-0 border-t bg-white p-4" : ""}
+          >
             <button className={primaryBtn} disabled={busy || (mode === "import" && !rows.length)}>
               <Eye className="size-4" />
               {busy ? "Working…" : "Validate & preview"}
