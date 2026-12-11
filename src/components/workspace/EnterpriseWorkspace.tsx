@@ -109,6 +109,9 @@ function EnterprisePanel({
   const [page, setPage] = useState(0);
   const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
+  const batchInput = useRef<HTMLInputElement>(null);
+  const expiryInput = useRef<HTMLInputElement>(null);
+  const [missingStockDetail, setMissingStockDetail] = useState<"batch" | "expiry" | null>(null);
   const [distinctCodes, setDistinctCodes] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState<"info" | "success" | "error">("info");
@@ -143,6 +146,7 @@ function EnterprisePanel({
     request.current = null;
   }, [branch]);
   const clearPreview = () => {
+    setMissingStockDetail(null);
     setPreview(null);
     setConfirmed(false);
     setNotice("");
@@ -258,6 +262,7 @@ function EnterprisePanel({
     setNotice("");
     setNoticeTone("info");
     setConfirmed(false);
+    setMissingStockDetail(null);
     try {
       const source =
         mode === "import"
@@ -283,6 +288,19 @@ function EnterprisePanel({
                   Quantity: qty,
                 },
               ];
+      if (mode === "import" && kind === "stock") {
+        const missingBatch = source.some((row) => !(row["Batch No"]?.trim() || batch.trim()));
+        const missingExpiry = source.some((row) => !(row["Expiry Date"]?.trim() || expiry.trim()));
+        if (missingBatch || missingExpiry) {
+          setMissingStockDetail(missingBatch ? "batch" : "expiry");
+          const missing = [missingBatch ? "Batch No" : "", missingExpiry ? "Expiry Date" : ""]
+            .filter(Boolean)
+            .join(" and ");
+          throw Error(
+            `Your file rows are loaded. Enter ${missing} in the shared stock fields above, then validate again. These details are separate from your spreadsheet columns.`,
+          );
+        }
+      }
       setRows(source);
       const result = await EnterpriseService.preview(
         ws.id,
@@ -692,12 +710,17 @@ function EnterprisePanel({
                     hint={
                       mode === "import"
                         ? templateKind
-                          ? "Shared batch details for this import. Spreadsheet columns remain unchanged."
+                          ? "Required once for this file. Your five spreadsheet columns remain unchanged."
                           : "Default for rows without a Batch No column."
                         : ""
                     }
                   >
                     <input
+                      ref={batchInput}
+                      aria-label="Batch No"
+                      aria-required={
+                        mode === "manual" || rows.some((row) => !row["Batch No"]?.trim())
+                      }
                       required={mode === "manual"}
                       className={inputCls}
                       value={batch}
@@ -706,9 +729,18 @@ function EnterprisePanel({
                   </Field>
                   <Field
                     label="Expiry Date"
-                    hint="Use the actual expiry from the product packaging."
+                    hint={
+                      mode === "import"
+                        ? "Required for rows without expiry. Enter the actual expiry; it is not read from the five-column template."
+                        : "Use the actual expiry from the product packaging."
+                    }
                   >
                     <input
+                      ref={expiryInput}
+                      aria-label="Expiry Date"
+                      aria-required={
+                        mode === "manual" || rows.some((row) => !row["Expiry Date"]?.trim())
+                      }
                       required={mode === "manual"}
                       type="date"
                       className={inputCls}
@@ -967,6 +999,13 @@ function EnterprisePanel({
         message={notice}
         tone={noticeTone}
         reveal={noticeTone !== "info" || !!preview}
+        focusTarget={
+          missingStockDetail === "batch"
+            ? batchInput
+            : missingStockDetail === "expiry"
+              ? expiryInput
+              : undefined
+        }
       />
     </div>
   );

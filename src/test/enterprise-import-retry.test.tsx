@@ -29,15 +29,56 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
-function mount() {
+function mount(kind: "products" | "stock" = "products") {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <EnterpriseWorkspace ws={ws} templateKind="products" />
+      <EnterpriseWorkspace ws={ws} templateKind={kind} />
     </QueryClientProvider>,
   );
 }
+it("explains missing shared stock details once and preserves all five imported columns", async () => {
+  mount("stock");
+  const stockCsv = "Code,Product Name,Buy Price,Sell Price,Quantity\n1,Sample,100,150,5";
+  const stockFile = Object.assign(new File([stockCsv], "stock.csv", { type: "text/csv" }), {
+    text: async () => stockCsv,
+  });
+  fireEvent.change(screen.getByLabelText("Enterprise import file"), {
+    target: { files: [stockFile] },
+  });
+  const validate = await screen.findByRole("button", { name: "Validate & preview" });
+  await waitFor(() => expect(validate).toBeEnabled());
+  fireEvent.click(validate);
+  await screen.findByText(/Your file rows are loaded. Enter Batch No and Expiry Date/);
+  expect(service.preview).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Batch No")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Batch No"), { target: { value: "TEST-BATCH" } });
+  fireEvent.click(validate);
+  await screen.findByText(/Your file rows are loaded. Enter Expiry Date/);
+  expect(service.preview).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Expiry Date")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Expiry Date"), { target: { value: "2028-11-12" } });
+  fireEvent.click(validate);
+  await waitFor(() =>
+    expect(service.preview).toHaveBeenCalledWith(
+      "business",
+      "branch",
+      "stock",
+      [
+        {
+          Code: "1",
+          "Product Name": "Sample",
+          "Buy Price": "100",
+          "Sell Price": "150",
+          Quantity: "5",
+        },
+      ],
+      expect.objectContaining({ batch_number: "TEST-BATCH", expiry_date: "2028-11-12" }),
+      "custom_imports",
+    ),
+  );
+});
 async function reviewFile() {
   fireEvent.change(screen.getByLabelText("Enterprise import file"), {
     target: { files: [file()] },

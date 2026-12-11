@@ -126,6 +126,8 @@ Release verification: all 54 native-adapter checks (including denial for a branc
 
 ## Confirmation guidance and complete deletion/reimport lifecycle
 
+Import field clarification: the supplied stock workbook's first sheet contains exactly Code, Product Name, Buy Price, Sell Price and Quantity, with 3,317 data rows. Repeated Batch No / Expiry Date errors meant the shared import fields were empty, not that the five columns were ignored. The stock importer now checks missing shared details before its server request, shows one actionable message, focuses the missing field and retains the loaded source rows. The five-column template remains unchanged. A component regression fills batch and then expiry separately, verifies the remaining prerequisite stays visible, and verifies every original source column/value reaches preview unchanged. No dates are invented and no workbook or stock data is changed by this check.
+
 The user clarified that the final button was gray. The dialog now explains the remaining step beside the button, provides a visible Review unused imported stock action, shows Checking eligibility while a review is pending, and offers a retry after a failed review. Whitespace around DELETE is accepted; changing stock-removal scope still clears confirmation. Sold, transferred, reserved and otherwise used stock remains protected by the same database rules.
 
 Inventory changes now invalidate every cached query for the affected business, including current stock, POS choices, dashboard totals, valuation, reports and import history. Inactive report views are marked stale before reopening, and another business's cache is unaffected. Eleven focused UI/runtime tests and TypeScript pass.
