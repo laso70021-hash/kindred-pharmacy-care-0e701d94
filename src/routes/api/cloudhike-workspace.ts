@@ -4,6 +4,8 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
     handlers: {
       POST: async ({ request }) => {
         const headers = { "Cache-Control": "no-store" };
+        let operation = "workspace";
+        let requestId = "";
         try {
           if (
             request.headers.get("origin") !== new URL(request.url).origin ||
@@ -31,6 +33,8 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
             chunks.push(p.value);
           }
           const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          if (typeof input.name === "string" && /^[a-z_]+$/.test(input.name)) operation = input.name;
+          if (typeof input.requestId === "string" && /^[a-f0-9-]{36}$/i.test(input.requestId)) requestId = input.requestId;
           const [{ primaryRuntime }, { primarySessionToken }, { executeCloudQuery }] =
             await Promise.all([
               import("@/lib/primary-runtime.server"),
@@ -97,7 +101,11 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
           }
           return Response.json(await executeCloudQuery(runtime.db, actor, input), { headers });
         } catch (error) {
-          const e = error as { code?: string; status?: number; message?: string };
+          const e = error as { code?: string; status?: number; message?: string; routine?: string; table_name?: string; column_name?: string; constraint_name?: string };
+          const reference = requestId || crypto.randomUUID();
+          console.error(JSON.stringify({ type: "workspace-query-failed", operation, reference,
+            code: e.code ?? "NATIVE_QUERY_FAILED", routine: e.routine,
+            table: e.table_name, column: e.column_name, constraint: e.constraint_name }));
           const known = ["42501", "23505", "23503", "23514", "P0001", "22P02"].includes(
             e.code ?? "",
           );
@@ -109,8 +117,13 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
                   ? e.message
                   : e.status
                     ? e.message
-                    : "CloudHike could not complete this operation. No partial stock change was saved.",
+                    : e.code === "57014"
+                      ? operation === "enterprise_import_preview"
+                        ? "Validation did not finish in time. Your stock has not changed. Please try again."
+                        : "The operation timed out and was rolled back. Please try again."
+                      : "The operation could not be confirmed. Please try again or contact support with the reference.",
                 code: e.code ?? "NATIVE_QUERY_FAILED",
+                reference,
               },
             },
             { status: e.status ?? (known ? 400 : 503), headers },

@@ -133,6 +133,18 @@ try{
    await(await page.$('input[aria-label="Enterprise import file"]')).uploadFile('C:/Users/issam/Downloads/stock_import_template (1).xlsx');
    await page.waitForFunction(()=>document.querySelector('main').innerText.includes('3317 rows loaded'),{timeout:90000});
    assert.deepEqual(await sourceHeaders(),['Code','Product Name','Buy Price','Sell Price','Quantity']);
+   if(process.env.AFYADAWA_ENTERPRISE_VALIDATE_LARGE==='1'){
+    const pending=page.waitForResponse(response=>{
+     if(!response.url().includes('/api/cloudhike-workspace'))return false;
+     try{const input=JSON.parse(response.request().postData()||'{}');return input.name==='enterprise_import_preview'&&input.args?._kind==='stock';}catch{return false;}
+    },{timeout:150000});
+    await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Validate & preview').click());
+    const response=await pending,body=await response.json();
+    assert.equal(response.status(),200,JSON.stringify(body.error));assert.equal(body.error,null);
+    assert.equal(body.data.rows.length,3317);
+    await page.waitForSelector('table[aria-label="Validated template preview"]',{timeout:90000});
+    console.log('PASS real authenticated HTTP validation of the supplied 3,317-row stock XLSX; row issues returned normally, no transport/database error and no records saved');
+   }
    await page.setViewport({width:390,height:844});await page.screenshot({path:out+'/bulk-import-exact-stock-phone.png',fullPage:true});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    console.log('PASS actual Bulk Import navigation uses exact product/stock headers, including validated product preview, with no generic required fields');

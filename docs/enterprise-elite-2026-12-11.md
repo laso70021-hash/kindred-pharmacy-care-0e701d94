@@ -34,7 +34,7 @@ Account choices: Pharmacy Owner, Wholesale Supplier, Other Business. Business ca
 
 ## Backend and verification
 
-Native migrations 0106–0124 were applied only to the required CloudHike project's marked development database. Original migration bytes/ledger are preserved. Database contracts were regenerated with `npm run types:cloudhike`.
+Native migrations 0106–0126 were applied only to the required CloudHike project's marked development database. Original migration bytes/ledger are preserved. Database contracts were regenerated with `npm run types:cloudhike`; 0125–0126 change private implementation only and retain the public contracts.
 
 Validation covers administrator/member/foreign tenant access, branches, effective plan limits, AI quota, retries, whole-import validation, existing product associations, registration and the ordinary branch-import regression suite. Browser checks use temporary development users and configuration, stub outgoing signup email, and clean up their own fixtures. They do not submit a real sale or payment.
 
@@ -44,7 +44,7 @@ This implementation has not been pushed to the production deployment pipeline. P
 
 ## Branchless business import setup
 
-The reported Paman Supplier development business has no branch rows and no assigned Enterprise configuration. Exact template upload/review now remains available without a branch; validation and saving still require an active authorized branch and assigned custom-import service. An inline Add branch action reuses EntryForm and EntryService's existing tenant/role/plan transaction, defaults only the first branch to Main, and refreshes the workspace branch selection. Restricted staff receive assignment guidance. Creating a branch preserves the uploaded rows, while changing branches clears any validation/confirmation and ignores late validation responses for the previous branch.
+The initial Paman Supplier branchless report involved a development business that then had no branch rows or Enterprise configuration. Exact template upload/review remains available without a branch; validation and saving still require an active authorized branch and assigned custom-import service. An inline Add branch action reuses EntryForm and EntryService's existing tenant/role/plan transaction, defaults only the first branch to Main, and refreshes the workspace branch selection. Restricted staff receive assignment guidance. Creating a branch preserves the uploaded rows, while changing branches clears any validation/confirmation and ignores late validation responses for the previous branch.
 
 The floating Register pharmacy shortcut was removed from the workspace route; business registration remains in Admin. No existing branches, products, stock, sales or business configuration were rewritten by this correction.
 
@@ -61,3 +61,15 @@ The 3,317-row product preview initially took about 91 seconds. Tenant-scoped nam
 Regression coverage includes visible failure/success and stable retry arguments, the authorized native timeout boundary, 58 Enterprise SQL checks and 18 ordinary branch/import preservation checks. Headless browser save-response fixtures exercise both outcomes without writing operational records; separate real SQL saves run only in rolled-back transactions. `scripts/test-enterprise-large-import.mjs` provides an isolated 3,317-row transactional save/retry regression.
 
 The large regression passed: 3,317 new catalogue products saved, the same request returned the same receipt, a new request for the repeated file was rejected, and no opening stock was created. Total elapsed time including preview and retries was about 254 seconds. The entire fixture transaction was then rolled back and fixture absence verified. Large saves display an explicit importing message and receive a bounded browser timeout slightly longer than the database budget, so an interrupted response produces a visible unconfirmed-result error rather than indefinite loading.
+
+## Shared validation context for future custom customers
+
+The follow-up Validate & preview failure was captured on the real application endpoint as SQLSTATE 57014. The native adapter reproduced it on a 3,317-row Stock preview: per-row catalogue/name searches exhausted the statement budget. Product category/barcode checks also needed to use a bounded validation context rather than table queries for each row.
+
+Migrations 0125–0126 build tenant-owned product/name/barcode/SKU/external-code, category-count and batch-membership dictionaries once per validation call. Every row retains exact code/name matching, identity ambiguity, active authorized branch, existing batch, duplicate-file-row, required-field and price rules. The context is local to the call and is rebuilt for commit validation; no customer identifier or email is hardcoded. The normal entry/import architecture and exact five-column templates remain intact.
+
+`scripts/test-enterprise-validation.mjs` exercises the real native application adapter as ordinary non-admin pharmacy and supplier owners. Both validate 3,317 Products with populated barcodes/categories and 3,317 Stock rows using external codes. Stock preview took about 7.7 seconds for pharmacy and 9.1 seconds for supplier. Unknown categories/products, duplicate rows and stock assigned to another branch return normal row errors. Preview does not save an import or change stock. All test businesses and records are rolled back.
+
+The opt-in `AFYADAWA_ENTERPRISE_VALIDATE_LARGE=1` browser check additionally uploads the supplied Stock XLSX and validates all 3,317 rows through the actual authenticated HTTP endpoint. It asserts HTTP 200, no transport/database error, normal row results and no save. Temporary test accounts are removed while the existing business configuration is retained.
+
+Workspace failures now carry a safe correlation reference through the service layer to import feedback. Server diagnostics record operation/code/schema identifiers without row payloads, credentials or raw SQL messages. Validation timeouts have an actionable message; unexpected transport/database failures do not claim that an uncertain result definitely saved nothing. Tests cover safe error redaction and reference handling.

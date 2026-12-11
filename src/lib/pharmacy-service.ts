@@ -1398,8 +1398,8 @@ async function allRows<T = any>(build: (from: number, to: number) => PromiseLike
   }
 }
 
-function fail(error: { message: string } | null): void {
-  if (error) throw new Error(error.message);
+function fail(error: { message: string; code?: string; reference?: string } | null): void {
+  if (error) throw Object.assign(new Error(error.message), { code: error.code, reference: error.reference });
 }
 
 function daysUntil(dateStr: string): number {

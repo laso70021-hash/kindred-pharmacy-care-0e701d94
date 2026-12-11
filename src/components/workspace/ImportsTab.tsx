@@ -65,6 +65,7 @@ import {
 } from "@/lib/enterprise-elite";
 import { EnterpriseWorkspace } from "./EnterpriseWorkspace";
 import { ImportFeedback } from "./ImportFeedback";
+import { importErrorMessage } from "@/lib/import-error";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -1353,7 +1354,7 @@ function StandardImportsTab({
                 ]);
               } catch (e) {
                 setNoticeTone("error");
-                setNotice(e instanceof Error ? e.message : "Import failed");
+                setNotice(importErrorMessage(e, "Import failed"));
               } finally {
                 setBusy(false);
                 setConfirm(false);

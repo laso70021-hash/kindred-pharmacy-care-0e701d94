@@ -21,6 +21,7 @@ import {
 import type { Workspace } from "@/lib/pharmacy-types";
 import { ImportBranchSetup } from "./ImportBranchSetup";
 import { ImportFeedback } from "./ImportFeedback";
+import { importErrorMessage } from "@/lib/import-error";
 import { Modal, Field, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls } from "./ws-ui";
 
 function EnterpriseEntryFrame({
@@ -298,7 +299,7 @@ function EnterprisePanel({
     } catch (error) {
       setPreview(null);
       setNoticeTone("error");
-      setNotice(error instanceof Error ? error.message : "Validation failed");
+      setNotice(importErrorMessage(error, "Validation failed"));
     } finally {
       setBusy(false);
       if (mode === "manual") setManualOpen(false);
@@ -338,7 +339,7 @@ function EnterprisePanel({
       setNotice(`${result.saved} row(s) saved successfully.\nImport reference: ${result.id}`);
     } catch (error) {
       setNoticeTone("error");
-      setNotice(`Import could not be confirmed: ${error instanceof Error ? error.message : "Please try again."}\nYour preview is kept. You can retry the save safely.`);
+      setNotice(`Import could not be confirmed: ${importErrorMessage(error, "Please try again.")}\nYour preview is kept. You can retry the save safely.`);
       return;
     } finally {
       setBusy(false);
