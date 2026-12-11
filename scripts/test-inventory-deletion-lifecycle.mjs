@@ -105,13 +105,13 @@ try {
       await t`select set_config('afyadawa.rpc_definer','on',true)`;
       const ids = (await t`select id from products where pharmacy_id=${business}`).map((p) => p.id);
       assert.equal(ids.length, count);
-      const [clock] = await t`select clock_timestamp()::text at, current_date::text day`;
+      const [clock] = await t`select clock_timestamp()::text at, current_date::text date_key`;
       const reportInput = {
         _pharmacy: business,
         _branch: branch.id,
         _report: "current-stock-value",
-        _from: clock.day,
-        _to: clock.day,
+        _from: clock.date_key,
+        _to: clock.date_key,
       };
       const beforeFacts = await rpc("operational_report_facts", reportInput);
       assert.equal(beforeFacts.batches.length, count);
