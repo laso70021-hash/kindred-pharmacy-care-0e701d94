@@ -1193,7 +1193,7 @@ export class PharmacyService {
   }
 }
 
-export interface EnterprisePreviewRow {row:number;product_id:string|null;sku:string|null;name:string;code:string;cost:number|null;retail:number|null;wholesale:number|null;quantity:number|null;total_cost:number|null;batch_number:string;expiry_date:string;errors:string[]}
+export interface EnterprisePreviewRow {row:number;product_id:string|null;sku:string|null;name:string;code:string;cost:number|null;retail:number|null;wholesale:number|null;quantity:number|null;total_cost:number|null;batch_number:string;expiry_date:string;barcode?:string|null;category?:string|null;min_stock?:number|null;errors:string[]}
 export interface EnterprisePreview {revision:number;valid:boolean;rows:EnterprisePreviewRow[]}
 export class EnterpriseService {
   static products(business:string,branch:string){return this.call<{id:string;name:string;sku:string|null;strength?:string;unit_of_measurement?:string;packaging?:string;barcode?:string;cost_price:number;selling_price:number;wholesale_price:number;quantity:number}[]>('enterprise_product_choices',{_business:business,_branch:branch});}

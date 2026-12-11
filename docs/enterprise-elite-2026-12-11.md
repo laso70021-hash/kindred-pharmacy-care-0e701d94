@@ -12,6 +12,8 @@ The Admin dashboard now contains **Enterprise Elite**. Select an individual phar
 
 ## Business workflows
 
+Bulk Import now has an Import template selector. Assigned businesses default to the exact five-column product or stock template. Uploading a recognized template from the generic importer as an administrator/assigned business switches to its exact profile and carries the file across. Source editing, downloads and validated preview use the uploaded template's exact column names/order, without generic SKU/UOM/price fields being added. Unassigned businesses can review a selected template locally; the server-controlled custom service is still required to validate/save it. Standard import modules remain available separately.
+
 Only an assigned active service reveals the Enterprise Elite inventory workspace. The supplier/pharmacy operational architecture remains unchanged. Other Business uses retail inventory/POS and hides clinical navigation.
 
 The supplied product template is preserved: **Product Name, Barcode, Category, Min Stock, Type**. It creates/updates catalogue identity without adding stock. Type currently accepts Stockable; categories must already exist in the business. New catalogue records use the existing schema's initial zero price and must be priced when receiving stock. Existing prices, supplier and barcode associations are retained when omitted from the template.

@@ -58,6 +58,12 @@ import {
 } from "@/lib/inventory-import";
 import type { ProductProposal } from "@/lib/covlo-documents";
 import { suggestImportCategory } from "@/lib/import-suggestions.functions";
+import {
+  enterpriseEnabled,
+  matchingEnterpriseTemplate,
+  type EnterpriseImportKind,
+} from "@/lib/enterprise-elite";
+import { EnterpriseWorkspace } from "./EnterpriseWorkspace";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -73,6 +79,68 @@ export function ImportsTab({
 }: {
   ws: Workspace;
   initialModule?: EntryModule;
+}) {
+  const assigned = enterpriseEnabled(ws.enterprise, "custom_imports");
+  const [selected, setSelected] = useState<"standard" | EnterpriseImportKind | null>(null);
+  const [initialFile, setInitialFile] = useState<File | null>(null);
+  const profile =
+    selected ??
+    (assigned && initialModule === "products"
+      ? "products"
+      : assigned && initialModule === "batches"
+        ? "stock"
+        : "standard");
+  return (
+    <div className="space-y-4">
+      <label className="block rounded-2xl border border-slate-200 bg-white p-4">
+        <span className="mb-2 block text-sm font-bold">Import template</span>
+        <select
+          aria-label="Import template"
+          className={inputCls}
+          value={profile}
+          onChange={(e) => {
+            setInitialFile(null);
+            setSelected(e.target.value as typeof profile);
+          }}
+        >
+          <option value="standard">AfyaDawa standard import</option>
+          <option value="products">
+            Products template — Product Name, Barcode, Category, Min Stock, Type
+          </option>
+          <option value="stock">
+            Stock template — Code, Product Name, Buy Price, Sell Price, Quantity
+          </option>
+        </select>
+      </label>
+      {profile === "standard" ? (
+        <div
+          onFocusCapture={() => {
+            if (selected === null) setSelected("standard");
+          }}
+        >
+          <StandardImportsTab
+            ws={ws}
+            initialModule={initialModule}
+            onTemplateDetected={(kind, file) => {
+              setInitialFile(file);
+              setSelected(kind);
+            }}
+          />
+        </div>
+      ) : (
+        <EnterpriseWorkspace ws={ws} templateKind={profile} initialFile={initialFile} />
+      )}
+    </div>
+  );
+}
+function StandardImportsTab({
+  ws,
+  initialModule = "products",
+  onTemplateDetected,
+}: {
+  ws: Workspace;
+  initialModule?: EntryModule;
+  onTemplateDetected: (kind: EnterpriseImportKind, file: File) => void;
 }) {
   const [module, setModule] = useState<EntryModule>(initialModule);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -610,6 +678,15 @@ export function ImportsTab({
         );
       } else throw new Error("Choose a supported spreadsheet, text file or inventory document");
       const h = (data[0] ?? []).map((x) => x.trim());
+      const knownTemplate = matchingEnterpriseTemplate(h);
+      if (
+        knownTemplate &&
+        /\.(xlsx|csv)$/i.test(f.name) &&
+        (ws.role === "admin" || enterpriseEnabled(ws.enterprise, "custom_imports"))
+      ) {
+        onTemplateDetected(knownTemplate, f);
+        return;
+      }
       if (!h.length || new Set(h).size !== h.length)
         throw new Error("Column headers must be present and unique");
       if (data.length > 5001) throw new Error("Import no more than 5000 rows at a time");
@@ -695,7 +772,9 @@ export function ImportsTab({
         </Button>
       </div>
       {branchRequired && !branchId && !branchesQuery.isPending && !branchesQuery.error && (
-        <p role="status" className="text-sm text-muted-foreground">Select an active branch using the selector at the top.</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          Select an active branch using the selector at the top.
+        </p>
       )}
       {branchRequired && branchesQuery.error && (
         <p role="alert" className="text-sm text-destructive">

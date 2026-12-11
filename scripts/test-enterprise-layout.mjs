@@ -6,7 +6,7 @@ registerHooks({resolve(s,c,next){try{return next(s,c);}catch(e){if(e.code==='ERR
 const {nativeAccounts}=await import('../src/lib/native-accounts.server.ts');
 assert.equal(process.env.CLOUDHIKE_AUTH_DEVELOPMENT,'1');
 const url=process.env.CLOUDHIKE_DEVELOPMENT_DATABASE_URL;assert.ok(url&&![process.env.CLOUDHIKE_DIRECT_URL,process.env.CLOUDHIKE_DATABASE_URL].includes(url));
-const db=postgres(url,{max:1,prepare:false,onnotice(){}}),actors=[];let browser;let tenant;let globalLimit;
+const db=postgres(url,{max:1,prepare:false,onnotice(){}}),actors=[];let browser;let tenant;let globalLimit;let globalLimitCaptured=false;
 const hash=s=>createHmac('sha256',process.env.CLOUDHIKE_PRIMARY_LOOKUP_KEY).update(s.trim().toLowerCase()).digest('hex');
 const require=createRequire('C:/Users/issam/.codex/tmp/afyadawa-design-tools/package.json');const puppeteer=require('puppeteer-core');
 const out='artifacts/enterprise-elite';mkdirSync(out,{recursive:true});
@@ -14,12 +14,15 @@ try{
  assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,'development');
  await db.begin(async tx=>{
   await tx`select set_config('afyadawa.rpc_definer','on',true)`;
-  [tenant]=await tx`select p.id,p.name,r.id role from pharmacies p join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id='e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200'`;
-  assert.ok(tenant);assert.equal((await tx`select count(*)::int n from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0].n,0,'Use an unconfigured demo fixture only');
+  [tenant]=await tx`select p.id,p.name,r.id role from pharmacies p join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id=${process.env.AFYADAWA_ENTERPRISE_UI_BUSINESS==='supplier'?'7df2d4e7-df3d-48ad-8a7c-381315edc574':'e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200'}`;
+  assert.ok(tenant);
+  if(process.env.AFYADAWA_ENTERPRISE_USE_EXISTING==='1')assert.equal((await tx`select active and 'custom_imports'=any(features) enabled from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0]?.enabled,true,'Existing custom import service required; configuration will not be modified');
+  else assert.equal((await tx`select count(*)::int n from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0].n,0,'Use an unconfigured demo fixture only');
   [globalLimit]=await tx`select * from afyadawa_primary.login_limits where key_hash=${hash('signup-total:deployment')}`;
+  globalLimitCaptured=true;
   const nested=new Proxy(tx,{get(t,k){return k==='begin'?fn=>tx.savepoint(fn):Reflect.get(t,k);}});
   const messages=[];const accounts=nativeAccounts({db:nested,project:process.env.CLOUDHIKE_SOURCE_PROJECT_ID,identityKey:process.env.CLOUDHIKE_PRIMARY_IDENTITY_KEY,lookupKey:process.env.CLOUDHIKE_PRIMARY_LOOKUP_KEY,origin:'http://127.0.0.1:5173',send:async(...args)=>messages.push(args)});
-  for(const kind of ['admin','staff']){
+  for(const kind of process.env.AFYADAWA_ENTERPRISE_USE_EXISTING==='1'?['staff']:['admin','staff']){
    const email='enterprise-ui-'+randomUUID()+'@example.invalid',password=randomBytes(24).toString('base64url');
    const signed=await accounts.signUp({email,password,fullName:'Temporary enterprise verification'});const actor={id:signed.user.id,email,password,kind};actors.push(actor);
    await accounts.redeem(messages.at(-1)[2].split('#native_verify=')[1]);
@@ -51,6 +54,7 @@ try{
    console.log('PASS admin selected-business configuration, desktop and phone');
   }else{
    await page.waitForSelector('.af-workspace',{timeout:120000});
+   if(process.env.AFYADAWA_ENTERPRISE_BULK_ONLY!=='1'){
    await page.waitForFunction(()=>document.querySelector('nav button[aria-label="Enterprise Elite"]'),{timeout:120000});
    for(const candidate of await page.$$('nav button[aria-label="Enterprise Elite"]')){
     const group=await candidate.evaluate(b=>{const g=b.closest('[role="group"]');return g?.hidden?g.id:null;});
@@ -91,6 +95,32 @@ try{
    await page.screenshot({path:out+'/stock-template-phone.png',fullPage:true});
    console.log('PASS both supplied XLSX templates, 3317 stock rows, blank preservation and explicit preview confirmation');
    console.log('PASS custom pricing percentages, branch products, desktop and phone');
+   }
+   await page.setViewport({width:1440,height:1000});
+   for(const candidate of await page.$$('nav button[aria-label="Bulk Import"]')){
+    const group=await candidate.evaluate(b=>{const g=b.closest('[role="group"]');return g?.hidden?g.id:null;});
+    if(group)for(const toggle of await page.$$('button[aria-controls]'))if(await toggle.isVisible()&&await toggle.evaluate((b,id)=>b.getAttribute('aria-controls')===id,group)){await toggle.click();break;}
+   }
+   let importsOpened=false;for(const button of await page.$$('nav button[aria-label="Bulk Import"]'))if(await button.isVisible()){await button.click();importsOpened=true;break;}assert.ok(importsOpened);
+   await page.waitForSelector('select[aria-label="Import template"]',{timeout:120000});
+   assert.equal(await page.$eval('select[aria-label="Import template"]',s=>s.value),'products','Assigned custom imports must be used in Bulk Import by default');
+   const sourceHeaders=()=>page.$$eval('table[aria-label="Template source rows"] thead th',hs=>hs.map(h=>h.textContent.trim()));
+   const productHeaders=['Product Name','Barcode','Category','Min Stock','Type'];
+   assert.deepEqual(await sourceHeaders(),productHeaders);
+   await(await page.$('input[aria-label="Enterprise import file"]')).uploadFile('C:/Users/issam/Downloads/products_import_template (2).xlsx');
+   await page.waitForSelector('input[aria-label="Row 2 Product Name"]',{timeout:90000});
+   await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Validate & preview').click());
+   await page.waitForSelector('table[aria-label="Validated template preview"]',{timeout:120000});
+   assert.deepEqual(await page.$$eval('table[aria-label="Validated template preview"] thead th',hs=>hs.map(h=>h.textContent.trim())),productHeaders);
+   assert.equal(await page.evaluate(()=>/unit_of_measurement|selling_price|generic_name/.test(document.querySelector('main').innerText)),false,'Generic entry-model fields must not leak into selected product template');
+   await page.screenshot({path:out+'/bulk-import-exact-products-desktop.png',fullPage:true});
+   await page.select('select[aria-label="Import template"]','stock');
+   await(await page.$('input[aria-label="Enterprise import file"]')).uploadFile('C:/Users/issam/Downloads/stock_import_template (1).xlsx');
+   await page.waitForFunction(()=>document.querySelector('main').innerText.includes('3317 rows loaded'),{timeout:90000});
+   assert.deepEqual(await sourceHeaders(),['Code','Product Name','Buy Price','Sell Price','Quantity']);
+   await page.setViewport({width:390,height:844});await page.screenshot({path:out+'/bulk-import-exact-stock-phone.png',fullPage:true});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   console.log('PASS actual Bulk Import navigation uses exact product/stock headers, including validated product preview, with no generic required fields');
   }
   await context.close();
  }
@@ -116,7 +146,7 @@ try{
    await tx`delete from afyadawa_primary.login_limits where key_hash=any(${[hash('email:'+actor.email),hash('signup:'+actor.email)]}::text[])`;
   }
   const globalKey=hash('signup-total:deployment');
-  if(globalLimit)await tx`update afyadawa_primary.login_limits set attempts=${globalLimit.attempts},window_start=${globalLimit.window_start} where key_hash=${globalKey}`;
-  else await tx`delete from afyadawa_primary.login_limits where key_hash=${globalKey}`;
- });await db.end({timeout:2});console.log('Temporary development users and Enterprise configuration cleaned up; no operational writes.');
+  if(globalLimitCaptured){if(globalLimit)await tx`update afyadawa_primary.login_limits set attempts=${globalLimit.attempts},window_start=${globalLimit.window_start} where key_hash=${globalKey}`;
+  else await tx`delete from afyadawa_primary.login_limits where key_hash=${globalKey}`;}
+ });await db.end({timeout:2});console.log(process.env.AFYADAWA_ENTERPRISE_USE_EXISTING==='1'?'Temporary development users cleaned up; existing business configuration preserved.':'Temporary development users and Enterprise configuration cleaned up; no operational writes.');
 }

@@ -1,4 +1,4 @@
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Plus, Eye, Check } from "lucide-react";
 import Papa from "papaparse";
@@ -13,6 +13,10 @@ import {
   priceFromMarkup,
   markupFromPrice,
   type EnterpriseConfiguration,
+  type EnterpriseImportKind,
+  emptyEnterprise,
+  matchingEnterpriseTemplate,
+  enterpriseTemplatePreviewValues,
 } from "@/lib/enterprise-elite";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { Modal, Field, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls } from "./ws-ui";
@@ -39,21 +43,32 @@ function EnterpriseEntryFrame({
   );
 }
 
-export function EnterpriseWorkspace({ ws }: { ws: Workspace }) {
+export function EnterpriseWorkspace({
+  ws,
+  templateKind,
+  initialFile = null,
+}: {
+  ws: Workspace;
+  templateKind?: EnterpriseImportKind;
+  initialFile?: File | null;
+}) {
   const config = ws.enterprise;
   const imports = enterpriseEnabled(config, "custom_imports"),
     pricing = enterpriseEnabled(config, "custom_pricing");
-  if (!config || (!imports && !pricing))
+  if (!templateKind && (!config || (!imports && !pricing)))
     return <p role="alert">Enterprise services are not active for this business.</p>;
   if (!ws.active_branch_id) return <p>Choose one branch to open Enterprise Elite.</p>;
   return (
     <EnterprisePanel
-      key={`${ws.id}:${ws.active_branch_id}:${config.revision}`}
+      key={`${ws.id}:${ws.active_branch_id}:${config?.revision ?? 0}:${templateKind ?? "workspace"}`}
       ws={ws}
-      config={config}
-      imports={imports}
-      pricing={pricing}
+      config={config ?? emptyEnterprise(ws.id)}
+      imports={!!templateKind || imports}
+      pricing={!templateKind && pricing}
       branch={ws.active_branch_id}
+      {...(templateKind ? { templateKind } : {})}
+      initialFile={initialFile}
+      serviceAvailable={!templateKind || imports}
     />
   );
 }
@@ -63,17 +78,30 @@ function EnterprisePanel({
   imports,
   pricing,
   branch,
+  templateKind,
+  initialFile,
+  serviceAvailable,
 }: {
   ws: Workspace;
   config: EnterpriseConfiguration;
   imports: boolean;
   pricing: boolean;
   branch: string;
+  templateKind?: EnterpriseImportKind;
+  initialFile: File | null;
+  serviceAvailable: boolean;
 }) {
   const client = useQueryClient();
   const [mode, setMode] = useState<"import" | "manual">(imports ? "import" : "manual");
   const [manualOpen, setManualOpen] = useState(false);
-  const [kind, setKind] = useState<"products" | "stock">("products");
+  const [kind, setKind] = useState<"products" | "stock">(templateKind ?? "products");
+  const initialFileRead = useRef<File | null>(null);
+  useEffect(() => {
+    if (initialFile && initialFileRead.current !== initialFile) {
+      initialFileRead.current = initialFile;
+      void loadFile(initialFile);
+    }
+  }, [initialFile]);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [preview, setPreview] = useState<EnterprisePreview | null>(null);
   const [page, setPage] = useState(0);
@@ -160,6 +188,10 @@ function EnterprisePanel({
         values = parsed.data;
       } else throw Error("Choose XLSX or CSV");
       const headers = (values[0] ?? []).map((s) => s.trim());
+      if (templateKind && matchingEnterpriseTemplate(headers) !== templateKind)
+        throw Error(
+          `Use exactly these columns in this order: ${ENTERPRISE_IMPORT_COLUMNS[templateKind].join(", ")}`,
+        );
       if (new Set(headers.map((h) => h.toLowerCase())).size !== headers.length)
         throw Error("Column headers must be unique");
       const canonical = [
@@ -191,13 +223,18 @@ function EnterprisePanel({
       const { default: write } = await import("write-excel-file/browser");
       await write([
         ENTERPRISE_IMPORT_COLUMNS[kind].map((value) => ({ value, type: String })),
-      ]).toFile(`enterprise-${kind}-template.xlsx`);
+      ]).toFile(
+        templateKind
+          ? `${kind === "products" ? "products" : "stock"}_import_template.xlsx`
+          : `enterprise-${kind}-template.xlsx`,
+      );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Template could not be downloaded");
     }
   }
   async function validate(e?: React.FormEvent) {
     e?.preventDefault();
+    if (!serviceAvailable) return;
     setBusy(true);
     setNotice("");
     setConfirmed(false);
@@ -251,7 +288,7 @@ function EnterprisePanel({
     }
   }
   async function commit() {
-    if (!preview?.valid || !confirmed) return;
+    if (!serviceAvailable || !preview?.valid || !confirmed) return;
     setBusy(true);
     setNotice("");
     try {
@@ -292,66 +329,78 @@ function EnterprisePanel({
     }
   }
   const visibleRows = rows.slice(page * 15, page * 15 + 15);
-  const sourceColumns = [
-    ...ENTERPRISE_IMPORT_COLUMNS[kind],
-    ...["Wholesale Price", "Batch No", "Expiry Date"].filter((h) =>
-      rows.some((r) => Object.hasOwn(r, h)),
-    ),
-  ];
+  const sourceColumns = templateKind
+    ? [...ENTERPRISE_IMPORT_COLUMNS[templateKind]]
+    : [
+        ...ENTERPRISE_IMPORT_COLUMNS[kind],
+        ...["Wholesale Price", "Batch No", "Expiry Date"].filter((h) =>
+          rows.some((r) => Object.hasOwn(r, h)),
+        ),
+      ];
   return (
     <div className="space-y-4">
       <SectionHeader
-        title="Enterprise Elite"
+        title={
+          templateKind
+            ? templateKind === "products"
+              ? "Bulk imports · Products template"
+              : "Bulk imports · Stock template"
+            : "Enterprise Elite"
+        }
         subtitle={`${ws.business_category ?? "Medicine"} · ${ws.business_type === "supplier" ? "Supplier" : "Retail"} workspace · all stock is scoped to the selected branch`}
       />
       <div className={`${cardCls} p-4 space-y-3`}>
-        <div className="flex flex-wrap gap-2">
-          {imports && (
-            <button
-              className={mode === "import" ? primaryBtn : ghostBtn}
-              onClick={() =>
-                edit(() => {
-                  setMode("import");
-                  setRows([]);
-                })
-              }
-            >
-              <FileSpreadsheet className="size-4" />
-              Template imports
-            </button>
-          )}
-          {pricing && (
-            <button
-              className={mode === "manual" ? primaryBtn : ghostBtn}
-              onClick={() =>
-                edit(() => {
-                  setMode("manual");
-                  setManualOpen(true);
-                  setRows([]);
-                })
-              }
-            >
-              <Plus className="size-4" />
-              Add product / receive stock
-            </button>
-          )}
-        </div>
-        <Field label="Record type">
-          <select
-            className={inputCls}
-            value={kind}
-            onChange={(e) =>
-              edit(() => {
-                setKind(e.target.value as "products" | "stock");
-                setRows([]);
-                setPage(0);
-              })
-            }
-          >
-            <option value="products">Products catalogue</option>
-            <option value="stock">Stock and pricing</option>
-          </select>
-        </Field>
+        {!templateKind && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {imports && (
+                <button
+                  className={mode === "import" ? primaryBtn : ghostBtn}
+                  onClick={() =>
+                    edit(() => {
+                      setMode("import");
+                      setRows([]);
+                    })
+                  }
+                >
+                  <FileSpreadsheet className="size-4" />
+                  Template imports
+                </button>
+              )}
+              {pricing && (
+                <button
+                  className={mode === "manual" ? primaryBtn : ghostBtn}
+                  onClick={() =>
+                    edit(() => {
+                      setMode("manual");
+                      setManualOpen(true);
+                      setRows([]);
+                    })
+                  }
+                >
+                  <Plus className="size-4" />
+                  Add product / receive stock
+                </button>
+              )}
+            </div>
+            <Field label="Record type">
+              <select
+                className={inputCls}
+                value={kind}
+                onChange={(e) =>
+                  edit(() => {
+                    setKind(e.target.value as "products" | "stock");
+                    setRows([]);
+                    setPage(0);
+                  })
+                }
+              >
+                <option value="products">Products catalogue</option>
+                <option value="stock">Stock and pricing</option>
+              </select>
+            </Field>
+          </>
+        )}
         <p className="text-xs text-slate-500">
           {kind === "products"
             ? "Product Name · Barcode · Category · Min Stock · Type"
@@ -364,6 +413,13 @@ function EnterprisePanel({
           </p>
         )}
       </div>
+      {!serviceAvailable && (
+        <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
+          This template can be reviewed locally. The platform administrator must enable Custom
+          product and stock imports for this business in Admin → Enterprise Elite before validation
+          or saving.
+        </p>
+      )}
       <EnterpriseEntryFrame
         manual={mode === "manual"}
         open={manualOpen}
@@ -598,7 +654,13 @@ function EnterprisePanel({
                 <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
                   <Field
                     label="Batch No"
-                    hint={mode === "import" ? "Default for rows without a Batch No column." : ""}
+                    hint={
+                      mode === "import"
+                        ? templateKind
+                          ? "Shared batch details for this import. Spreadsheet columns remain unchanged."
+                          : "Default for rows without a Batch No column."
+                        : ""
+                    }
                   >
                     <input
                       required={mode === "manual"}
@@ -626,7 +688,10 @@ function EnterprisePanel({
           <footer
             className={mode === "manual" ? "relative z-10 shrink-0 border-t bg-white p-4" : ""}
           >
-            <button className={primaryBtn} disabled={busy || (mode === "import" && !rows.length)}>
+            <button
+              className={primaryBtn}
+              disabled={!serviceAvailable || busy || (mode === "import" && !rows.length)}
+            >
               <Eye className="size-4" />
               {busy ? "Working…" : "Validate & preview"}
             </button>
@@ -638,14 +703,14 @@ function EnterprisePanel({
           {notice}
         </p>
       )}
-      {mode === "import" && rows.length > 0 && (
+      {mode === "import" && (rows.length > 0 || !!templateKind) && (
         <section className={`${cardCls} p-4 space-y-3`}>
           <h3 className="font-bold">Review and edit source rows</h3>
           <div className="max-h-[420px] overflow-auto">
-            <table className="w-full text-xs">
+            <table aria-label="Template source rows" className="w-full text-xs">
               <thead>
                 <tr>
-                  <th className="p-2 text-left">Row</th>
+                  {!templateKind && <th className="p-2 text-left">Row</th>}
                   {sourceColumns.map((h) => (
                     <th key={h} className="p-2 text-left whitespace-nowrap">
                       {h}
@@ -656,7 +721,7 @@ function EnterprisePanel({
               <tbody>
                 {visibleRows.map((row, i) => (
                   <tr key={page * 15 + i}>
-                    <td className="p-2">{page * 15 + i + 2}</td>
+                    {!templateKind && <td className="p-2">{page * 15 + i + 2}</td>}
                     {sourceColumns.map((h) => (
                       <td key={h} className="p-1">
                         <input
@@ -678,6 +743,13 @@ function EnterprisePanel({
                     ))}
                   </tr>
                 ))}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={sourceColumns.length} className="p-4 text-slate-500">
+                      Upload the selected template to review its rows.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -706,55 +778,100 @@ function EnterprisePanel({
         <section className={`${cardCls} p-4 space-y-3`}>
           <h3 className="font-bold">Resolved preview · {preview.rows.length} rows</h3>
           <div className="max-h-80 overflow-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr>
-                  {[
-                    "Row",
-                    "Product / SKU",
-                    "Quantity",
-                    "Unit cost",
-                    "Retail",
-                    "Wholesale",
-                    "Total cost",
-                    "Batch No",
-                    "Expiry Date",
-                    "Result",
-                  ].map((h) => (
-                    <th key={h} className="p-2 text-left whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.slice(page * 15, page * 15 + 15).map((r) => (
-                  <tr key={r.row} className="border-t">
-                    <td className="p-2">{r.row}</td>
-                    <td className="p-2 min-w-40">
-                      {r.name}
-                      <small className="block text-slate-500">
-                        {r.product_id ? "Existing product" : "New product"} ·{" "}
-                        {r.sku ?? "Unresolved"}
-                      </small>
-                    </td>
-                    <td className="p-2">{r.quantity ?? "—"}</td>
-                    <td className="p-2">{r.cost ?? "—"}</td>
-                    <td className="p-2">{r.retail ?? "—"}</td>
-                    <td className="p-2">{r.wholesale ?? "—"}</td>
-                    <td className="p-2">{r.total_cost ?? "—"}</td>
-                    <td className="p-2 whitespace-nowrap">{r.batch_number || "—"}</td>
-                    <td className="p-2 whitespace-nowrap">{r.expiry_date || "—"}</td>
-                    <td
-                      className={`p-2 min-w-48 ${r.errors.length ? "text-red-700" : "text-emerald-700"}`}
-                    >
-                      {r.errors.join("; ") || "Ready"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+            <table aria-label="Validated template preview" className="w-full text-xs">
+              {templateKind ? (
+                <>
+                  <thead>
+                    <tr>
+                      {ENTERPRISE_IMPORT_COLUMNS[templateKind].map((h) => (
+                        <th className="p-2 text-left whitespace-nowrap" key={h}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.slice(page * 15, page * 15 + 15).map((r) => (
+                      <tr
+                        key={r.row}
+                        className={r.errors.length ? "border-t bg-red-50" : "border-t"}
+                      >
+                        {enterpriseTemplatePreviewValues(
+                          templateKind,
+                          r,
+                          rows[r.row - 2] ?? {},
+                        ).map((value, i) => (
+                          <td key={i} className="p-2 whitespace-nowrap">
+                            {value}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </>
+              ) : (
+                <>
+                  <thead>
+                    <tr>
+                      {[
+                        "Row",
+                        "Product / SKU",
+                        "Quantity",
+                        "Unit cost",
+                        "Retail",
+                        "Wholesale",
+                        "Total cost",
+                        "Batch No",
+                        "Expiry Date",
+                        "Result",
+                      ].map((h) => (
+                        <th key={h} className="p-2 text-left whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.slice(page * 15, page * 15 + 15).map((r) => (
+                      <tr key={r.row} className="border-t">
+                        <td className="p-2">{r.row}</td>
+                        <td className="p-2 min-w-40">
+                          {r.name}
+                          <small className="block text-slate-500">
+                            {r.product_id ? "Existing product" : "New product"} ·{" "}
+                            {r.sku ?? "Unresolved"}
+                          </small>
+                        </td>
+                        <td className="p-2">{r.quantity ?? "—"}</td>
+                        <td className="p-2">{r.cost ?? "—"}</td>
+                        <td className="p-2">{r.retail ?? "—"}</td>
+                        <td className="p-2">{r.wholesale ?? "—"}</td>
+                        <td className="p-2">{r.total_cost ?? "—"}</td>
+                        <td className="p-2 whitespace-nowrap">{r.batch_number || "—"}</td>
+                        <td className="p-2 whitespace-nowrap">{r.expiry_date || "—"}</td>
+                        <td
+                          className={`p-2 min-w-48 ${r.errors.length ? "text-red-700" : "text-emerald-700"}`}
+                        >
+                          {r.errors.join("; ") || "Ready"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </>
+              )}
             </table>
           </div>
+          {templateKind && preview.rows.some((r) => r.errors.length > 0) && (
+            <ul role="alert" className="max-h-48 overflow-y-auto space-y-2 text-sm text-red-700">
+              {preview.rows
+                .filter((r) => r.errors.length > 0)
+                .map((r) => (
+                  <li key={r.row}>
+                    Row {r.row} · {r.name}: {r.errors.join("; ")}
+                  </li>
+                ))}
+            </ul>
+          )}
           {preview.rows.length > 15 && (
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <button

@@ -5,7 +5,8 @@ vi.mock("@/hooks/useInventoryScope", () => ({
   }),
 }));
 vi.mock("@/lib/public-product-images.functions", () => ({ detectPublicProductImages: vi.fn() }));
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { emptyEnterprise, ENTERPRISE_IMPORT_COLUMNS } from "@/lib/enterprise-elite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImportsTab } from "@/components/workspace/ImportsTab";
@@ -41,8 +42,14 @@ const service = vi.hoisted(() => ({
   history: vi.fn(async () => []),
   import: vi.fn(async () => ({ status: "completed", successful_count: 2, failed_count: 0 })),
 }));
+const enterprise = vi.hoisted(() => ({
+  products: vi.fn(async () => []),
+  preview: vi.fn(),
+  commit: vi.fn(),
+}));
 vi.mock("@/lib/pharmacy-service", () => ({
   EntryService: service,
+  EnterpriseService: enterprise,
   WorkspaceService: {
     getPlanFeatures: vi.fn(async () => ({ status: "active", plan: {} })),
     getBranches: vi.fn(async () => [
@@ -69,6 +76,191 @@ const ws: Workspace = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+function openTemplate(assigned = true, role: Workspace["role"] = "owner") {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <ImportsTab
+        ws={{
+          ...ws,
+          role,
+          enterprise: assigned
+            ? { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports"], revision: 1 }
+            : null,
+        }}
+      />
+    </QueryClientProvider>,
+  );
+}
+function templateCsv(text: string) {
+  const file = new File([""], "template.csv", { type: "text/csv" });
+  Object.defineProperty(file, "text", { value: async () => text });
+  return file;
+}
+const headersOf = (label: string) =>
+  within(screen.getByRole("table", { name: label }))
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+describe("exact enterprise templates inside Bulk Import", () => {
+  it("keeps non-product standard modules available for assigned businesses", () => {
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ImportsTab
+          ws={{
+            ...ws,
+            enterprise: { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports"] },
+          }}
+          initialModule="categories"
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByLabelText("Import template")).toHaveValue("standard");
+    expect(screen.getByLabelText(/^Module/)).toHaveValue("categories");
+  });
+  it("defaults an assigned business to the exact product template for editing and preview", async () => {
+    enterprise.preview.mockResolvedValue({
+      revision: 1,
+      valid: true,
+      rows: [
+        {
+          row: 2,
+          product_id: null,
+          sku: "internal-generated",
+          name: "Sample Product",
+          barcode: "1234567890123",
+          category: "General",
+          min_stock: 10,
+          code: "",
+          cost: null,
+          retail: null,
+          wholesale: null,
+          quantity: null,
+          total_cost: null,
+          batch_number: "",
+          expiry_date: "",
+          errors: [],
+        },
+      ],
+    });
+    openTemplate();
+    expect(screen.getByLabelText("Import template")).toHaveValue("products");
+    expect(headersOf("Template source rows")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), {
+      target: {
+        files: [
+          templateCsv(
+            "Product Name,Barcode,Category,Min Stock,Type\nSample Product,1234567890123,General,10,Stockable",
+          ),
+        ],
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Row 2 Product Name")).toHaveValue("Sample Product"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    await screen.findByText("Resolved preview · 1 rows");
+    expect(headersOf("Validated template preview")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
+    expect(screen.queryByText("unit_of_measurement")).not.toBeInTheDocument();
+    expect(screen.queryByText("selling_price")).not.toBeInTheDocument();
+    expect(enterprise.preview).toHaveBeenCalledWith(
+      ws.id,
+      "branch-1",
+      "products",
+      [
+        {
+          "Product Name": "Sample Product",
+          Barcode: "1234567890123",
+          Category: "General",
+          "Min Stock": "10",
+          Type: "Stockable",
+        },
+      ],
+      { batch_number: "", expiry_date: "" },
+      "custom_imports",
+    );
+  });
+  it("uses only the five stock columns in source and preview", async () => {
+    enterprise.preview.mockResolvedValue({
+      revision: 1,
+      valid: true,
+      rows: [
+        {
+          row: 2,
+          product_id: "product",
+          sku: "hidden-sku",
+          name: "Item",
+          barcode: null,
+          category: null,
+          min_stock: null,
+          code: "7",
+          cost: 10,
+          retail: 20,
+          wholesale: 15,
+          quantity: 3,
+          total_cost: 30,
+          batch_number: "B1",
+          expiry_date: "2029-12-31",
+          errors: [],
+        },
+      ],
+    });
+    openTemplate();
+    fireEvent.change(screen.getByLabelText("Import template"), { target: { value: "stock" } });
+    expect(headersOf("Template source rows")).toEqual(ENTERPRISE_IMPORT_COLUMNS.stock);
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), {
+      target: {
+        files: [templateCsv("Code,Product Name,Buy Price,Sell Price,Quantity\n7,Item,10,20,3")],
+      },
+    });
+    await screen.findByLabelText("Row 2 Code");
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    await screen.findByText("Resolved preview · 1 rows");
+    expect(headersOf("Validated template preview")).toEqual(ENTERPRISE_IMPORT_COLUMNS.stock);
+    expect(screen.getByRole("button", { name: "Save reviewed records" })).toBeDisabled();
+    expect(enterprise.commit).not.toHaveBeenCalled();
+  });
+  it("allows local review without granting an unassigned business the paid service", async () => {
+    openTemplate(false);
+    fireEvent.change(screen.getByLabelText("Import template"), { target: { value: "products" } });
+    expect(headersOf("Template source rows")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
+    expect(screen.getByRole("button", { name: "Validate & preview" })).toBeDisabled();
+    expect(enterprise.preview).not.toHaveBeenCalled();
+  });
+  it("routes an administrator upload of the supplied format away from generic field mapping", async () => {
+    openTemplate(false, "admin");
+    await waitFor(() => expect(screen.getByLabelText("Upload import file")).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Upload import file"), {
+      target: {
+        files: [
+          templateCsv(
+            "Product Name,Barcode,Category,Min Stock,Type\nSample Product,123,General,10,Stockable",
+          ),
+        ],
+      },
+    });
+    await waitFor(() => expect(screen.getByLabelText("Import template")).toHaveValue("products"));
+    await screen.findByLabelText("Row 2 Product Name");
+    expect(headersOf("Template source rows")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
+    expect(screen.queryByText("unit_of_measurement")).not.toBeInTheDocument();
+  });
+  it("rejects additional columns instead of expanding the selected template", async () => {
+    openTemplate();
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), {
+      target: {
+        files: [
+          templateCsv(
+            "Product Name,Barcode,Category,Min Stock,Type,sku\nSample,123,General,10,Stockable,EXTRA",
+          ),
+        ],
+      },
+    });
+    await screen.findByText(/Use exactly these columns in this order/);
+    expect(headersOf("Template source rows")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
+  });
 });
 describe("import category resolution", () => {
   it("removes unit errors immediately after table and assistant corrections without mixing up row drafts", async () => {

@@ -69,3 +69,49 @@ export const ENTERPRISE_IMPORT_COLUMNS = {
   products: ["Product Name", "Barcode", "Category", "Min Stock", "Type"],
   stock: ["Code", "Product Name", "Buy Price", "Sell Price", "Quantity"],
 } as const;
+export type EnterpriseImportKind = keyof typeof ENTERPRISE_IMPORT_COLUMNS;
+/** A known template is selected as a whole, never mapped through the generic entry model. */
+export function matchingEnterpriseTemplate(
+  headers: readonly string[],
+): EnterpriseImportKind | null {
+  return (
+    (Object.keys(ENTERPRISE_IMPORT_COLUMNS) as EnterpriseImportKind[]).find(
+      (kind) =>
+        headers.length === ENTERPRISE_IMPORT_COLUMNS[kind].length &&
+        headers.every(
+          (header, i) =>
+            header.trim().toLowerCase() === ENTERPRISE_IMPORT_COLUMNS[kind][i]?.toLowerCase(),
+        ),
+    ) ?? null
+  );
+}
+export function enterpriseTemplatePreviewValues(
+  kind: EnterpriseImportKind,
+  row: {
+    name: string;
+    code: string;
+    cost: number | null;
+    retail: number | null;
+    quantity: number | null;
+    barcode?: string | null;
+    category?: string | null;
+    min_stock?: number | null;
+  },
+  source: Record<string, string>,
+) {
+  return kind === "products"
+    ? [
+        row.name,
+        row.barcode ?? source["Barcode"] ?? "",
+        row.category ?? source["Category"] ?? "",
+        row.min_stock ?? source["Min Stock"] ?? "",
+        source["Type"] || "Stockable",
+      ]
+    : [
+        row.code,
+        row.name,
+        row.cost ?? source["Buy Price"] ?? "",
+        row.retail ?? source["Sell Price"] ?? "",
+        row.quantity ?? source["Quantity"] ?? "",
+      ];
+}

@@ -214,7 +214,7 @@ export function PharmacyWorkspace({
 }) {
   realWs = useWorkspaceSubscription(realWs);
   const enterpriseQuery=useQuery({queryKey:['enterprise-configuration',realWs.id],queryFn:()=>WorkspaceService.enterprise(realWs.id),refetchInterval:30000,retry:false});
-  const enterprise=enterpriseQuery.data??null;
+  const enterprise=enterpriseQuery.data===undefined?(realWs.enterprise??null):enterpriseQuery.data;
   const enterpriseActive=enterprise?.active&&(!enterprise.ends_at||Date.parse(enterprise.ends_at)>Date.now());
   realWs={...realWs,enterprise,limits:enterpriseActive?{max_branches:enterprise.max_branches??realWs.limits.max_branches,max_employees:enterprise.max_employees??realWs.limits.max_employees}:realWs.limits};
   const [checkoutOpen, setCheckoutOpen] = useState(false);
