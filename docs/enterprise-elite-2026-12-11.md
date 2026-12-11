@@ -34,7 +34,7 @@ Account choices: Pharmacy Owner, Wholesale Supplier, Other Business. Business ca
 
 ## Backend and verification
 
-Native migrations 0106–0118 were applied only to the required CloudHike project's marked development database. Original migration bytes/ledger are preserved. Database contracts were regenerated with `npm run types:cloudhike`.
+Native migrations 0106–0124 were applied only to the required CloudHike project's marked development database. Original migration bytes/ledger are preserved. Database contracts were regenerated with `npm run types:cloudhike`.
 
 Validation covers administrator/member/foreign tenant access, branches, effective plan limits, AI quota, retries, whole-import validation, existing product associations, registration and the ordinary branch-import regression suite. Browser checks use temporary development users and configuration, stub outgoing signup email, and clean up their own fixtures. They do not submit a real sale or payment.
 
@@ -49,3 +49,15 @@ The reported Paman Supplier development business has no branch rows and no assig
 The floating Register pharmacy shortcut was removed from the workspace route; business registration remains in Admin. No existing branches, products, stock, sales or business configuration were rewritten by this correction.
 
 Validation: 31 import/Enterprise tests passed, including branchless file review, branch creation through the existing service, restricted staff guidance, and ignoring an old branch's validation response. A real local-browser check on Paman Supplier loaded the supplied Products XLSX and opened the authorized branch form without saving any records; temporary test users were cleaned up. The production-target build passed locally.
+
+## Import results and large files
+
+Validation explicitly says that nothing has been imported yet. Saving shows a focused success result with the saved count and import receipt, or a focused error while retaining the preview. Results are next to the save workflow, rather than above long source/preview tables. A refresh failure does not overwrite a confirmed save. Standard imports use the same feedback component. Failed save retries retain the original Enterprise request key.
+
+Bounded import RPCs receive a transaction-local statement budget after native grant verification (120 seconds for Enterprise preview; 300 seconds for Enterprise and standard commits). Other operations retain their existing timeouts. SQL keeps the whole import transactional.
+
+The 3,317-row product preview initially took about 91 seconds. Tenant-scoped name/barcode lookup maps reduce it to about 5–7 seconds. Row accumulation, canonical identity matching and the import identity resolver avoid repeated normalization work. A server-generated canonical identity column derives only from the established name/strength/unit rules; the original compatibility, SKU alias, tenant and branch checks remain intact. Migration 0121's expression index was superseded by the stored lookup in 0122, with subsequent forward migrations keeping incoming normalization constant. No applied migration was edited.
+
+Regression coverage includes visible failure/success and stable retry arguments, the authorized native timeout boundary, 58 Enterprise SQL checks and 18 ordinary branch/import preservation checks. Headless browser save-response fixtures exercise both outcomes without writing operational records; separate real SQL saves run only in rolled-back transactions. `scripts/test-enterprise-large-import.mjs` provides an isolated 3,317-row transactional save/retry regression.
+
+The large regression passed: 3,317 new catalogue products saved, the same request returned the same receipt, a new request for the repeated file was rejected, and no opening stock was created. Total elapsed time including preview and retries was about 254 seconds. The entire fixture transaction was then rolled back and fixture absence verified. Large saves display an explicit importing message and receive a bounded browser timeout slightly longer than the database budget, so an interrupted response produces a visible unconfirmed-result error rather than indefinite loading.

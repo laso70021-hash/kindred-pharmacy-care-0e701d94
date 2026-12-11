@@ -105,6 +105,33 @@ const headersOf = (label: string) =>
     .getAllByRole("columnheader")
     .map((h) => h.textContent);
 describe("exact enterprise templates inside Bulk Import", () => {
+  it("shows a visible failure, retains the preview and retries with the same key before confirming success", async () => {
+    enterprise.preview.mockResolvedValue({ valid: true, revision: 1, rows: [{ row: 2, name: "Sample Product",
+      sku: "EL-SAMPLE", code: "", errors: [], cost: null, retail: null, wholesale: null, quantity: null,
+      product_id: null, total_cost: null, batch_number: "", expiry_date: "", min_stock: 1, category: "", barcode: "" }] });
+    enterprise.commit.mockRejectedValueOnce(new Error("Connection interrupted"))
+      .mockResolvedValueOnce({ id: "import-receipt-1", saved: 1 });
+    openTemplate();
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), { target: { files: [templateCsv(
+      "Product Name,Barcode,Category,Min Stock,Type\nSample Product,,,1,Stockable",
+    )] } });
+    await screen.findByDisplayValue("Sample Product");
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    await screen.findByText(/Nothing has been imported yet/);
+    fireEvent.click(screen.getByLabelText(/I reviewed the resolved products/));
+    fireEvent.click(screen.getByRole("button", { name: "Save reviewed records" }));
+    const failure = await screen.findByRole("alert");
+    expect(failure).toHaveTextContent("Connection interrupted");
+    expect(failure).toHaveFocus();
+    expect(screen.getByRole("table", { name: "Validated template preview" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save reviewed records" }));
+    const success = await screen.findByText("Import successful");
+    expect(success.parentElement).toHaveTextContent("1 row(s) saved successfully");
+    expect(success.parentElement).toHaveTextContent("import-receipt-1");
+    expect(success.parentElement).toHaveFocus();
+    expect(screen.queryByRole("table", { name: "Validated template preview" })).not.toBeInTheDocument();
+    expect(enterprise.commit.mock.calls[0]).toEqual(enterprise.commit.mock.calls[1]);
+  });
   it("reviews a file without a branch and creates a branch through the existing tenant service", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const config = { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports" as const] };

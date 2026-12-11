@@ -12,17 +12,18 @@ try{
    await tx`select set_config('afyadawa.rpc_definer','on',true)`;
    console.log('Testing Enterprise Elite:',business.business_type);
    const branches=await tx`select id from branches where pharmacy_id=${business.id} and is_active order by is_main desc,id`;const branch=branches[0].id;
+   const baseRevision=(await tx`select revision from afyadawa_private.enterprise_configurations where business_id=${business.id}`)[0]?.revision??0;
    const claim=async user=>tx`select set_config('request.jwt.claim.sub',${user},true),set_config('request.jwt.claim.role','authenticated',true),set_config('afyadawa.rpc_definer','off',true)`;
    await claim(business.owner_id);
-   const prior=(await tx`select public.pharmacy_plan_limits(${business.id}) limits`)[0].limits;
+   const prior=(await tx`select row(coalesce(sp.max_branches,1),coalesce(sp.max_employees,3)) limits from pharmacies p left join subscription_plans sp on sp.id=p.plan_id where p.id=${business.id}`)[0].limits;
    await assert.rejects(tx.savepoint(()=>tx`select admin_save_enterprise(${business.id},0,'{}',${randomUUID()})`));checks++;
    await assert.rejects(tx.savepoint(()=>tx`select enterprise_configuration(NULL)`));checks++;
    await claim(admin.user_id);
    const cfg={active:true,ends_at:null,features:['custom_imports','custom_pricing','import_ai'],max_branches:50,max_employees:500,ai_monthly_tokens:100,price_tzs:900000,billing_period:'annual',retail_markup:66.6667,wholesale_markup:26.5,allow_price_override:true,code_mode:'external',note:'rollback test'};
-   const request=randomUUID();let saved=(await tx`select admin_save_enterprise(${business.id},0,${tx.json(cfg)},${request}) c`)[0].c;checks++;
-   assert.deepEqual((await tx`select admin_save_enterprise(${business.id},0,${tx.json(cfg)},${request}) c`)[0].c,saved);checks++;
+   const request=randomUUID();let saved=(await tx`select admin_save_enterprise(${business.id},${baseRevision},${tx.json(cfg)},${request}) c`)[0].c;checks++;
+   assert.deepEqual((await tx`select admin_save_enterprise(${business.id},${baseRevision},${tx.json(cfg)},${request}) c`)[0].c,saved);checks++;
    if(business.business_type==='pharmacy'){await assert.rejects(tx.savepoint(()=>tx`select admin_save_enterprise(${business.id},${saved.revision},${tx.json({...cfg,features:[...cfg.features,'forecasting']})},${randomUUID()})`));checks++;}
-   await assert.rejects(tx.savepoint(()=>tx`select admin_save_enterprise(${business.id},0,${tx.json(cfg)},${randomUUID()})`));checks++;
+   await assert.rejects(tx.savepoint(()=>tx`select admin_save_enterprise(${business.id},${baseRevision},${tx.json(cfg)},${randomUUID()})`));checks++;
    await claim(business.owner_id);
    assert.equal((await tx`select max_branches n from pharmacy_plan_limits(${business.id})`)[0].n,50);checks++;
    await assert.rejects(tx.savepoint(()=>tx`select enterprise_service_features(${business.id})`));checks++;

@@ -1,4 +1,5 @@
 import { reportPerformance } from "./performance-browser";
+import { bulkImportStatementTimeout } from "./bulk-import-runtime";
 import { createCloudhikeDataClient } from "./cloudhike-query-client";
 import { authStartupRead } from "./auth-startup";
 import { startLoginTiming, loginTiming } from "./local-login-timing";
@@ -171,15 +172,17 @@ async function query(input: CloudQuery | Record<string, unknown>) {
 }
 async function performQuery(input: CloudQuery | Record<string, unknown>) {
   const began = performance.now();
+  const importTimeout = bulkImportStatementTimeout(input as CloudQuery);
+  const timeout = input.kind === "table" && input.operation === "SELECT"
+    ? 25000
+    : importTimeout === null ? null : importTimeout + 30000;
   try {
     if (!csrf) await current();
     const r = await fetch("/api/cloudhike-workspace", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-afyadawa-csrf": csrf },
       body: JSON.stringify(input),
-      ...(input.kind === "table" && input.operation === "SELECT"
-        ? { signal: AbortSignal.timeout(25000) }
-        : {}),
+      ...(timeout === null ? {} : { signal: AbortSignal.timeout(timeout) }),
     });
     const result = await r.json();
     reportPerformance("API", performance.now() - began);

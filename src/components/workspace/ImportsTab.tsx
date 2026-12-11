@@ -64,6 +64,7 @@ import {
   type EnterpriseImportKind,
 } from "@/lib/enterprise-elite";
 import { EnterpriseWorkspace } from "./EnterpriseWorkspace";
+import { ImportFeedback } from "./ImportFeedback";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -152,6 +153,7 @@ function StandardImportsTab({
   const [sheet, setSheet] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"info" | "success" | "error">("info");
   const [confirm, setConfirm] = useState(false);
   const inventoryScope = useInventoryScope(ws, true, false);
   const branchId = inventoryScope.branch;
@@ -584,6 +586,7 @@ function StandardImportsTab({
     setConfirm(false);
   }, [branchId]);
   const load = async (f: File, worksheet?: string) => {
+    setNoticeTone("info");
     if (branchBlocked) {
       setNotice("Select an active branch before uploading products.");
       return;
@@ -1284,11 +1287,7 @@ function StandardImportsTab({
           </Button>
         </>
       )}
-      {notice && (
-        <p role="status" className="text-sm font-semibold">
-          {notice}
-        </p>
-      )}
+      <ImportFeedback message={notice} tone={noticeTone} reveal={noticeTone !== "info"} />
       {confirm && (
         <Modal title="Confirm import" onClose={() => !busy && setConfirm(false)}>
           <p className="text-sm">
@@ -1327,6 +1326,8 @@ function StandardImportsTab({
                   importRows,
                   file?.name ?? "spreadsheet",
                 );
+                setConfirm(false);
+                setNoticeTone(result.status === "completed" ? "success" : "error");
                 setNotice(
                   result.status === "completed"
                     ? `${result.successful_count} records imported. No failed records.`
@@ -1343,11 +1344,15 @@ function StandardImportsTab({
                   setDocumentSource(null);
                   setDocumentVerified(false);
                 }
-                await qc.invalidateQueries({ queryKey: ["import-history", ws.id] });
-                await qc.invalidateQueries({ queryKey: ["entry", ws.id] });
-                await qc.invalidateQueries({ queryKey: ["entry-refs", ws.id] });
-                await qc.invalidateQueries({ queryKey: ["ws", ws.id] });
+                setBusy(false);
+                await Promise.allSettled([
+                  qc.invalidateQueries({ queryKey: ["import-history", ws.id] }),
+                  qc.invalidateQueries({ queryKey: ["entry", ws.id] }),
+                  qc.invalidateQueries({ queryKey: ["entry-refs", ws.id] }),
+                  qc.invalidateQueries({ queryKey: ["ws", ws.id] }),
+                ]);
               } catch (e) {
+                setNoticeTone("error");
                 setNotice(e instanceof Error ? e.message : "Import failed");
               } finally {
                 setBusy(false);

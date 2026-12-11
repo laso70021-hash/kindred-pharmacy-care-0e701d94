@@ -2658,6 +2658,7 @@ export type Database = {
           wholesale_price: number | null;
           sales_tax_rate: number;
           sales_tax_inclusive: boolean;
+          canonical_identity: Json | null;
         };
         Insert: {
           id?: string;
@@ -2690,6 +2691,7 @@ export type Database = {
           wholesale_price?: number | null;
           sales_tax_rate?: number;
           sales_tax_inclusive?: boolean;
+          canonical_identity?: Json | null;
         };
         Update: {
           id?: string;
@@ -2722,6 +2724,7 @@ export type Database = {
           wholesale_price?: number | null;
           sales_tax_rate?: number;
           sales_tax_inclusive?: boolean;
+          canonical_identity?: Json | null;
         };
         Relationships: [];
       };

@@ -20,6 +20,7 @@ import {
 } from "@/lib/enterprise-elite";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { ImportBranchSetup } from "./ImportBranchSetup";
+import { ImportFeedback } from "./ImportFeedback";
 import { Modal, Field, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls } from "./ws-ui";
 
 function EnterpriseEntryFrame({
@@ -108,6 +109,7 @@ function EnterprisePanel({
   const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"info" | "success" | "error">("info");
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [name, setName] = useState("");
@@ -142,6 +144,7 @@ function EnterprisePanel({
     setPreview(null);
     setConfirmed(false);
     setNotice("");
+    setNoticeTone("info");
   };
   const edit = (update: () => void) => {
     update();
@@ -221,6 +224,7 @@ function EnterprisePanel({
       setPage(0);
       setNotice(`${data.length} rows loaded. Review values, then validate the import.`);
     } catch (error) {
+      setNoticeTone("error");
       setNotice(error instanceof Error ? error.message : "Could not read file");
     } finally {
       setBusy(false);
@@ -237,6 +241,7 @@ function EnterprisePanel({
           : `enterprise-${kind}-template.xlsx`,
       );
     } catch (error) {
+      setNoticeTone("error");
       setNotice(error instanceof Error ? error.message : "Template could not be downloaded");
     }
   }
@@ -245,6 +250,7 @@ function EnterprisePanel({
     if (!serviceAvailable || !branch) return;
     setBusy(true);
     setNotice("");
+    setNoticeTone("info");
     setConfirmed(false);
     try {
       const source =
@@ -281,15 +287,17 @@ function EnterprisePanel({
         feature,
       );
       if (currentBranch.current !== branch) return;
+      setNoticeTone(result.valid ? "info" : "error");
       setPreview(result);
       setPage(0);
       setNotice(
         result.valid
-          ? "Validation passed. Review the resolved products and confirm before saving."
+          ? "Validation passed. Nothing has been imported yet. Review the preview, tick the confirmation, then click Save reviewed records."
           : "Resolve the row errors below, then validate again.",
       );
     } catch (error) {
       setPreview(null);
+      setNoticeTone("error");
       setNotice(error instanceof Error ? error.message : "Validation failed");
     } finally {
       setBusy(false);
@@ -299,7 +307,8 @@ function EnterprisePanel({
   async function commit() {
     if (!serviceAvailable || !branch || !preview?.valid || !confirmed) return;
     setBusy(true);
-    setNotice("");
+    setNotice(`Importing ${rows.length} records. Large files may take a few minutes. Keep this page open until the result appears.`);
+    setNoticeTone("info");
     try {
       const payload = JSON.stringify({
         branch,
@@ -324,18 +333,21 @@ function EnterprisePanel({
       setRows([]);
       setPreview(null);
       setConfirmed(false);
-      setNotice(`${result.saved} row(s) saved successfully.`);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["enterprise-product-choices", ws.id] }),
-        client.invalidateQueries({ queryKey: ["ws", ws.id] }),
-      ]);
+      setPage(0);
+      setNoticeTone("success");
+      setNotice(`${result.saved} row(s) saved successfully.\nImport reference: ${result.id}`);
     } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : "Save failed. Your request can be retried.",
-      );
+      setNoticeTone("error");
+      setNotice(`Import could not be confirmed: ${error instanceof Error ? error.message : "Please try again."}\nYour preview is kept. You can retry the save safely.`);
+      return;
     } finally {
       setBusy(false);
     }
+    // A refresh failure must never turn a confirmed save into an import failure.
+    await Promise.allSettled([
+        client.invalidateQueries({ queryKey: ["enterprise-product-choices", ws.id] }),
+        client.invalidateQueries({ queryKey: ["ws", ws.id] }),
+      ]);
   }
   const visibleRows = rows.slice(page * 15, page * 15 + 15);
   const sourceColumns = templateKind
@@ -708,11 +720,6 @@ function EnterprisePanel({
           </footer>
         </form>
       </EnterpriseEntryFrame>
-      {notice && (
-        <p role="status" className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
-          {notice}
-        </p>
-      )}
       {mode === "import" && (rows.length > 0 || !!templateKind) && (
         <section className={`${cardCls} p-4 space-y-3`}>
           <h3 className="font-bold">Review and edit source rows</h3>
@@ -918,10 +925,11 @@ function EnterprisePanel({
             onClick={() => void commit()}
           >
             <Check className="size-4" />
-            {busy ? "Saving…" : "Save reviewed records"}
+            {busy ? `Importing ${rows.length} records…` : "Save reviewed records"}
           </button>
         </section>
       )}
+      <ImportFeedback message={notice} tone={noticeTone} reveal={noticeTone !== "info" || !!preview} />
     </div>
   );
 }

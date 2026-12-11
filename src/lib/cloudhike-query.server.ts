@@ -7,6 +7,7 @@ import {
 } from "./cloudhike-grants.server";
 import type { PrimaryActor } from "./primary-session.server";
 import { createHash } from "node:crypto";
+import { bulkImportStatementTimeout } from "./bulk-import-runtime";
 
 type Metadata = Omit<SourceGrantMetadata, "functions"> & {
   functions: (SourceGrantMetadata["functions"][number] & {
@@ -143,6 +144,9 @@ export async function executeCloudQuery(
       if (!trustedService) assertAuthenticatedRpcGrant(metadata, f.signature);
       else if (!f.privileges.some((p) => ["public", "service_role"].includes(p)))
         throw new Error("Service RPC permission denied");
+      const importTimeout = bulkImportStatementTimeout(input);
+      if (importTimeout !== null)
+        await tx`SELECT set_config('statement_timeout',${String(importTimeout)},true)`;
       // This public configuration read originally depended on CloudHike Vault.
       // Native reminders read their public key from the native server config;
       // absence stays unconfigured rather than repeatedly querying a missing table.
