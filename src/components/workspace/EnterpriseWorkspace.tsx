@@ -109,6 +109,7 @@ function EnterprisePanel({
   const [page, setPage] = useState(0);
   const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
+  const [distinctCodes, setDistinctCodes] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState<"info" | "success" | "error">("info");
   const [busy, setBusy] = useState(false);
@@ -180,7 +181,11 @@ function EnterprisePanel({
     }
     clearPreview();
   };
-  const defaults = { batch_number: batch, expiry_date: expiry };
+  const defaults: Record<string, string> = {
+    batch_number: batch,
+    expiry_date: expiry,
+    ...(kind === "stock" && distinctCodes ? { keep_distinct_codes: "true" } : {}),
+  };
   const feature = mode === "import" ? "custom_imports" : "custom_pricing";
   async function loadFile(file: File) {
     setBusy(true);
@@ -308,7 +313,9 @@ function EnterprisePanel({
   async function commit() {
     if (!serviceAvailable || !branch || !preview?.valid || !confirmed) return;
     setBusy(true);
-    setNotice(`Importing ${rows.length} records. Large files may take a few minutes. Keep this page open until the result appears.`);
+    setNotice(
+      `Importing ${rows.length} records. Large files may take a few minutes. Keep this page open until the result appears.`,
+    );
     setNoticeTone("info");
     try {
       const payload = JSON.stringify({
@@ -339,16 +346,18 @@ function EnterprisePanel({
       setNotice(`${result.saved} row(s) saved successfully.\nImport reference: ${result.id}`);
     } catch (error) {
       setNoticeTone("error");
-      setNotice(`Import could not be confirmed: ${importErrorMessage(error, "Please try again.")}\nYour preview is kept. You can retry the save safely.`);
+      setNotice(
+        `Import could not be confirmed: ${importErrorMessage(error, "Please try again.")}\nYour preview is kept. You can retry the save safely.`,
+      );
       return;
     } finally {
       setBusy(false);
     }
     // A refresh failure must never turn a confirmed save into an import failure.
     await Promise.allSettled([
-        client.invalidateQueries({ queryKey: ["enterprise-product-choices", ws.id] }),
-        client.invalidateQueries({ queryKey: ["ws", ws.id] }),
-      ]);
+      client.invalidateQueries({ queryKey: ["enterprise-product-choices", ws.id] }),
+      client.invalidateQueries({ queryKey: ["ws", ws.id] }),
+    ]);
   }
   const visibleRows = rows.slice(page * 15, page * 15 + 15);
   const sourceColumns = templateKind
@@ -706,6 +715,16 @@ function EnterprisePanel({
                   </Field>
                 </div>
               )}
+              {kind === "stock" && mode === "import" && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={distinctCodes}
+                    onChange={(e) => edit(() => setDistinctCodes(e.target.checked))}
+                  />
+                  Products with matching names are different products identified by their Codes.
+                </label>
+              )}
             </fieldset>
           </div>
           <footer
@@ -795,6 +814,14 @@ function EnterprisePanel({
       {preview && (
         <section className={`${cardCls} p-4 space-y-3`}>
           <h3 className="font-bold">Resolved preview · {preview.rows.length} rows</h3>
+          {kind === "stock" && (
+            <p className="text-sm text-slate-600" role="status">
+              {new Set(preview.rows.filter((r) => r.create_product).map((r) => r.sku)).size} new
+              catalogue products will be created with this stock import. Existing products will be
+              matched within this business and branch. Products and stock save together after
+              review.
+            </p>
+          )}
           <div className="max-h-80 overflow-auto">
             <table aria-label="Validated template preview" className="w-full text-xs">
               {templateKind ? (
@@ -821,6 +848,9 @@ function EnterprisePanel({
                         ).map((value, i) => (
                           <td key={i} className="p-2 whitespace-nowrap">
                             {value}
+                            {kind === "stock" && i === 1 && r.create_product && (
+                              <span className="ml-2 text-xs text-blue-700">New product</span>
+                            )}
                           </td>
                         ))}
                       </tr>
@@ -918,7 +948,7 @@ function EnterprisePanel({
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            I reviewed the resolved products, prices, quantities and selected branch.
+            I reviewed the new and matched products, prices, quantities and selected branch.
           </label>
           <button
             className={primaryBtn}
@@ -930,7 +960,11 @@ function EnterprisePanel({
           </button>
         </section>
       )}
-      <ImportFeedback message={notice} tone={noticeTone} reveal={noticeTone !== "info" || !!preview} />
+      <ImportFeedback
+        message={notice}
+        tone={noticeTone}
+        reveal={noticeTone !== "info" || !!preview}
+      />
     </div>
   );
 }

@@ -105,6 +105,47 @@ const headersOf = (label: string) =>
     .getAllByRole("columnheader")
     .map((h) => h.textContent);
 describe("exact enterprise templates inside Bulk Import", () => {
+  it("previews catalogue creation from stock without changing the five source columns", async () => {
+    enterprise.preview.mockResolvedValue({
+      valid: true,
+      revision: 1,
+      rows: [
+        {
+          row: 2,
+          product_id: null,
+          create_product: true,
+          sku: "EL-NEW",
+          name: "New medicine",
+          code: "C1",
+          quantity: 3,
+          cost: 100,
+          retail: 150,
+          total_cost: 300,
+          errors: [],
+        },
+      ],
+    });
+    openTemplate();
+    fireEvent.change(screen.getByRole("combobox", { name: "Import template" }), {
+      target: { value: "stock" },
+    });
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), {
+      target: {
+        files: [
+          templateCsv("Code,Product Name,Buy Price,Sell Price,Quantity\nC1,New medicine,100,150,3"),
+        ],
+      },
+    });
+    await screen.findByDisplayValue("New medicine");
+    fireEvent.click(screen.getByRole("checkbox", {name:"Products with matching names are different products identified by their Codes."}));
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    expect(await screen.findByText(/1 new catalogue products will be created/)).toBeInTheDocument();
+    expect(screen.getByText("New product")).toBeInTheDocument();
+    expect(headersOf("Validated template preview")).toEqual([...ENTERPRISE_IMPORT_COLUMNS.stock]);
+    expect(enterprise.preview.mock.calls[0]?.[4]).toMatchObject({keep_distinct_codes:"true"});
+    expect(enterprise.commit).not.toHaveBeenCalled();
+  });
+
   it("shows a visible failure, retains the preview and retries with the same key before confirming success", async () => {
     enterprise.preview.mockResolvedValue({ valid: true, revision: 1, rows: [{ row: 2, name: "Sample Product",
       sku: "EL-SAMPLE", code: "", errors: [], cost: null, retail: null, wholesale: null, quantity: null,
@@ -118,7 +159,7 @@ describe("exact enterprise templates inside Bulk Import", () => {
     await screen.findByDisplayValue("Sample Product");
     fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
     await screen.findByText(/Nothing has been imported yet/);
-    fireEvent.click(screen.getByLabelText(/I reviewed the resolved products/));
+    fireEvent.click(screen.getByLabelText(/I reviewed the new and matched products/));
     fireEvent.click(screen.getByRole("button", { name: "Save reviewed records" }));
     const failure = await screen.findByRole("alert");
     expect(failure).toHaveTextContent("Connection interrupted");
