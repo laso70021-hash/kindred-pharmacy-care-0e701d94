@@ -105,3 +105,5 @@ The 3,317-row regression exposed a 300-second timeout in the old per-product cat
 Before this release, a new encrypted production backup was read-back verified (306 tables, 59,923 records). The 0129–0132 migration rehearsal preserved existing values in 192 operational/auth/configuration tables; the new source-code column starts NULL for existing rows.
 
 The follow-up 3,317-row test isolated repeated form/permission checks in the per-row receipt path as another timeout source. Migration 0133 validates the locked import once, writes batches with the same quantities/dates/costs, stock-in movements and batch audit events as the entry service, and retains table/history triggers and the single transaction. Ordinary receiving shares its batch advisory lock. Migration 0134 aligns preview with the receipt rule that product + branch + normalized batch is unique regardless of expiry.
+
+Migration 0135 keeps each newly created product's source Code as its visible SKU as well as its immutable source catalogue code. Existing matches/aliases are unchanged, so the two confirmed distinct items remain recognizable as 2939 and 2940 in catalogue and stock workflows.
