@@ -59,7 +59,7 @@ export function DeleteProductsDialog({
         ? "The review failed. Retry the check before deleting."
         : onPreview && preview?.deleted === 0
           ? !removeUnusedStock && preview.reasons?.["stock"]
-            ? "Stock is still attached. Click Review unused imported stock below to check it for removal."
+            ? "Stock is still attached. Use Review unused imported stock to check it for removal."
             : "None of the selected products can be deleted. Their stock, history or branch access is protected."
           : !confirmed
             ? "Type DELETE in the confirmation field to enable the delete button."
@@ -190,7 +190,9 @@ export function DeleteProductsDialog({
           >
             {busy
               ? "Deleting…"
-              : `Permanently delete ${products.length} product${products.length === 1 ? "" : "s"}`}
+              : checking
+                ? "Checking eligibility…"
+                : `Permanently delete ${products.length} product${products.length === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>
