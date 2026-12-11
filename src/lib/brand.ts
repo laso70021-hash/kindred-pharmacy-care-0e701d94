@@ -5,9 +5,9 @@
 export const BRAND = {
   name: 'Afyadawa',
   website: 'https://www.afyadawa.co.tz',
-  logoUrl: '/brand/afyadawa_logo.png',
+  logoUrl: '/brand/afyadawa_logo.png?v=d4cd1cb320696024',
   /** White logo for the dark dashboard sidebars. */
-  logoWhiteUrl: '/brand/afyadawa_logo_white.png',
+  logoWhiteUrl: '/brand/afyadawa_logo_white.png?v=b04f8089268bba3e',
   markUrl: '/brand/afyadawa_mark.png',
   email: 'info@swahivo.com',
   enterpriseEmail: 'info@swahivo.com',

@@ -25,7 +25,7 @@ it("renders escaped report details, local times, payment amounts and an authenti
     origin: "https://www.afyadawa.co.tz",
   });
   expect(report.html).not.toContain("<script>");
-  expect(report.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo.png"');
+  expect(report.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo.png?v=d4cd1cb320696024"');
   expect(report.html).toContain("&#60;script&#62;");
   expect(report.text).toContain("08:00");
   expect(report.text).toContain("16:00");

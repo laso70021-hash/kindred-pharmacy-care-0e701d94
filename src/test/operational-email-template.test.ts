@@ -7,7 +7,7 @@ describe('operational email templates', () => {
       const email = operationalReportEmail({ ...base, frequency });
       expect(email.html).toContain('&#60;Test Pharmacy&#62;');
       expect(email.html).not.toContain('<script>');
-      expect(email.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo.png"');
+      expect(email.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo_white.png?v=b04f8089268bba3e"');
       expect(email.html).toContain('pharmacy?id=test-business');
       expect(email.html).toContain('01. Financial Performance');
       expect(email.html).toContain('05. Recommended Actions');
