@@ -13,9 +13,9 @@ export function formatNumber(value: number | string | undefined | null): string 
 }
 
 export function formatDateDeterministic(dateStr?: string | Date | null): string {
-  if (!dateStr) return "01 Nov 2026";
+  if (!dateStr) return "";
   const d = typeof dateStr === "string" ? new Date(dateStr) : dateStr;
-  if (isNaN(d.getTime())) return "01 Nov 2026";
+  if (isNaN(d.getTime())) return "";
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return `${String(d.getDate()).padStart(2, "0")} ${months[d.getMonth()] || "Nov"} ${d.getFullYear()}`;
 }
