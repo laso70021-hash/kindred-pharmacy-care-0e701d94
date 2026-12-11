@@ -41,3 +41,11 @@ Validation covers administrator/member/foreign tenant access, branches, effectiv
 Verified: 58 Enterprise SQL assertions, 18 ordinary branch/import assertions, 18 UI/logic tests, TypeScript, Vercel build, and real desktop/phone browser checks including both supplied XLSX files and all 3,317 stock rows. Outgoing email and model calls were not used for these checks.
 
 This implementation has not been pushed to the production deployment pipeline. Production requires a fresh encrypted backup, ordered migrations applied atomically in one release transaction, preservation checks and a separate live release. Never restore the development database over production.
+
+## Branchless business import setup
+
+The reported Paman Supplier development business has no branch rows and no assigned Enterprise configuration. Exact template upload/review now remains available without a branch; validation and saving still require an active authorized branch and assigned custom-import service. An inline Add branch action reuses EntryForm and EntryService's existing tenant/role/plan transaction, defaults only the first branch to Main, and refreshes the workspace branch selection. Restricted staff receive assignment guidance. Creating a branch preserves the uploaded rows, while changing branches clears any validation/confirmation and ignores late validation responses for the previous branch.
+
+The floating Register pharmacy shortcut was removed from the workspace route; business registration remains in Admin. No existing branches, products, stock, sales or business configuration were rewritten by this correction.
+
+Validation: 31 import/Enterprise tests passed, including branchless file review, branch creation through the existing service, restricted staff guidance, and ignoring an old branch's validation response. A real local-browser check on Paman Supplier loaded the supplied Products XLSX and opened the authorized branch form without saving any records; temporary test users were cleaned up. The production-target build passed locally.

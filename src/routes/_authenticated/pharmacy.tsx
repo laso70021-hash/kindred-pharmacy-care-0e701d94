@@ -3,9 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { WorkspaceService } from "@/lib/pharmacy-service";
 import { PharmacyWorkspace } from "@/components/workspace/PharmacyWorkspace";
-import { AdminBusinessForm } from "@/components/workspace/AdminBusinessForm";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
 import { businessHostSlug } from '@/lib/business-domain';
 import { Loader2 } from "lucide-react";
 
@@ -34,7 +32,6 @@ export const Route = createFileRoute("/_authenticated/pharmacy")({
 });
 
 function PharmacyPage() {
-  const [registering, setRegistering] = useState(false);
   const { user, isSuperAdmin, isLoading, signOut } = useAuth();
   const { id } = Route.useSearch();
   const navigate = useNavigate();
@@ -105,22 +102,6 @@ function PharmacyPage() {
   const adminView = isSuperAdmin && ws.role === "admin";
   return (
     <div className="relative">
-      {isSuperAdmin && !adminView && (
-        <div className="absolute bottom-16 left-3 z-20">
-          <Button size="sm" onClick={() => setRegistering(true)}>
-            Register pharmacy
-          </Button>
-        </div>
-      )}
-      {registering && (
-        <AdminBusinessForm
-          onClose={() => setRegistering(false)}
-          onCreated={() => {
-            setRegistering(false);
-            void navigate({ to: "/admin" });
-          }}
-        />
-      )}
       <PharmacyWorkspace
         key={`${userId}:${ws.id}:${ws.role}:${ws.assigned_branch_ids?.join(",") ?? "all"}:${ws.access?.revision ?? ""}`}
         ws={ws}

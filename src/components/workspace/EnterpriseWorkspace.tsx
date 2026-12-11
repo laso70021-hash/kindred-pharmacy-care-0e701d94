@@ -19,6 +19,7 @@ import {
   enterpriseTemplatePreviewValues,
 } from "@/lib/enterprise-elite";
 import type { Workspace } from "@/lib/pharmacy-types";
+import { ImportBranchSetup } from "./ImportBranchSetup";
 import { Modal, Field, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls } from "./ws-ui";
 
 function EnterpriseEntryFrame({
@@ -57,15 +58,14 @@ export function EnterpriseWorkspace({
     pricing = enterpriseEnabled(config, "custom_pricing");
   if (!templateKind && (!config || (!imports && !pricing)))
     return <p role="alert">Enterprise services are not active for this business.</p>;
-  if (!ws.active_branch_id) return <p>Choose one branch to open Enterprise Elite.</p>;
   return (
     <EnterprisePanel
-      key={`${ws.id}:${ws.active_branch_id}:${config?.revision ?? 0}:${templateKind ?? "workspace"}`}
+      key={`${ws.id}:${config?.revision ?? 0}:${templateKind ?? "workspace"}`}
       ws={ws}
       config={config ?? emptyEnterprise(ws.id)}
       imports={!!templateKind || imports}
       pricing={!templateKind && pricing}
-      branch={ws.active_branch_id}
+      branch={ws.active_branch_id ?? ""}
       {...(templateKind ? { templateKind } : {})}
       initialFile={initialFile}
       serviceAvailable={!templateKind || imports}
@@ -126,10 +126,18 @@ function EnterprisePanel({
   const choices = useQuery({
     queryKey: ["enterprise-product-choices", ws.id, branch],
     queryFn: () => EnterpriseService.products(ws.id, branch),
-    enabled: pricing,
+    enabled: pricing && !!branch,
     retry: false,
   });
   const selected = choices.data?.find((p) => p.id === product);
+  const currentBranch = useRef(branch);
+  currentBranch.current = branch;
+  useEffect(() => {
+    setPreview(null);
+    setConfirmed(false);
+    setProduct("");
+    request.current = null;
+  }, [branch]);
   const clearPreview = () => {
     setPreview(null);
     setConfirmed(false);
@@ -234,7 +242,7 @@ function EnterprisePanel({
   }
   async function validate(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!serviceAvailable) return;
+    if (!serviceAvailable || !branch) return;
     setBusy(true);
     setNotice("");
     setConfirmed(false);
@@ -272,6 +280,7 @@ function EnterprisePanel({
         defaults,
         feature,
       );
+      if (currentBranch.current !== branch) return;
       setPreview(result);
       setPage(0);
       setNotice(
@@ -288,7 +297,7 @@ function EnterprisePanel({
     }
   }
   async function commit() {
-    if (!serviceAvailable || !preview?.valid || !confirmed) return;
+    if (!serviceAvailable || !branch || !preview?.valid || !confirmed) return;
     setBusy(true);
     setNotice("");
     try {
@@ -413,6 +422,7 @@ function EnterprisePanel({
           </p>
         )}
       </div>
+      {!branch && <ImportBranchSetup ws={ws} />}
       {!serviceAvailable && (
         <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
           This template can be reviewed locally. The platform administrator must enable Custom
@@ -690,7 +700,7 @@ function EnterprisePanel({
           >
             <button
               className={primaryBtn}
-              disabled={!serviceAvailable || busy || (mode === "import" && !rows.length)}
+              disabled={!serviceAvailable || !branch || busy || (mode === "import" && !rows.length)}
             >
               <Eye className="size-4" />
               {busy ? "Working…" : "Validate & preview"}

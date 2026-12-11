@@ -41,6 +41,7 @@ const service = vi.hoisted(() => ({
   list: vi.fn(async () => []),
   history: vi.fn(async () => []),
   import: vi.fn(async () => ({ status: "completed", successful_count: 2, failed_count: 0 })),
+  save: vi.fn(async () => undefined),
 }));
 const enterprise = vi.hoisted(() => ({
   products: vi.fn(async () => []),
@@ -104,6 +105,63 @@ const headersOf = (label: string) =>
     .getAllByRole("columnheader")
     .map((h) => h.textContent);
 describe("exact enterprise templates inside Bulk Import", () => {
+  it("reviews a file without a branch and creates a branch through the existing tenant service", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const config = { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports" as const] };
+    const view = (branch: string | null) => <QueryClientProvider client={client}>
+      <ImportsTab ws={{ ...ws, active_branch_id: branch, enterprise: config }} />
+    </QueryClientProvider>;
+    const rendered = render(view(null));
+    expect(screen.getByRole("button", { name: "Validate & preview" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), { target: { files: [templateCsv(
+      "Product Name,Barcode,Category,Min Stock,Type\nMy product,1234567890123,,10,Stockable",
+    )] } });
+    await screen.findByDisplayValue("My product");
+    expect(enterprise.preview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add branch" }));
+    const code = await screen.findByLabelText("Branch code");
+    fireEvent.change(code, { target: { value: "001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(service.save).toHaveBeenCalledWith(ws.id, "branches", expect.objectContaining({
+      name: ws.name, code: "001", is_main: "true", is_active: "true",
+    })));
+    rendered.rerender(view("branch-1"));
+    expect(screen.getByDisplayValue("My product")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Validate & preview" })).toBeEnabled();
+    expect(enterprise.commit).not.toHaveBeenCalled();
+  });
+  it("does not let branch-scoped staff create an organization branch", () => {
+    render(<QueryClientProvider client={new QueryClient()}><ImportsTab ws={{ ...ws,
+      role: "cashier", active_branch_id: null,
+      enterprise: { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports"] },
+    }} /></QueryClientProvider>);
+    expect(screen.queryByRole("button", { name: "Add branch" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ask your business owner/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Enterprise import file")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Validate & preview" })).toBeDisabled();
+  });
+  it("discards a validation response from a previous branch while keeping the uploaded rows", async () => {
+    let finish!: (value: unknown) => void;
+    enterprise.preview.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const client = new QueryClient();
+    const config = { ...emptyEnterprise(ws.id), active: true, features: ["custom_imports" as const] };
+    const view = (branch: string) => <QueryClientProvider client={client}>
+      <ImportsTab ws={{ ...ws, active_branch_id: branch, enterprise: config }} />
+    </QueryClientProvider>;
+    const rendered = render(view("branch-1"));
+    fireEvent.change(screen.getByLabelText("Enterprise import file"), { target: { files: [templateCsv(
+      "Product Name,Barcode,Category,Min Stock,Type\nMy product,1234567890123,,10,Stockable",
+    )] } });
+    await screen.findByDisplayValue("My product");
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    await waitFor(() => expect(enterprise.preview).toHaveBeenCalled());
+    rendered.rerender(view("branch-2"));
+    finish({ valid: true, revision: 1, rows: [] });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Validate & preview" })).toBeEnabled());
+    expect(screen.queryByRole("table", { name: "Validated template preview" })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("My product")).toBeInTheDocument();
+    expect(enterprise.commit).not.toHaveBeenCalled();
+  });
   it("keeps non-product standard modules available for assigned businesses", () => {
     render(
       <QueryClientProvider

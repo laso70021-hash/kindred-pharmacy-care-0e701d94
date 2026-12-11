@@ -14,9 +14,10 @@ try{
  assert.equal((await db`select runtime_environment from afyadawa_primary.workspace_state where singleton`)[0].runtime_environment,'development');
  await db.begin(async tx=>{
   await tx`select set_config('afyadawa.rpc_definer','on',true)`;
-  [tenant]=await tx`select p.id,p.name,r.id role from pharmacies p join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id=${process.env.AFYADAWA_ENTERPRISE_UI_BUSINESS==='supplier'?'7df2d4e7-df3d-48ad-8a7c-381315edc574':'e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200'}`;
+  [tenant]=await tx`select p.id,p.name,r.id role from pharmacies p join pharmacy_access_roles r on r.pharmacy_id=p.id and r.code='organization_admin' and r.is_default where p.id=${process.env.AFYADAWA_ENTERPRISE_BRANCHLESS==='1'?'fce887d6-a559-4ae0-9d05-59678b73f098':process.env.AFYADAWA_ENTERPRISE_UI_BUSINESS==='supplier'?'7df2d4e7-df3d-48ad-8a7c-381315edc574':'e4d9a6e3-ce6d-41e4-8ec4-acdd95e33200'}`;
   assert.ok(tenant);
-  if(process.env.AFYADAWA_ENTERPRISE_USE_EXISTING==='1')assert.equal((await tx`select active and 'custom_imports'=any(features) enabled from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0]?.enabled,true,'Existing custom import service required; configuration will not be modified');
+  if(process.env.AFYADAWA_ENTERPRISE_BRANCHLESS==='1')assert.equal((await tx`select count(*)::int n from branches where pharmacy_id=${tenant.id}`)[0].n,0,'Branchless fixture required; no branch will be saved');
+  else if(process.env.AFYADAWA_ENTERPRISE_USE_EXISTING==='1')assert.equal((await tx`select active and 'custom_imports'=any(features) enabled from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0]?.enabled,true,'Existing custom import service required; configuration will not be modified');
   else assert.equal((await tx`select count(*)::int n from afyadawa_private.enterprise_configurations where business_id=${tenant.id}`)[0].n,0,'Use an unconfigured demo fixture only');
   [globalLimit]=await tx`select * from afyadawa_primary.login_limits where key_hash=${hash('signup-total:deployment')}`;
   globalLimitCaptured=true;
@@ -103,6 +104,20 @@ try{
    }
    let importsOpened=false;for(const button of await page.$$('nav button[aria-label="Bulk Import"]'))if(await button.isVisible()){await button.click();importsOpened=true;break;}assert.ok(importsOpened);
    await page.waitForSelector('select[aria-label="Import template"]',{timeout:120000});
+   if(process.env.AFYADAWA_ENTERPRISE_BRANCHLESS==='1'){
+    await page.select('select[aria-label="Import template"]','products');
+    await page.waitForSelector('input[aria-label="Enterprise import file"]',{timeout:90000});
+    assert.ok(await page.evaluate(()=>document.body.innerText.includes('Set up a branch to complete your import')));
+    assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Register pharmacy')),false);
+    await(await page.$('input[aria-label="Enterprise import file"]')).uploadFile('C:/Users/issam/Downloads/products_import_template (2).xlsx');
+    await page.waitForSelector('input[aria-label="Row 2 Product Name"]',{timeout:90000});
+    assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Validate & preview').disabled),true);
+    await page.evaluate(()=>Array.from(document.querySelectorAll('main button')).find(b=>b.textContent.trim()==='Add branch').click());
+    await page.waitForSelector('input[value="Paman Supplier"]',{timeout:90000});
+    await page.screenshot({path:out+'/branchless-add-branch.png',fullPage:true});
+    console.log('PASS branchless business shows exact file review and branch setup; validation remains blocked; no branch or stock saved');
+    await context.close();continue;
+   }
    assert.equal(await page.$eval('select[aria-label="Import template"]',s=>s.value),'products','Assigned custom imports must be used in Bulk Import by default');
    const sourceHeaders=()=>page.$$eval('table[aria-label="Template source rows"] thead th',hs=>hs.map(h=>h.textContent.trim()));
    const productHeaders=['Product Name','Barcode','Category','Min Stock','Type'];
