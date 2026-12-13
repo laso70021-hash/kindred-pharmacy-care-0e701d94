@@ -1061,6 +1061,7 @@ export class PharmacyService {
         plan_id: p.plan_id ?? null,
         amount_tzs: Number(p.amount_tzs) || 0,
         period_months: Number(p.period_months) || 12,
+        checkout_details: p.checkout_details ?? null,
         method: p.method || 'mobile_money',
         reference: p.reference ?? null,
         receipt_path: p.receipt_path ?? null,

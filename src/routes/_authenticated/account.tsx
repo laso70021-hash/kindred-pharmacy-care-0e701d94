@@ -2,7 +2,7 @@ import { canManageSubscription } from "@/lib/dashboard-roles";
 import { BRAND } from "@/lib/brand";
 import { businessOrigin } from '@/lib/business-domain';
 import { openBusinessWorkspace } from '@/lib/cloudhike-browser-client';
-import { termLabel } from '@/lib/subscription-checkout';
+import { paymentTermLabel } from '@/lib/subscription-checkout';
 import { NotificationBell } from '@/components/common/NotificationBell';
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -270,7 +270,7 @@ function BusinessStatus({
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <Info label="Plan" value={business.plan_name} />
           <Info label="Yearly fee" value={business.yearly_price ? `TZS ${formatNumber(business.yearly_price)}` : "Custom"} />
-          <Info label="Billing" value={business.effective_status==='trial' ? `${TRIAL_DAYS}-day trial` : business.payments.find(p=>p.status==='confirmed') ? termLabel(business.payments.find(p=>p.status==='confirmed')?.period_months??12) : 'Custom access term'} />
+          <Info label="Billing" value={business.effective_status==='trial' ? `${TRIAL_DAYS}-day trial` : business.payments.find(p=>p.status==='confirmed') ? paymentTermLabel(business.payments.find(p=>p.status==='confirmed')!) : 'Custom access term'} />
           <Info label="Registered" value={formatDateDeterministic(business.created_at)} />
         </dl>
       </section>
@@ -278,7 +278,7 @@ function BusinessStatus({
       {canPay && (
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
           <div>
-            <h2 className="font-black text-slate-900">{status === "active" ? "Renew for another year" : "Pay yearly"}</h2>
+            <h2 className="font-black text-slate-900">{status === "active" ? "Renew your subscription" : "Subscription payment"}</h2>
             <p className="text-xs text-slate-500">
               Pay by mobile money or bank transfer, then send the reference and/or receipt here. An administrator confirms it.
             </p>

@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PharmacyService } from "@/lib/pharmacy-service";
-import { formatNumber } from "@/lib/utils";
-import { paymentMethodLabel, isCustomPriced } from "@/lib/billing";
+import { formatNumber, formatDateDeterministic } from "@/lib/utils";
+import { paymentMethodLabel } from "@/lib/billing";
 import { BILLING_TERMS, termLabel } from "@/lib/subscription-checkout";
 import type { SubscriptionPlan } from "@/lib/pharmacy-types";
 import { inputCls, primaryBtn } from "@/components/workspace/ws-ui";
@@ -22,10 +22,10 @@ export function PaymentProofForm({
   currentPlanSlug,
   onSubmitted,
 }: Props) {
-  const payable = plans.filter((p) => !isCustomPriced(p));
-  const [planSlug, setPlan] = useState(
-    payable.some((p) => p.slug === currentPlanSlug) ? currentPlanSlug : (payable[0]?.slug ?? ""),
-  );
+  const [planSlug, setPlan] = useState(currentPlanSlug || plans[0]?.slug || "");
+  // Plans arrive asynchronously on the account page; retain its current plan.
+  const selectedPlan = plans.some((p) => p.slug === planSlug) ? planSlug : (plans[0]?.slug ?? "");
+  const enterprise = selectedPlan === "enterprise";
   const [months, setMonths] = useState(12),
     [method, setMethod] = useState(""),
     [reference, setReference] = useState(""),
@@ -37,9 +37,10 @@ export function PaymentProofForm({
     staleTime: 30000,
   });
   const quote = useQuery({
-    queryKey: ["checkout-quote", pharmacyId, planSlug, months],
-    queryFn: () => PharmacyService.checkoutQuote(pharmacyId, planSlug, months),
-    enabled: !!planSlug,
+    queryKey: ["checkout-quote", pharmacyId, selectedPlan, enterprise ? 12 : months],
+    queryFn: () =>
+      PharmacyService.checkoutQuote(pharmacyId, selectedPlan, enterprise ? 12 : months),
+    enabled: !!selectedPlan,
   });
   const qr = useQuery({
     queryKey: ["checkout-qr", settings.data?.qr_path],
@@ -53,7 +54,7 @@ export function PaymentProofForm({
   const q = quote.data;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!q || !selected) return;
+    if (!q || q.requires_quote || quote.isFetching || quote.error || !selected) return;
     if (!reference.trim() && !file) {
       toast.error("Add a transaction reference or receipt");
       return;
@@ -71,8 +72,8 @@ export function PaymentProofForm({
       await PharmacyService.submitPayment({
         userId,
         pharmacyId,
-        planSlug,
-        months,
+        planSlug: selectedPlan,
+        months: q.months,
         method: selected.method,
         reference,
         file,
@@ -100,10 +101,10 @@ export function PaymentProofForm({
             <select
               aria-label="Checkout plan"
               className={inputCls}
-              value={planSlug}
+              value={selectedPlan}
               onChange={(e) => setPlan(e.target.value)}
             >
-              {payable.map((p) => (
+              {plans.map((p) => (
                 <option value={p.slug} key={p.id}>
                   {p.name}
                 </option>
@@ -115,14 +116,25 @@ export function PaymentProofForm({
             <select
               aria-label="Billing term"
               className={inputCls}
-              value={months}
+              value={enterprise ? "agreement" : months}
+              disabled={enterprise}
               onChange={(e) => setMonths(Number(e.target.value))}
             >
-              {BILLING_TERMS.map((m) => (
-                <option key={m} value={m}>
-                  {termLabel(m)}
+              {enterprise ? (
+                <option value="agreement">
+                  {q?.billing_period === "monthly"
+                    ? "Monthly agreement"
+                    : q?.billing_period === "annual"
+                      ? "Annual agreement"
+                      : "Custom service term"}
                 </option>
-              ))}
+              ) : (
+                BILLING_TERMS.map((m) => (
+                  <option key={m} value={m}>
+                    {termLabel(m)}
+                  </option>
+                ))
+              )}
             </select>
           </label>
         </div>
@@ -133,6 +145,11 @@ export function PaymentProofForm({
         )}
         {settings.isLoading ? (
           <p>Loading payment details…</p>
+        ) : enterprise && (quote.isPending || quote.error || q?.requires_quote) ? (
+          <p className="text-sm text-slate-500">
+            Your Enterprise Elite payment details will be available once your agreed price and
+            service term are ready.
+          </p>
         ) : !accounts.length ? (
           <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">
             Payment details have not been configured. Contact Afyadawa support before sending money.
@@ -203,7 +220,7 @@ export function PaymentProofForm({
         </p>
         <button
           className={`${primaryBtn} w-full`}
-          disabled={busy || !selected || !q || quote.isFetching}
+          disabled={busy || !selected || !q || q.requires_quote || quote.isFetching || !!quote.error}
         >
           {busy ? "Submitting…" : "Submit payment for verification"}
         </button>
@@ -219,30 +236,48 @@ export function PaymentProofForm({
           <p role="alert" className="text-rose-700">
             {quote.error.message}
           </p>
+        ) : q?.requires_quote ? (
+          <p role="status" className="text-sm text-slate-700">
+            {q.message}
+          </p>
         ) : (
           q && (
             <>
               <p>
-                {q.plan_name} · {termLabel(q.months)}
+                {q.plan_name} · {q.custom_pricing ? "Custom pricing" : termLabel(q.months)}
               </p>
               <dl className="space-y-3 text-sm">
                 <div className="flex justify-between gap-2">
-                  <dt>Standard price</dt>
+                  <dt>{q.custom_pricing ? "Agreed price" : "Standard price"}</dt>
                   <dd>TZS {formatNumber(q.subtotal)}</dd>
                 </div>
-                <div className="flex justify-between gap-2 text-emerald-700">
-                  <dt>First-year offer saving</dt>
-                  <dd>−TZS {formatNumber(q.discount)}</dd>
-                </div>
+                {!q.custom_pricing && (
+                  <div className="flex justify-between gap-2 text-emerald-700">
+                    <dt>First-year offer saving</dt>
+                    <dd>−TZS {formatNumber(q.discount)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2 border-t pt-3 font-black text-lg">
                   <dt>Total</dt>
                   <dd>TZS {formatNumber(q.amount)}</dd>
                 </div>
               </dl>
               <p className="text-xs text-slate-500">
-                {q.first_year_offer ? "First-year annual offer applied. " : ""}Renewal annual rate:
-                TZS {formatNumber(q.renewal_annual)}. Trial access is free; payment proofs remain
-                pending until reviewed.
+                {q.custom_pricing ? (
+                  <>
+                    {q.service_ends_at
+                      ? `Agreed service end date: ${formatDateDeterministic(q.service_ends_at)}. `
+                      : ""}
+                    Your Admin agreement determines the price and term. Payment proof remains
+                    pending until reviewed.
+                  </>
+                ) : (
+                  <>
+                    {q.first_year_offer ? "First-year annual offer applied. " : ""}Renewal annual
+                    rate: TZS {formatNumber(q.renewal_annual)}. Trial access is free; payment proofs
+                    remain pending until reviewed.
+                  </>
+                )}
               </p>
             </>
           )

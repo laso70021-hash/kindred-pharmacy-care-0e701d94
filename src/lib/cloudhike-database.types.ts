@@ -3956,6 +3956,7 @@ export type Database = {
           reviewed_at: string | null;
           review_note: string | null;
           created_at: string;
+          checkout_details: Json | null;
         };
         Insert: {
           id?: string;
@@ -3972,6 +3973,7 @@ export type Database = {
           reviewed_at?: string | null;
           review_note?: string | null;
           created_at?: string;
+          checkout_details?: Json | null;
         };
         Update: {
           id?: string;
@@ -3988,6 +3990,7 @@ export type Database = {
           reviewed_at?: string | null;
           review_note?: string | null;
           created_at?: string;
+          checkout_details?: Json | null;
         };
         Relationships: [];
       };

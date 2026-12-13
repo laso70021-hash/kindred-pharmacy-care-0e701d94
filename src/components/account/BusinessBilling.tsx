@@ -1,4 +1,4 @@
-import { termLabel } from "@/lib/subscription-checkout";
+import { paymentTermLabel } from "@/lib/subscription-checkout";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PharmacyService } from "@/lib/pharmacy-service";
@@ -121,7 +121,7 @@ export function BusinessBilling({ pharmacyId, userId }: { pharmacyId: string; us
                   <td className="p-3 font-semibold">PAY-{p.id.slice(0, 8).toUpperCase()}</td>
                   <td className="p-3">{formatDateDeterministic(p.created_at)}</td>
                   <td className="p-3">
-                    {paymentMethodLabel(p.method)} · {termLabel(p.period_months ?? 12)}
+                    {paymentMethodLabel(p.method)} · {paymentTermLabel(p)}
                     <div>{p.reference}</div>
                   </td>
                   <td className="p-3">TZS {formatNumber(p.amount_tzs)}</td>

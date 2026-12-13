@@ -13,6 +13,25 @@ export interface CheckoutQuote {
   discount: number;
   first_year_offer: boolean;
   renewal_annual: number;
+  custom_pricing?: boolean;
+  requires_quote?: boolean;
+  message?: string | null;
+  billing_period?: "monthly" | "annual" | "custom";
+  service_ends_at?: string | null;
+  agreement_revision?: number;
+}
+export function paymentTermLabel(payment: {
+  period_months?: number;
+  checkout_details?: CheckoutQuote | null;
+}) {
+  const quote = payment.checkout_details;
+  return quote?.custom_pricing
+    ? quote.billing_period === "monthly"
+      ? "Monthly agreement"
+      : quote.billing_period === "annual"
+        ? "Annual agreement"
+        : "Custom service term"
+    : termLabel(payment.period_months ?? 12);
 }
 export const EMPTY_CHECKOUT: CheckoutSettings = { accounts: [], qr_path: "", instructions: "" };
 export const BILLING_TERMS = [1, 12, 24, 36, 60];

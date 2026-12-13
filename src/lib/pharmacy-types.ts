@@ -257,6 +257,7 @@ export interface SubscriptionPayment {
   plan_id: string | null;
   amount_tzs: number;
   period_months?: number;
+  checkout_details?: import('./subscription-checkout').CheckoutQuote | null;
   method: string;
   reference: string | null;
   receipt_path: string | null;

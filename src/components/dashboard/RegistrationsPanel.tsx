@@ -6,6 +6,7 @@ import { PharmacyService } from '@/lib/pharmacy-service';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { STATUS_LABELS, TRIAL_DAYS, daysLeft, paymentMethodLabel, type AccountStatus } from '@/lib/billing';
 import type { BusinessRegistration } from '@/lib/pharmacy-types';
+import { paymentTermLabel } from '@/lib/subscription-checkout';
 
 export const REGISTRATIONS_QUERY_KEY = ['admin-registrations'] as const;
 
@@ -176,6 +177,7 @@ export function RegistrationsPanel() {
                       <FileText className="w-4 h-4" />
                       <span>
                         <b>Payment to verify:</b> TZS {formatNumber(p.amount_tzs)} · {paymentMethodLabel(p.method)} · Ref: <b>{p.reference || '—'}</b> · {formatDateDeterministic(p.created_at)}
+                        <span className="block">{paymentTermLabel(p)}{p.checkout_details?.service_ends_at ? ` · Service ends ${formatDateDeterministic(p.checkout_details.service_ends_at)}` : ''}</span>
                       </span>
                     </div>
                     <div className="flex gap-2">
@@ -186,10 +188,10 @@ export function RegistrationsPanel() {
                       )}
                       <button
                         disabled={busy}
-                        onClick={() => void run(r.id, () => PharmacyService.reviewPayment(p.id, 'confirm'), 'Payment confirmed — account active for 12 months.')}
+                        onClick={() => void run(r.id, () => PharmacyService.reviewPayment(p.id, 'confirm'), 'Payment confirmed — subscription updated.')}
                         className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-60"
                       >
-                        Confirm payment & activate paid year
+                        Confirm payment & update subscription
                       </button>
                       <button
                         disabled={busy}
