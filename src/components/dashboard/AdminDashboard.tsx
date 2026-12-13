@@ -4,6 +4,7 @@ import { AdminSubscriptions } from './AdminSubscriptions';
 import { AdminEnterpriseElite } from './AdminEnterpriseElite';
 import { AdminOverview } from './AdminOverview';
 import { AdminBusinessRegistryState } from './AdminBusinessRegistryState';
+import { AdminBusinessTypeDialog } from './AdminBusinessTypeDialog';
 import { AdminDemoManager } from './AdminDemoManager';
 import { BusinessRoleAssignment, PlatformAdminAssignment } from './BusinessRoleAssignment';
 import { DASHBOARD_ROLES, type DashboardRole } from '@/lib/dashboard-roles';
@@ -113,6 +114,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const [activeNav, setActiveNav] = useState('dashboard');
   const [roleAssignment,setRoleAssignment]=useState<{user:UserProfile;role:DashboardRole}|null>(null);
   const [platformAssignment,setPlatformAssignment]=useState<UserProfile|null>(null);
+  const [businessTypeEditor, setBusinessTypeEditor] = useState<Pharmacy | null>(null);
   const [productsOpen, setProductsOpen] = useState(false);
   const overviewQueries = useQueryClient();
 
@@ -796,6 +798,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
                       <th className="py-2.5">Pharmacy Name</th>
+                      <th className="py-2.5">Business type</th>
                       <th className="py-2.5">City & Address</th>
                       <th className="py-2.5">Contact</th>
                       <th className="py-2.5">Status</th>
@@ -810,6 +813,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                             <Building2 className="w-4 h-4 text-blue-600" />
                             <span>{ph.name}</span>
                           </td>
+                          <td className="py-3 text-slate-600">{ph.business_type === 'supplier' ? 'Supplier' : 'Pharmacy'}</td>
                           <td className="py-3 text-slate-600">{ph.city}</td>
                           <td className="py-3">
                             <div className="text-slate-800">{ph.owner_email}</div>
@@ -828,6 +832,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           </td>
                           <td className="py-3 text-slate-500">{ph.registered_at}</td>
                           <td className="py-3 text-right whitespace-nowrap">
+                            <button type="button" onClick={() => setBusinessTypeEditor(ph)} className="px-2.5 py-1 mr-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px]">Change business type</button>
                             <RecordActions kind="pharmacies" record={{...ph,email:ph.owner_email}} onChanged={()=>void businessRecords.refetch()} />
                             <Link
                               to="/pharmacy"
@@ -866,6 +871,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
              ======================================================== */}
           {platformAssignment&&<PlatformAdminAssignment user={platformAssignment} onClose={()=>setPlatformAssignment(null)} onSaved={()=>void PharmacyService.getUsers().then(setUsers)}/>}
           {roleAssignment&&<BusinessRoleAssignment user={roleAssignment.user} initialRole={roleAssignment.role} users={allUsers} actorId={user?.id || ''} onClose={()=>setRoleAssignment(null)} onSaved={()=>void PharmacyService.getUsers().then(setUsers)}/>}
+          {businessTypeEditor && <AdminBusinessTypeDialog business={businessTypeEditor} onClose={() => setBusinessTypeEditor(null)} onSaved={() => { void businessRecords.refetch(); }} />}
           {activeNav === 'users' && (
             <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
               <div>

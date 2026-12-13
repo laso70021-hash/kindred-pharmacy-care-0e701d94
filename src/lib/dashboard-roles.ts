@@ -16,6 +16,7 @@ export interface BusinessRoleAssignment {
   replacementOwnerId?: string; removePlatformAdmin: boolean;
 }
 export interface DashboardRoleStamp {
+  business_types?: { id: string; type: 'pharmacy' | 'supplier' }[];
   roles: string[]; owned: string[];
   memberships: { business: string; role: string; active: boolean; employment: string | null; [key: string]: unknown }[];
 }

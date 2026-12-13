@@ -29,6 +29,7 @@ export interface SubscriptionPlan {
 }
 
 export interface Pharmacy {
+  business_type?: 'pharmacy' | 'supplier';
   subscription_status?: PharmacyStatus | 'rejected';
   id: string;
   name: string;

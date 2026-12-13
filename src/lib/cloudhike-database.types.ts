@@ -4539,6 +4539,10 @@ export type Database = {
         Returns: undefined;
       };
       admin_business_role_context: { Args: { _user: string }; Returns: Json };
+      admin_change_business_type: {
+        Args: { _business: string; _expected_type: string; _type: string; _request: string };
+        Returns: Json;
+      };
       admin_change_plan: { Args: { _pharmacy_id: string; _plan_id: string }; Returns: undefined };
       admin_dashboard_records: { Args: { _from?: string; _to?: string }; Returns: Json };
       admin_demo_cleanup_files: { Args: { _job: string }; Returns: Json };

@@ -89,6 +89,11 @@ export class AdminDemoService {
 }
 
 export class PharmacyService {
+  static async changeBusinessType(business: string, expected: 'pharmacy' | 'supplier', type: 'pharmacy' | 'supplier', request: string): Promise<void> {
+    const { error } = await cloudhike.rpc('admin_change_business_type', { _business: business, _expected_type: expected, _type: type, _request: request });
+    fail(error);
+    notifyRoleChange();
+  }
   static async checkoutSettings(): Promise<import('./subscription-checkout').CheckoutSettings> {
     const {data,error}=await (typedCloudHike as CloudHikeClient).rpc('get_subscription_checkout_settings');
     if(error)throw new Error(error.message); return data;
@@ -253,6 +258,7 @@ export class PharmacyService {
     return data.map((d: any) => ({
         id: d.id,
         name: d.name || d.display_name || d.legal_name || 'Pharmacy',
+        business_type: d.business_type === 'supplier' ? 'supplier' : 'pharmacy',
         registration_number: d.registration_number || '',
         tax_number: d.tax_number || '',
         owner_name: d.owner_name || 'Owner',
