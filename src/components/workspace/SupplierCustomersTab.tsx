@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { SupplierSalesService, WholesaleService } from "@/lib/pharmacy-service";
@@ -29,7 +30,7 @@ export function SupplierCustomersTab({
   initial?: "all" | "add" | "connected" | "external";
   initialCustomerId?: string | undefined;
   onViewOrder?: (id: string) => void;
-  onStatement?: (id:string) => void;
+  onStatement?: (id: string) => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -46,7 +47,7 @@ export function SupplierCustomersTab({
     (c) =>
       (initial !== "connected" || !!c.connected_pharmacy_id) &&
       (initial !== "external" || !c.connected_pharmacy_id) &&
-      `${c.full_name} ${c.phone ?? ""} ${c.email ?? ""} ${c.address ?? ''} ${c.business_kind}`
+      `${c.full_name} ${c.phone ?? ""} ${c.email ?? ""} ${c.address ?? ""} ${c.business_kind}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -126,7 +127,11 @@ export function SupplierCustomersTab({
                       <button className={ghostBtn} onClick={() => setSelectedId(c.id)}>
                         View customer
                       </button>
-                      {onStatement && hasPermission(ws,'finance.reconcile',null) && <button className={ghostBtn} onClick={()=>onStatement(c.id)}>Statement</button>}
+                      {onStatement && hasPermission(ws, "finance.reconcile", null) && (
+                        <button className={ghostBtn} onClick={() => onStatement(c.id)}>
+                          Statement
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -202,6 +207,8 @@ export function SupplierCustomerForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [lookup, setLookup] = useState("");
+  const [moreOptions, setMoreOptions] = useState(false);
+  const optionsId = useId();
   const [values, setValues] = useState({
     name: customer?.full_name ?? "",
     phone: customer?.phone ?? "",
@@ -220,11 +227,15 @@ export function SupplierCustomerForm({
   const directory = useQuery({
     queryKey: ["supplier-customer-directory", ws.id],
     queryFn: () => WholesaleService.customers(ws.id),
+    enabled: moreOptions,
   });
-  const options = (directory.data ?? []).filter((p) =>
-    (!customer?.connected_pharmacy_id||p.business_id===customer.connected_pharmacy_id)&&p.business_name.toLowerCase().includes(lookup.toLowerCase()),
+  const options = (directory.data ?? []).filter(
+    (p) =>
+      (!customer?.connected_pharmacy_id || p.business_id === customer.connected_pharmacy_id) &&
+      p.business_name.toLowerCase().includes(lookup.toLowerCase()),
   );
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -241,6 +252,7 @@ export function SupplierCustomerForm({
     <Modal
       title={customer ? "Edit customer" : "Add customer"}
       contained
+      compact
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -252,147 +264,187 @@ export function SupplierCustomerForm({
           void save();
         }}
       >
-        <div className="p-5 overflow-auto min-h-0 space-y-4">
-          <p className="text-xs text-slate-500">
-            Search registered Afyadawa businesses first. A connection uses its verified business and
-            receiving branch IDs.
-          </p>
-          {directory.isError ? (
-            <p role="alert">{errorText(directory.error)}</p>
-          ) : directory.isPending ? (
-            <p>Loading registered businesses…</p>
-          ) : (
-            <>
-              <Field label="Find registered business">
-                <input
-                  className={inputCls}
-                  value={lookup}
-                  onChange={(e) => setLookup(e.target.value)}
-                  placeholder="Search business name"
-                />
-              </Field>
-              <Field label="Business connection">
-                <select
-                  disabled={busy||directory.isPending}
-                  className={inputCls}
-                  value={
-                    values.connected_id
-                      ? `${values.connected_id}:${values.receiving_branch_id}`
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const [id = "", branch = ""] = e.target.value.split(":");
-                    const entry = directory.data.find(
-                      (x) => x.business_id === id && x.branch_id === branch,
-                    );
-                    setValues((v) => ({
-                      ...v,
-                      connected_id: id,
-                      receiving_branch_id: branch,
-                      name: entry?.business_name ?? v.name,
-                    }));
-                  }}
-                >
-                  {!customer?.connected_pharmacy_id&&<option value="">External customer</option>}
-                  {options.map((p) => (
-                    <option key={p.branch_id} value={`${p.business_id}:${p.branch_id}`}>
-                      {p.business_name} · {p.branch_name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </>
-          )}
-          <div className="grid sm:grid-cols-2 gap-4">
-            {(
-              [
-                ["name", "Customer / business name"],
-                ["phone", "Phone number"],
-                ["email", "Email"],
-                ["address", "Address"],
-                ["tin", "TIN"],
-              ] as const
-            ).map(([key, label]) => (
-              <Field key={key} label={label}>
-                <input
-                  required={key === "name" || key === "phone"}
-                  type={key === "email" ? "email" : "text"}
-                  className={inputCls}
-                  value={values[key]}
-                  maxLength={key === "address" ? 1000 : 200}
-                  onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                />
-              </Field>
-            ))}
-            <Field label="Customer type">
-              <select
-                className={inputCls}
-                value={values.kind}
-                onChange={(e) => setValues((v) => ({ ...v, kind: e.target.value }))}
-              >
-                {["pharmacy", "hospital", "clinic", "dispensary", "individual", "other"].map(
-                  (k) => (
-                    <option key={k}>{k}</option>
-                  ),
+        <fieldset disabled={busy} className="p-4 sm:p-5 overflow-auto min-h-0 min-w-0 space-y-3">
+          {(
+            [
+              ["name", "Name"],
+              ["email", "Email"],
+              ["phone", "Phone"],
+              ["address", "Address"],
+              ["tin", "TIN"],
+            ] as const
+          ).map(([key, label]) => (
+            <label
+              key={key}
+              className="grid gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-4"
+            >
+              <span className="text-sm text-slate-600">
+                {label}
+                {(key === "name" || key === "phone") && (
+                  <span className="text-rose-600" aria-hidden="true">
+                    {" "}
+                    *
+                  </span>
                 )}
-              </select>
-            </Field>
-            <Field label="Default price category">
-              <select
-                className={inputCls}
-                value={values.price_category}
-                onChange={(e) =>
-                  setValues((v) => ({
-                    ...v,
-                    price_category: e.target.value as "retail" | "wholesale",
-                  }))
+              </span>
+              <input
+                required={key === "name" || key === "phone"}
+                type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+                autoComplete={
+                  key === "tin"
+                    ? "off"
+                    : key === "phone"
+                      ? "tel"
+                      : key === "address"
+                        ? "street-address"
+                        : key
                 }
-              >
-                <option value="wholesale">Wholesale</option>
-                <option value="retail">Retail</option>
-              </select>
-            </Field>
-            <Field label="Maximum credit (TZS)">
-              <input
                 className={inputCls}
-                disabled={!canFinance}
-                type="number"
-                min="0"
-                step="0.01"
-                value={values.credit_limit}
-                onChange={(e) => setValues((v) => ({ ...v, credit_limit: Number(e.target.value) }))}
+                value={values[key]}
+                maxLength={key === "address" ? 1000 : key === "phone" ? 50 : 200}
+                onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
               />
-            </Field>
-            <Field label="Default grace period (days)">
-              <input
-                className={inputCls}
-                type="number"
-                min="0"
-                max="365"
-                value={values.grace_days}
-                onChange={(e) => setValues((v) => ({ ...v, grace_days: Number(e.target.value) }))}
-              />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={values.active}
-                onChange={(e) => setValues((v) => ({ ...v, active: e.target.checked }))}
-              />
-              Active customer
             </label>
-          </div>
+          ))}
+          <label className="grid gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <span className="text-sm text-slate-600">Credit limit (TZS)</span>
+            <input
+              className={inputCls}
+              disabled={!canFinance}
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              value={values.credit_limit}
+              onChange={(e) => setValues((v) => ({ ...v, credit_limit: Number(e.target.value) }))}
+            />
+          </label>
+          <button
+            type="button"
+            className="flex items-center gap-2 text-sm font-semibold text-blue-700 py-2"
+            aria-expanded={moreOptions}
+            aria-controls={optionsId}
+            onClick={() => setMoreOptions((open) => !open)}
+          >
+            More options
+            <ChevronDown
+              aria-hidden="true"
+              className={`h-4 w-4 ${moreOptions ? "rotate-180" : ""}`}
+            />
+          </button>
+          {moreOptions && (
+            <div id={optionsId} className="border-t pt-4 space-y-4">
+              {directory.isError ? (
+                <p role="alert">{errorText(directory.error)}</p>
+              ) : directory.isPending ? (
+                <p>Loading registered businesses…</p>
+              ) : (
+                <>
+                  <Field label="Find registered business">
+                    <input
+                      className={inputCls}
+                      value={lookup}
+                      onChange={(e) => setLookup(e.target.value)}
+                      placeholder="Search business name"
+                    />
+                  </Field>
+                  <Field label="Business connection">
+                    <select
+                      disabled={busy || directory.isPending}
+                      className={inputCls}
+                      value={
+                        values.connected_id
+                          ? `${values.connected_id}:${values.receiving_branch_id}`
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const [id = "", branch = ""] = e.target.value.split(":");
+                        const entry = directory.data?.find(
+                          (x) => x.business_id === id && x.branch_id === branch,
+                        );
+                        setValues((v) => ({
+                          ...v,
+                          connected_id: id,
+                          receiving_branch_id: branch,
+                          name: entry?.business_name ?? v.name,
+                        }));
+                      }}
+                    >
+                      {!customer?.connected_pharmacy_id && (
+                        <option value="">External customer</option>
+                      )}
+                      {options.map((p) => (
+                        <option key={p.branch_id} value={`${p.business_id}:${p.branch_id}`}>
+                          {p.business_name} · {p.branch_name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Field label="Customer type">
+                  <select
+                    className={inputCls}
+                    value={values.kind}
+                    onChange={(e) => setValues((v) => ({ ...v, kind: e.target.value }))}
+                  >
+                    {["pharmacy", "hospital", "clinic", "dispensary", "individual", "other"].map(
+                      (k) => (
+                        <option key={k}>{k}</option>
+                      ),
+                    )}
+                  </select>
+                </Field>
+                <Field label="Default price category">
+                  <select
+                    className={inputCls}
+                    value={values.price_category}
+                    onChange={(e) =>
+                      setValues((v) => ({
+                        ...v,
+                        price_category: e.target.value as "retail" | "wholesale",
+                      }))
+                    }
+                  >
+                    <option value="wholesale">Wholesale</option>
+                    <option value="retail">Retail</option>
+                  </select>
+                </Field>
+                <Field label="Default grace period (days)">
+                  <input
+                    className={inputCls}
+                    type="number"
+                    min="0"
+                    max="365"
+                    value={values.grace_days}
+                    onChange={(e) =>
+                      setValues((v) => ({ ...v, grace_days: Number(e.target.value) }))
+                    }
+                  />
+                </Field>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={values.active}
+                    onChange={(e) => setValues((v) => ({ ...v, active: e.target.checked }))}
+                  />
+                  Active customer
+                </label>
+              </div>
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-red-700 text-sm">
               {error}
             </p>
           )}
-        </div>
+        </fieldset>
         <div className="p-4 border-t flex gap-2 justify-end shrink-0">
           <button type="button" className={ghostBtn} disabled={busy} onClick={onClose}>
             Cancel
           </button>
-          <button className={primaryBtn} disabled={busy || directory.isPending}>
+          <button className={primaryBtn} disabled={busy}>
             {busy ? "Saving…" : "Save customer"}
           </button>
         </div>

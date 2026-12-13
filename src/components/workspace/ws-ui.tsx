@@ -21,7 +21,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function Modal({ title, onClose, children, wide, contained = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; contained?: boolean }) {
+export function Modal({ title, onClose, children, wide, contained = false, compact = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; contained?: boolean; compact?: boolean }) {
   const dialogRef=useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {if(e.key!=='Escape'||e.defaultPrevented)return;const dialogs=document.querySelectorAll('[role="dialog"][aria-modal="true"]');if(dialogs[dialogs.length-1]===dialogRef.current){e.preventDefault();onClose();}};
@@ -35,7 +35,7 @@ export function Modal({ title, onClose, children, wide, contained = false }: { t
         role="dialog"
         aria-label={title}
         aria-modal="true"
-        className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${contained ? 'max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden' : `${wide ? 'max-w-2xl' : 'max-w-md'} p-5 space-y-4`}`}
+        className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${contained ? `${compact ? 'max-w-xl' : 'max-w-4xl'} max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden` : `${wide ? 'max-w-2xl' : 'max-w-md'} p-5 space-y-4`}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className={`flex items-center justify-between gap-3 ${contained ? 'shrink-0 px-4 sm:px-5 py-3 border-b border-border' : ''}`}>
