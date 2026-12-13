@@ -101,6 +101,16 @@ export interface PurchaseDraftItem {
   batch_number: string;
   expiry_date: string;
 }
+export interface PurchaseBatchReference {
+  product_id: string;
+  batch_number: string;
+  expiry_date: string;
+}
+/** A batch number can only supply an expiry when its stored dates agree. */
+export function purchaseBatchExpiry(batches: PurchaseBatchReference[], product: string, batch: string) {
+  const dates = new Set(batches.filter(b => b.product_id === product && b.batch_number.trim() === batch.trim()).map(b => b.expiry_date).filter(Boolean));
+  return dates.size === 1 ? [...dates][0]! : "";
+}
 export const purchasingStatus = (s: string) =>
   ({
     draft: "Draft",

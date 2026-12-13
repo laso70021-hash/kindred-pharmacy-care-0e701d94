@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { SupplierPurchasingService } from "@/lib/pharmacy-service";
+import { SupplierPurchasingService, WorkspaceService } from "@/lib/pharmacy-service";
 import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { hasPermission } from "@/lib/access";
 import { isNetworkFailure } from "@/lib/offline-sync";
@@ -56,6 +56,7 @@ export function SupplierPurchasingTab({
   const scope = useInventoryScope(ws, true, false),
     qc = useQueryClient();
   const [source, setSource] = useState<"vendors" | "platform">(seed ? "platform" : "vendors");
+  const [showSources, setShowSources] = useState(false);
   const [section, setSection] = useState(
     page === "goods-receiving"
       ? "invoice"
@@ -106,6 +107,19 @@ export function SupplierPurchasingTab({
   }, [data]);
   const canWrite = hasPermission(ws, "procurement.manage", scope.branch, true);
   const canReceive = canWrite && hasPermission(ws, "inventory.receive", scope.branch, true);
+  const batchReferences = useQuery({
+    queryKey: scope.key("receiving-batch-dates", scope.branch),
+    queryFn: () => WorkspaceService.getBatches(ws.id, [scope.branch!]),
+    enabled:
+      scope.ready &&
+      !!scope.branch &&
+      source === "vendors" &&
+      page === "goods-receiving" &&
+      canReceive &&
+      hasPermission(ws, "inventory.view", scope.branch),
+    staleTime: 60000,
+    retry: false,
+  });
   const canApprove =
     canWrite && (ws.role === "owner" || ws.role === "admin" || ws.role === "manager");
   useEffect(() => {
@@ -258,7 +272,9 @@ export function SupplierPurchasingTab({
   const slice = <T,>(rows: T[]) => rows.slice(current * size, (current + 1) * size);
   const totals = (o: VendorOrder) => purchaseTotals(o.items, o.tax_rate);
   const toolbar = (
-    <div className="flex flex-wrap gap-2 items-center">
+    <div
+      className={`flex flex-wrap gap-2 items-center ${page === "goods-receiving" ? "bg-white border-b rounded-t-xl p-3" : ""}`}
+    >
       {(page === "purchasing"
         ? ["new", "list"]
         : page === "goods-receiving"
@@ -270,7 +286,13 @@ export function SupplierPurchasingTab({
         <button
           key={s}
           disabled={busy || !!uncertain}
-          className={section === s ? primaryBtn : ghostBtn}
+          className={
+            page === "goods-receiving"
+              ? `px-4 py-3 rounded-md text-xs font-semibold ${section === s ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`
+              : section === s
+                ? primaryBtn
+                : ghostBtn
+          }
           onClick={() => navigate(s)}
         >
           {
@@ -286,7 +308,21 @@ export function SupplierPurchasingTab({
           }
         </button>
       ))}
-      <button className={`${ghostBtn} ml-auto`} disabled={busy} onClick={() => void refresh()}>
+      {page === "goods-receiving" && (
+        <button
+          type="button"
+          className={`${ghostBtn} ml-auto`}
+          aria-expanded={showSources}
+          onClick={() => setShowSources((open) => !open)}
+        >
+          Supplier options
+        </button>
+      )}
+      <button
+        className={`${ghostBtn} ${page === "goods-receiving" ? "" : "ml-auto"}`}
+        disabled={busy}
+        onClick={() => void refresh()}
+      >
         Refresh
       </button>
     </div>
@@ -408,29 +444,31 @@ export function SupplierPurchasingTab({
   );
   return (
     <div className="business-dashboard space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          className={source === "vendors" ? primaryBtn : ghostBtn}
-          onClick={() => changeSource("vendors")}
-        >
-          Your suppliers
-        </button>
-        <button
-          className={source === "platform" ? primaryBtn : ghostBtn}
-          onClick={() => changeSource("platform")}
-        >
-          Afyadawa supplier orders
-        </button>
-        {source === "vendors" && (
+      {(page !== "goods-receiving" || showSources || source === "platform") && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            className={ghostBtn}
-            disabled={dirty || busy}
-            onClick={() => onNavigate("suppliers")}
+            className={source === "vendors" ? primaryBtn : ghostBtn}
+            onClick={() => changeSource("vendors")}
           >
-            Manage suppliers
+            Your suppliers
           </button>
-        )}
-      </div>
+          <button
+            className={source === "platform" ? primaryBtn : ghostBtn}
+            onClick={() => changeSource("platform")}
+          >
+            Afyadawa supplier orders
+          </button>
+          {source === "vendors" && (
+            <button
+              className={ghostBtn}
+              disabled={dirty || busy}
+              onClick={() => onNavigate("suppliers")}
+            >
+              Manage suppliers
+            </button>
+          )}
+        </div>
+      )}
       {source === "platform" ? (
         <>
           <div className="flex flex-wrap gap-2">
@@ -485,12 +523,14 @@ export function SupplierPurchasingTab({
       ) : (
         <>
           {toolbar}
-          <p className="text-xs text-slate-500">
-            Purchases from contacts managed by your business.{" "}
-            {page === "purchase-returns"
-              ? "Approval confirms goods sent back and deducts stock once; record money received separately."
-              : "Use the warehouse selected at the top. Stock is added only when goods are received."}
-          </p>
+          {page !== "goods-receiving" && (
+            <p className="text-xs text-slate-500">
+              Purchases from contacts managed by your business.{" "}
+              {page === "purchase-returns"
+                ? "Approval confirms goods sent back and deducts stock once; record money received separately."
+                : "Use the warehouse selected at the top. Stock is added only when goods are received."}
+            </p>
+          )}
           {error && (
             <p role="alert" className="bd-warning">
               {error}
@@ -545,6 +585,7 @@ export function SupplierPurchasingTab({
                     key={`${editor}:${order?.id ?? "new"}`}
                     data={data}
                     receiving={page === "goods-receiving"}
+                    batches={batchReferences.data}
                     order={order}
                     busy={busy}
                     locked={page === "goods-receiving" ? !canReceive : !canWrite}
@@ -577,6 +618,7 @@ export function SupplierPurchasingTab({
                     key={order.id}
                     data={data}
                     receiving
+                    batches={batchReferences.data}
                     order={order}
                     busy={busy}
                     locked={!canReceive}
@@ -1137,7 +1179,18 @@ export function SupplierPurchasingTab({
               )}
             </fieldset>
             <footer className="shrink-0 border-t p-4 flex justify-end gap-2">
-              {uncertain&&<button type="button" className={primaryBtn} disabled={busy} onClick={()=>void run(uncertain.action,uncertain.payload,undefined,uncertain)}>Retry same action</button>}
+              {uncertain && (
+                <button
+                  type="button"
+                  className={primaryBtn}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(uncertain.action, uncertain.payload, undefined, uncertain)
+                  }
+                >
+                  Retry same action
+                </button>
+              )}
               <button
                 className={ghostBtn}
                 type="button"

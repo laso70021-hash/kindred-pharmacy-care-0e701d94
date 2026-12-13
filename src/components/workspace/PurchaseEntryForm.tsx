@@ -1,13 +1,27 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import type { PurchaseDraftItem, PurchasingSnapshot, VendorOrder } from "@/lib/supplier-purchasing";
+import type { PurchaseBatchReference, PurchaseDraftItem, PurchasingSnapshot, VendorOrder } from "@/lib/supplier-purchasing";
+import { GoodsReceivingForm } from "./GoodsReceivingForm";
 import { localPurchaseDay, purchaseTotals } from "@/lib/supplier-purchasing";
 import { Field, inputCls, primaryBtn, ghostBtn, Empty } from "./ws-ui";
 import { formatNumber } from "@/lib/utils";
 const money = (n: number) => `TZS ${formatNumber(n)}`;
 
-/** Order and receipt editors share product identities and visible totals. */
-export function PurchaseEntryForm({
+export interface PurchaseEntryProps {
+  data: PurchasingSnapshot;
+  receiving?: boolean;
+  order?: VendorOrder | undefined;
+  batches?: PurchaseBatchReference[] | undefined;
+  onSave: (payload: Record<string, unknown>) => void;
+  onCancel: () => void;
+  onDirty: () => void;
+  busy: boolean;
+  locked?: boolean;
+}
+export function PurchaseEntryForm(props: PurchaseEntryProps) {
+  return props.receiving ? <GoodsReceivingForm {...props} /> : <PurchaseOrderEntryForm {...props} />;
+}
+function PurchaseOrderEntryForm({
   data,
   receiving = false,
   order,
@@ -16,16 +30,7 @@ export function PurchaseEntryForm({
   onDirty,
   busy,
   locked = false,
-}: {
-  data: PurchasingSnapshot;
-  receiving?: boolean;
-  order?: VendorOrder | undefined;
-  onSave: (payload: Record<string, unknown>) => void;
-  onCancel: () => void;
-  onDirty: () => void;
-  busy: boolean;
-  locked?: boolean;
-}) {
+}: PurchaseEntryProps) {
   const [supplier, setSupplier] = useState(order?.supplier_id ?? "");
   const [category, setCategory] = useState<"retail" | "wholesale">(order?.category ?? "wholesale");
   const [tax, setTax] = useState(order?.tax_rate ?? 0),

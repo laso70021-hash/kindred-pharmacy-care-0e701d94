@@ -5,6 +5,7 @@ import { PurchaseEntryForm } from "@/components/workspace/PurchaseEntryForm";
 import { SupplierPurchasingTab } from "@/components/workspace/SupplierPurchasingTab";
 import {
   purchaseTotals,
+  purchaseBatchExpiry,
   type PurchasingSnapshot,
   type VendorOrder,
 } from "@/lib/supplier-purchasing";
@@ -15,7 +16,10 @@ const service = vi.hoisted(() => ({
   guard: vi.fn(),
   info: vi.fn(),
 }));
-vi.mock("@/lib/pharmacy-service", () => ({ SupplierPurchasingService: service }));
+vi.mock("@/lib/pharmacy-service", () => ({
+  SupplierPurchasingService: service,
+  WorkspaceService: { getBatches: vi.fn(async () => []) },
+}));
 vi.mock("@/hooks/useInventoryScope", () => ({
   useInventoryScope: () => ({
     branch: "warehouse",
@@ -149,13 +153,18 @@ it("receives only remaining order quantities and requires invoice/batch/expiry",
       busy={false}
     />,
   );
+  expect(screen.getByRole("region", { name: "Receiving product canvas" })).toHaveTextContent(
+    "Medicine A",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Edit Medicine A" }));
   expect(screen.getByLabelText("Quantity product")).toHaveValue(6);
   expect(screen.getByLabelText("Quantity product")).toHaveAttribute("max", "6");
   expect(screen.getByLabelText("Buy price product")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Supplier invoice #"), { target: { value: "INV-A" } });
   fireEvent.change(screen.getByLabelText("Batch product"), { target: { value: "B-01" } });
   fireEvent.change(screen.getByLabelText("Expiry product"), { target: { value: "2028-01-01" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save receipt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   expect(save.mock.calls[0]?.[0]).toMatchObject({
     order_id: "order",
     invoice: "INV-A",
@@ -169,6 +178,7 @@ it("opens approved orders for receiving directly from the list", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Order Receiving" }));
   fireEvent.click(await screen.findByRole("button", { name: "Receive" }));
   expect(await screen.findByText("Receive PO-REAL · Own upstream supplier")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Medicine A" }));
   expect(screen.getByLabelText("Quantity product")).toHaveValue(6);
 });
 it("reuses the exact request after a network failure instead of creating a second order", async () => {
@@ -207,15 +217,125 @@ it("calculates invoice VAT and expected margin from actual quantities", () => {
     profit: 150,
   });
 });
+it("fills expiry from the exact selected product and batch, including references loaded later", () => {
+  const save = vi.fn();
+  const props = {
+    receiving: true,
+    data,
+    onSave: save,
+    onCancel: vi.fn(),
+    onDirty: vi.fn(),
+    busy: false,
+  };
+  const view = render(<PurchaseEntryForm {...props} />);
+  fireEvent.change(screen.getByLabelText("Supplier name"), { target: { value: "vendor" } });
+  fireEvent.change(screen.getByLabelText("Supplier invoice #"), {
+    target: { value: "ACTUAL-INVOICE" },
+  });
+  fireEvent.change(screen.getByLabelText("Batch #"), { target: { value: "B-01" } });
+  fireEvent.change(screen.getByPlaceholderText("Select product…"), {
+    target: { value: "Medicine" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Medicine A/ }));
+  view.rerender(
+    <PurchaseEntryForm
+      {...props}
+      batches={[{ product_id: "product", batch_number: "B-01", expiry_date: "2028-01-01" }]}
+    />,
+  );
+  expect(screen.getByRole("region", { name: "Receiving product canvas" })).toHaveTextContent(
+    "2028",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      invoice: "ACTUAL-INVOICE",
+      items: [
+        expect.objectContaining({
+          product_id: "product",
+          quantity: 1,
+          batch_number: "B-01",
+          expiry_date: "2028-01-01",
+          unit_cost: 100,
+          selling_price: 140,
+        }),
+      ],
+    }),
+  );
+});
+it("does not reuse another product's expiry or guess between conflicting dates", () => {
+  const batches = [
+    { product_id: "one", batch_number: "B", expiry_date: "2028-01-01" },
+    { product_id: "one", batch_number: "B", expiry_date: "2029-01-01" },
+    { product_id: "two", batch_number: "B", expiry_date: "2030-01-01" },
+  ];
+  expect(purchaseBatchExpiry(batches, "one", "B")).toBe("");
+  expect(purchaseBatchExpiry(batches, "two", "B")).toBe("2030-01-01");
+  expect(purchaseBatchExpiry(batches, "missing", "B")).toBe("");
+  expect(purchaseBatchExpiry(batches, "two", "new-batch")).toBe("");
+});
+it("opens the line editor for missing expiry instead of silently saving incomplete stock", () => {
+  const save = vi.fn();
+  render(
+    <PurchaseEntryForm
+      receiving
+      data={data}
+      onSave={save}
+      onCancel={vi.fn()}
+      onDirty={vi.fn()}
+      busy={false}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Supplier name"), { target: { value: "vendor" } });
+  fireEvent.change(screen.getByLabelText("Supplier invoice #"), {
+    target: { value: "ACTUAL-INVOICE" },
+  });
+  fireEvent.change(screen.getByPlaceholderText("Select product…"), {
+    target: { value: "Medicine" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Medicine A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  expect(screen.getByRole("dialog", { name: "Edit Medicine A" })).toBeVisible();
+  expect(screen.getByLabelText("Expiry product")).toBeRequired();
+  expect(save).not.toHaveBeenCalled();
+});
 
-it('keeps an uncertain return review retry accessible inside its dialog',async()=>{
- service.snapshot.mockResolvedValue({...data,returns:[{id:'return',number:'PR-1',item_id:'item',product_name:'Medicine A',bought_quantity:4,quantity:1,credit:100,refund_paid:0,status:'pending',reason:'Wrong product',requested_by:'staff',supplier:'Own upstream supplier',receipt_number:'GRN-1',invoice:'INV-1',received_date:'2026-12-09',created_at:'2026-12-09T10:00:00Z',refunds:[]}]});
- service.action.mockRejectedValueOnce(new Error('Network failed')).mockResolvedValueOnce('return');show('purchase-returns');
- fireEvent.click(await screen.findByRole('button',{name:'Approvals'}));
- fireEvent.click(await screen.findByRole('button',{name:'Approve'}));
- const dialog=screen.getByRole('dialog');
- fireEvent.change(within(dialog).getByLabelText('Supplier agreement / dispatch reference'),{target:{value:'Vendor accepted dispatch REF-1'}});
- fireEvent.click(within(dialog).getByRole('button',{name:'Confirm'}));
- const retry=await within(dialog).findByRole('button',{name:'Retry same action'});fireEvent.click(retry);
- await waitFor(()=>expect(service.action).toHaveBeenCalledTimes(2));expect(service.action.mock.calls[1]).toEqual(service.action.mock.calls[0]);
+it("keeps an uncertain return review retry accessible inside its dialog", async () => {
+  service.snapshot.mockResolvedValue({
+    ...data,
+    returns: [
+      {
+        id: "return",
+        number: "PR-1",
+        item_id: "item",
+        product_name: "Medicine A",
+        bought_quantity: 4,
+        quantity: 1,
+        credit: 100,
+        refund_paid: 0,
+        status: "pending",
+        reason: "Wrong product",
+        requested_by: "staff",
+        supplier: "Own upstream supplier",
+        receipt_number: "GRN-1",
+        invoice: "INV-1",
+        received_date: "2026-12-09",
+        created_at: "2026-12-09T10:00:00Z",
+        refunds: [],
+      },
+    ],
+  });
+  service.action.mockRejectedValueOnce(new Error("Network failed")).mockResolvedValueOnce("return");
+  show("purchase-returns");
+  fireEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Supplier agreement / dispatch reference"), {
+    target: { value: "Vendor accepted dispatch REF-1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  const retry = await within(dialog).findByRole("button", { name: "Retry same action" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(service.action).toHaveBeenCalledTimes(2));
+  expect(service.action.mock.calls[1]).toEqual(service.action.mock.calls[0]);
 });
