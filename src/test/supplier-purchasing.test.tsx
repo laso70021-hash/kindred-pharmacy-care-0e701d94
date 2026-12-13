@@ -164,7 +164,7 @@ it("receives only remaining order quantities and requires invoice/batch/expiry",
   fireEvent.change(screen.getByLabelText("Batch product"), { target: { value: "B-01" } });
   fireEvent.change(screen.getByLabelText("Expiry product"), { target: { value: "2028-01-01" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save.mock.calls[0]?.[0]).toMatchObject({
     order_id: "order",
     invoice: "INV-A",
@@ -246,7 +246,7 @@ it("fills expiry from the exact selected product and batch, including references
   expect(screen.getByRole("region", { name: "Receiving product canvas" })).toHaveTextContent(
     "2028",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
       invoice: "ACTUAL-INVOICE",
@@ -294,7 +294,7 @@ it("opens the line editor for missing expiry instead of silently saving incomple
     target: { value: "Medicine" },
   });
   fireEvent.click(screen.getByRole("button", { name: /Medicine A/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(screen.getByRole("dialog", { name: "Edit Medicine A" })).toBeVisible();
   expect(screen.getByLabelText("Expiry product")).toBeRequired();
   expect(save).not.toHaveBeenCalled();
