@@ -2,14 +2,6 @@
 .supplier-mobile-cart-lines {
   display: none;
 }
-.supplier-quantity-input {
-  appearance: textfield;
-}
-.supplier-quantity-input::-webkit-inner-spin-button,
-.supplier-quantity-input::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
 .supplier-product-results {
   position: absolute;
   top: 100%;
@@ -36,6 +28,9 @@
   .supplier-sale-workstation .pos-product-browser {
     grid-column: 1;
     grid-row: 2;
+  }
+  .supplier-sale-workstation > .supplier-sale-panes + .supplier-sale-body > .pos-product-browser {
+    grid-row: 1 / span 2;
   }
   .supplier-sale-workstation .pos-checkout {
     grid-column: 2;

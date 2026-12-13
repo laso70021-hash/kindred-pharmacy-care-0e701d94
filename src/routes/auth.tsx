@@ -81,7 +81,7 @@ export function AuthPage() {
         const hostSlug=businessHostSlug(window.location.hostname);
         const requested=search.workspace||sessionStorage.getItem('afyadawa-business-return');
         if(isSuperAdmin&&!hostSlug){void navigate({to:'/admin',replace:true});return;}
-        void WorkspaceService.listWorkspaces(user.id,isSuperAdmin).then(async(list)=>{
+        void WorkspaceService.workspaceDirectory(user.id,isSuperAdmin).then(async(list)=>{
           const ws=hostSlug?list.find(w=>w.business_subdomain===hostSlug):requested?list.find(w=>w.business_subdomain===requested):landingWorkspace(list);
           if(!hostSlug&&ws?.business_subdomain&&(window.location.hostname==='afyadawa.co.tz'||window.location.hostname==='www.afyadawa.co.tz')){
             if(businessRedirecting.current)return;

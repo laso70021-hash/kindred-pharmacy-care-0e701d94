@@ -3,8 +3,9 @@ import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrderReceiptReview } from "@/components/workspace/OrderReceiptReview";
 import type { WholesaleOrder } from "@/lib/pharmacy-service";
-const api = vi.hoisted(() => ({ confirmReceipt: vi.fn(), reportReceiptIssues: vi.fn(), receivingProducts: vi.fn() }));
+const api = vi.hoisted(() => ({ confirmReceipt: vi.fn(), reportReceiptIssues: vi.fn(), receivingProducts: vi.fn(), suggestPrices: vi.fn() }));
 vi.mock("@/lib/pharmacy-service", () => ({ WholesaleService: api }));
+vi.mock("@/lib/order-receiving-price.functions", () => ({ suggestOrderReceivingPrices: api.suggestPrices }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'actor' } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const order = {
@@ -92,4 +93,22 @@ it('loads exact existing details and requires a selling price for a new inventor
   fireEvent.change(screen.getByLabelText('Selling price for First medicine'), { target: { value: '480' } });
   fireEvent.click(submit);
   await waitFor(() => expect(api.confirmReceipt).toHaveBeenCalledWith('order', [{ item_id: 'item-a', condition: 'good', selling_price: 480 }, { item_id: 'item-b', condition: 'good' }], ''));
+});
+
+it('requires the pharmacy to review an AI price suggestion before receiving new stock', async () => {
+  api.receivingProducts.mockResolvedValue([
+    { item_id: 'item-a', product_id: null, name: 'First medicine', generic_name: 'Amoxicillin', strength: '250mg', dosage_form: 'Tablet', unit: 'tablet', packaging: 'Box', selling_price: null, is_new: true, can_set_price: true },
+    { item_id: 'item-b', product_id: 'existing', name: 'Second medicine', generic_name: 'Existing generic', strength: '500mg', dosage_form: 'Tablet', unit: 'tablet', packaging: 'Strip', selling_price: 200, is_new: false, can_set_price: true },
+  ]);
+  api.suggestPrices.mockResolvedValue({ suggestions: [{ item_id: 'item-a', selling_price: 375, markup_percent: 25, reason: 'Based on comparable pharmacy margins.' }], error: null });
+  renderReview(<OrderReceiptReview order={order} onClose={vi.fn()} onDone={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Suggest selling prices with AI' }));
+  expect(await screen.findByText(/AI suggestion · TZS 375/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Selling price for First medicine')).toHaveValue(null);
+  fireEvent.click(screen.getByRole('button', { name: 'Use suggested price' }));
+  expect(screen.getByLabelText('Selling price for First medicine')).toHaveValue(375);
+  fireEvent.change(screen.getByLabelText('Condition of First medicine'), { target: { value: 'good' } });
+  fireEvent.change(screen.getByLabelText('Condition of Second medicine'), { target: { value: 'good' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm all products & add stock' }));
+  await waitFor(() => expect(api.confirmReceipt).toHaveBeenCalledWith('order', [{ item_id: 'item-a', condition: 'good', selling_price: 375 }, { item_id: 'item-b', condition: 'good' }], ''));
 });

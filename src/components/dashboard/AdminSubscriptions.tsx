@@ -365,6 +365,7 @@ function SubscriptionRow({
       await Promise.all(
         [
           ["admin-registrations"],
+          ["admin-business-registry"],
           ["my-business"],
           ["workspaces"],
           ["pharmacies"],

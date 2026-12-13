@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { detectPublicProductImages } from "@/lib/public-product-images.functions";
 import {
+  DEFAULT_PRODUCT_PHOTO,
   publicImageQueryKey,
   type ImageIdentity,
   type PublicProductImage,
@@ -103,7 +104,7 @@ export function ProductImage({
       title={isDefault ? "No product photo" : undefined}
     >
       {<img
-        src={image || "/images/default-medicine.jpg"}
+        src={image || DEFAULT_PRODUCT_PHOTO}
         alt={isDefault ? `Default product image for ${product.name}` : product.name}
         className="w-full h-full object-contain"
         loading="lazy"

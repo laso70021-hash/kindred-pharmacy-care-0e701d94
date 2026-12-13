@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { usePosSound } from "@/hooks/usePosSound";
@@ -12,15 +12,32 @@ import {
 import type { Workspace } from "@/lib/pharmacy-types";
 import { formatNumber } from "@/lib/utils";
 import { PosWorkstation } from "./PosWorkstation";
+import { PosCategories } from "./PosCategories";
+import { productCategoryLabel } from "@/lib/product-categories";
+import "./supplier-sales.css";
+import "./till.css";
+import { PosProductCard } from "./PosProductCard";
+import { PosEmptyCatalogue } from "./PosEmptyCatalogue";
+import { PosProductPhoto } from "./PosProductPhoto";
+import { CartQuantityInput } from "./CartQuantityInput";
+import { VirtualProductGrid } from "./VirtualProductGrid";
 import { Empty, Field, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
-export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: string) => void }) {
+export function NewWholesalePos({
+  ws,
+  onOrder,
+  onOpenCatalogue,
+}: {
+  ws: Workspace;
+  onOrder: (id: string) => void;
+  onOpenCatalogue?: (() => void) | undefined;
+}) {
   const scope = useInventoryScope(ws, true, false),
     { user } = useAuth(),
     sound = usePosSound(),
     qc = useQueryClient();
   const [cart, setCart] = useState<SupplierCartLine[]>([]),
     [customer, setCustomer] = useState(""),
-    [search, setSearch] = useState(""),
+    [category, setCategory] = useState(""),
     [method, setMethod] = useState("cash"),
     [reference, setReference] = useState(""),
     [counter, setCounter] = useState(false),
@@ -28,6 +45,7 @@ export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: 
     [error, setError] = useState(""),
     [saved, setSaved] = useState<string>();
   const request = useRef<{ key: string; payload: SupplierSalePayload } | undefined>(undefined);
+  const browser = useRef<HTMLElement>(null);
   const [pane, setPane] = useState<"products" | "cart">("products");
   const catalog = useQuery({
     queryKey: ["supplier-pos-catalog", ws.id, user?.id, scope.branch, ws.access?.revision],
@@ -41,12 +59,21 @@ export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: 
     enabled: scope.ready && !!scope.branch,
     retry: false,
   });
+  const { registerBranchGuard } = scope;
   useEffect(
-    () => scope.registerBranchGuard(() => !cart.length && !busy && !request.current),
-    [scope.registerBranchGuard, cart.length, busy],
+    () => registerBranchGuard(() => !cart.length && !busy && !request.current),
+    [registerBranchGuard, cart.length, busy],
+  );
+  const stock = useMemo(() => (catalog.data ?? []).filter((p) => p.available > 0), [catalog.data]);
+  const available = useMemo(
+    () => (category ? stock.filter((p) => productCategoryLabel(p.category) === category) : stock),
+    [stock, category],
   );
   const chosen = customers.data?.find((c) => c.id === customer),
-    totals = supplierSaleTotals(cart, catalog.data ?? [], "wholesale", 0);
+    totals = useMemo(
+      () => supplierSaleTotals(cart, catalog.data ?? [], "wholesale", 0),
+      [cart, catalog.data],
+    );
   const add = (id: string) => {
     if (request.current) return;
     const p = catalog.data?.find((p) => p.id === id);
@@ -105,16 +132,20 @@ export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: 
         ].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       );
     } catch (e) {
-      const rejected=/^(P0001|42501|22|23|PST)/.test(String((e as {code?:string})?.code??''));
-      if(rejected)request.current=undefined;
-      setError(`${errorText(e)}${rejected?'':' Retry the same checkout to confirm its result.'}`);
+      const rejected = /^(P0001|42501|22|23|PST)/.test(
+        String((e as { code?: string })?.code ?? ""),
+      );
+      if (rejected) request.current = undefined;
+      setError(
+        `${errorText(e)}${rejected ? "" : " Retry the same checkout to confirm its result."}`,
+      );
       void sound.play("error");
     } finally {
       setBusy(false);
     }
   };
   return (
-    <PosWorkstation className="supplier-sale-workstation">
+    <PosWorkstation className="supplier-sale-workstation till-wholesale">
       <div className="pos-workstation-toolbar supplier-sale-panes">
         <button
           className={pane === "products" ? primaryBtn : ghostBtn}
@@ -127,48 +158,45 @@ export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: 
         </button>
       </div>
       <div className={`pos-workstation-body supplier-sale-body supplier-pane-${pane}`}>
-        <section className="pos-product-browser space-y-3 p-2">
-          <Field label="Search wholesale products">
-            <input
-              className={inputCls}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </Field>
-          {catalog.isError || customers.isError ? (
-            <p role="alert">{errorText(catalog.error ?? customers.error)}</p>
-          ) : catalog.isPending ? (
-            <Empty>Loading wholesale stock…</Empty>
-          ) : (
-            (catalog.data ?? [])
-              .filter(
-                (p) =>
-                  p.available > 0 &&
-                  `${p.name} ${p.sku ?? ""} ${p.generic_name ?? ""}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              )
-              .map((p) => (
-                <button
-                  className="w-full p-3 bg-white rounded-xl border text-left flex justify-between gap-3"
-                  key={p.id}
-                  disabled={busy || !!request.current}
-                  onClick={() => add(p.id)}
-                >
-                  <span>
-                    <strong>{p.name}</strong>
-                    <small className="block">
-                      Available: {p.available} · FEFO: {p.batches[0]?.expiry ?? "—"}
-                    </small>
-                  </span>
-                  <b>
-                    TZS {formatNumber(p.wholesale_price)}
-                    <small className="block">+ Add</small>
-                  </b>
-                </button>
-              ))
-          )}
-        </section>
+        <div className="till-catalogue">
+          <PosCategories products={stock} selected={category} onSelect={setCategory} />
+          <section
+            ref={browser}
+            className="pos-product-browser"
+            aria-label="Browse wholesale products"
+            tabIndex={0}
+          >
+            {catalog.isError || customers.isError ? (
+              <p role="alert">{errorText(catalog.error ?? customers.error)}</p>
+            ) : catalog.isPending ? (
+              <Empty>Loading wholesale stock…</Empty>
+            ) : !stock.length ? (
+              <PosEmptyCatalogue wholesale onOpen={onOpenCatalogue} />
+            ) : !available.length ? (
+              <Empty>No matching wholesale products.</Empty>
+            ) : (
+              <VirtualProductGrid
+                key={JSON.stringify([scope.branch, category])}
+                items={available}
+                scrollElement={browser}
+                renderItem={(p) => (
+                  <PosProductCard
+                    key={p.id}
+                    product={p}
+                    price={p.wholesale_price}
+                    stock={p.available}
+                    disabled={busy || !!request.current}
+                    onAdd={() => add(p.id)}
+                    badges={
+                      p.prescription_required && <span className="bd-pill bd-pill-blue">Rx</span>
+                    }
+                    expiry={p.batches[0]?.expiry ? `FEFO · ${p.batches[0].expiry}` : ""}
+                  />
+                )}
+              />
+            )}
+          </section>
+        </div>
         <aside className="pos-checkout bg-white rounded-2xl border">
           <h2 className="pos-checkout-heading p-4 font-bold border-b">New wholesale order</h2>
           <div className="pos-checkout-scroll p-4 space-y-3">
@@ -206,26 +234,23 @@ export function NewWholesalePos({ ws, onOrder }: { ws: Workspace; onOrder: (id: 
                 {cart.map((l) => {
                   const p = catalog.data?.find((p) => p.id === l.product_id);
                   return (
-                    <li key={l.product_id} className="py-2">
-                      <b>{p?.name}</b>
+                    <li key={l.product_id} className="py-2 text-xs">
+                      <div className="flex items-center gap-2 mb-1">
+                        {p && <PosProductPhoto product={p} />}
+                        <b>
+                          {p?.name} {p?.strength}
+                        </b>
+                      </div>
                       <div className="flex gap-2 items-center">
-                        <input
+                        <CartQuantityInput
                           className={`${inputCls} max-w-24`}
-                          aria-label={`Quantity ${p?.name}`}
-                          type="number"
-                          min={1}
-                          max={p?.available ?? 0}
-                          step={1}
-                          value={l.quantity || ""}
-                          onChange={(e) =>
+                          label={`Quantity ${p?.name ?? l.product_id}`}
+                          available={p?.available ?? 0}
+                          value={l.quantity}
+                          onChange={(quantity) =>
                             setCart((old) =>
                               old.map((i) =>
-                                i.product_id === l.product_id
-                                  ? {
-                                      ...i,
-                                      quantity: Math.min(p?.available ?? 0, Number(e.target.value)),
-                                    }
-                                  : i,
+                                i.product_id === l.product_id ? { ...i, quantity } : i,
                               ),
                             )
                           }

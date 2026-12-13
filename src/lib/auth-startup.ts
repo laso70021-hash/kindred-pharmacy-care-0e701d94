@@ -5,7 +5,7 @@ export async function authStartupRead<T>(read: PromiseLike<T>, milliseconds = 25
     return await Promise.race([
       Promise.resolve(read),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(timeoutMessage)), milliseconds);
+        timer = setTimeout(() => reject(Object.assign(new Error(timeoutMessage), { name: "TimeoutError" })), milliseconds);
       }),
     ]);
   } finally { clearTimeout(timer); }

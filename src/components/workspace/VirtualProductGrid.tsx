@@ -10,31 +10,31 @@ export function VirtualProductGrid<T>({
   scrollElement: RefObject<HTMLElement | null>;
   renderItem: (item: T) => ReactNode;
 }) {
-  const columns = () =>
-    typeof window === "undefined"
-      ? 3
-      : window.innerWidth >= 1280
-        ? 4
-        : window.innerWidth >= 640
-          ? 3
-          : 2;
-  const [cols, setCols] = useState(columns);
+  const [cols, setCols] = useState(3);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (scrollElement.current) scrollElement.current.scrollTop = 0;
     setReady(true);
   }, [scrollElement]);
   useEffect(() => {
-    const resize = () => setCols(columns());
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+    const el = scrollElement.current;
+    if (!el) return;
+    const resize = () => {
+      const width = el.clientWidth;
+      if (width) setCols(width >= 660 ? 4 : width >= 480 ? 3 : 2);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollElement]);
+  const gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
   const virtual = useVirtualizer({
     enabled: ready && items.length > 80,
     count: Math.ceil(items.length / cols),
     getScrollElement: () => scrollElement.current,
-    estimateSize: () => 164,
-    measureElement: (element) => element.getBoundingClientRect().height || 164,
+    estimateSize: () => 230,
+    measureElement: (element) => element.getBoundingClientRect().height || 230,
     overscan: 2,
     initialRect: { width: 800, height: 500 },
   });
@@ -43,7 +43,7 @@ export function VirtualProductGrid<T>({
   }, [cols, virtual]);
   if (items.length <= 80)
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+      <div className="grid gap-3" style={{ gridTemplateColumns }}>
         {items.map(renderItem)}
       </div>
     );
@@ -54,8 +54,9 @@ export function VirtualProductGrid<T>({
           key={row.key}
           data-index={row.index}
           ref={virtual.measureElement}
-          className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5"
+          className="grid gap-3"
           style={{
+            gridTemplateColumns,
             position: "absolute",
             top: 0,
             left: 0,

@@ -25,7 +25,7 @@ try {
       if (process.argv.includes("--candidate"))
         await tx
           .unsafe(
-            await readFile("cloudhike/migrations/0091_external_delivery_statuses.sql", "utf8"),
+            await readFile("cloudhike/migrations/0148_wholesale_carrier_order_timeline.sql", "utf8"),
           )
           .simple();
       await tx.unsafe(await readFile("cloudhike/tests/external-carriers.sql", "utf8")).simple();
@@ -35,7 +35,7 @@ try {
     if (e !== rollback) throw e;
   }
   console.log(
-    "PASS external carriers, tracking edits and duplicate/stale rejection, audited status corrections, receipt locks, permissions, buyer status sync, stock invariance and tracking privacy; fixtures rolled back",
+    "PASS external carriers, customer and supplier transport history, duplicate/stale rejection, audited status corrections, receipt locks, permissions, buyer status sync, stock invariance and tracking privacy; fixtures rolled back",
   );
 } catch (e) {
   console.error({ code: e.code, message: e.message, where: e.where });

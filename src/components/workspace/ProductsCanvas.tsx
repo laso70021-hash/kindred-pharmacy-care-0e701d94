@@ -1,3 +1,4 @@
+import { productCategoryLabel } from "@/lib/product-categories";
 import { useProductSelection } from "@/hooks/useProductSelection";
 import { ProductBulkActions } from "./ProductBulkActions";
 import { ProductImage } from "@/components/common/ProductImage";
@@ -103,7 +104,7 @@ export function ProductsCanvas({
   );
   const k = canvasKpis(products, bBatches);
   const categories = useMemo(
-    () => [...new Set(products.map((p) => p.category).filter(Boolean) as string[])].sort(),
+    () => [...new Set(products.map((p) => productCategoryLabel(p.category)))].sort(),
     [products],
   );
   const now = new Date();
@@ -114,7 +115,7 @@ export function ProductsCanvas({
 
   const rows = useMemo(() => {
     let r = canvasRows(products, bBatches, filter);
-    if (category) r = r.filter((x) => x.product.category === category);
+    if (category) r = r.filter((x) => productCategoryLabel(x.product.category) === category);
     r = r.filter((x) =>
       `${x.product.name} ${x.product.generic_name} ${x.product.sku} ${x.product.barcode ?? ""} ${x.batch?.batch_number ?? ""}`
         .toLowerCase()
@@ -722,7 +723,7 @@ export function ProductsCanvas({
               </div>
               <div>
                 <div className="text-xs text-slate-500">Category</div>
-                <div className="font-bold">{viewing.product.category || "—"}</div>
+                <div className="font-bold">{productCategoryLabel(viewing.product.category)}</div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Buying price</div>

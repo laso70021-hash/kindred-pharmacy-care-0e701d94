@@ -19,6 +19,7 @@ export interface SupplierCustomer {
   overdue: number;
 }
 export interface SupplierSaleProduct {
+  category?: string | null;
   id: string;
   name: string;
   image_src?: string | null;
@@ -122,7 +123,7 @@ export function supplierSaleTotals(
   return { subtotal: money(subtotal), tax, total: money(subtotal - discount + tax) };
 }
 export function supplierInvoiceBalance(sale: Pick<SupplierSale, "paid" | "invoice" | "credited">) {
- return Math.max(0, money(sale.invoice.total-sale.paid-(sale.credited??0)));
+  return Math.max(0, money(sale.invoice.total - sale.paid - (sale.credited ?? 0)));
 }
 export function supplierPaymentStatus(sale: Pick<SupplierSale, "paid" | "invoice" | "credited">) {
   return supplierInvoiceBalance(sale) <= 0

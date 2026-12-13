@@ -44,7 +44,7 @@ export function SupplierPosTab({
     sounds = usePosSound(),
     qc = useQueryClient();
   const { user } = useAuth(),
-    shift = useShiftState(ws.id, user?.id ?? "", ws.active_branch_id ?? null),
+    shift = useShiftState(ws.id, user?.id ?? "", ws.active_branch_id ?? null, "status"),
     orders = useSupplierPosOrders(ws);
   const incoming = (orders.data ?? []).filter((o) => isIncomingPosOrder(o) && !confirmed.has(o.id));
   const order = orders.data?.find((o) => o.id === selected);
@@ -60,7 +60,7 @@ export function SupplierPosTab({
       setSelected(undefined);
       setMode("retail");
     }
-  }, [order?.id, order?.status]);
+  }, [order]);
   const canConfirm =
     ["procurement.manage", "finance.reconcile", "sales.payments", "sales.pos"].every((p) =>
       hasPermission(ws, p, null, true),
@@ -193,8 +193,16 @@ export function SupplierPosTab({
             <p>
               Payment: {order.payment_method} · {order.payment_reference || "Not submitted"}
             </p>
-            {order.status === 'quoted' && <p className="text-xs text-amber-800">Quote sent. Customer acceptance and payment submission are still pending.</p>}
-            {order.status === 'quote_requested' && <p className="text-xs text-amber-800">A quotation must be sent from Sales Orders before this order can proceed to payment.</p>}
+            {order.status === "quoted" && (
+              <p className="text-xs text-amber-800">
+                Quote sent. Customer acceptance and payment submission are still pending.
+              </p>
+            )}
+            {order.status === "quote_requested" && (
+              <p className="text-xs text-amber-800">
+                A quotation must be sent from Sales Orders before this order can proceed to payment.
+              </p>
+            )}
             <button className={ghostBtn} disabled={busy} onClick={() => onReview(order.id)}>
               Full order & payment proof in Sales Orders
             </button>
@@ -227,84 +235,97 @@ export function SupplierPosTab({
       </footer>
     </section>
   );
+  const modeControls = (
+    <div className="till-modes flex flex-wrap gap-2">
+      <button
+        aria-pressed={mode === "retail"}
+        className={mode === "retail" ? primaryBtn : ghostBtn}
+        disabled={busy}
+        onClick={() => {
+          setMode("retail");
+          setQueueOpen(false);
+        }}
+      >
+        Retail till
+      </button>
+      {(incoming.length > 0 || mode === "orders") && (
+        <button
+          className={queueOpen ? primaryBtn : ghostBtn}
+          disabled={busy || !supplierPosOrderAccess(ws)}
+          aria-expanded={queueOpen}
+          aria-pressed={mode === "orders" || queueOpen}
+          onClick={() => setQueueOpen((v) => !v)}
+        >
+          Incoming wholesale orders ({incoming.length})
+        </button>
+      )}
+      <button
+        aria-pressed={mode === "new"}
+        className={mode === "new" ? primaryBtn : ghostBtn}
+        disabled={busy || !canCreateWholesale}
+        title={
+          !canCreateWholesale
+            ? "Requires permission to create wholesale orders and record payments."
+            : undefined
+        }
+        onClick={() => {
+          setMode("new");
+          setQueueOpen(false);
+        }}
+      >
+        New wholesale order
+      </button>
+      {queueOpen && (
+        <aside
+          aria-label="Incoming wholesale orders"
+          className="absolute top-full left-0 mt-2 z-30 bg-white shadow-xl rounded-xl border p-3 max-h-[50vh] overflow-auto w-full max-w-lg space-y-2"
+        >
+          {orders.isError ? (
+            <p role="alert">{errorText(orders.error)}</p>
+          ) : incoming.length ? (
+            incoming.map((o) => (
+              <button
+                className="w-full rounded-xl border p-3 text-left text-xs"
+                key={o.id}
+                onClick={() => open(o)}
+              >
+                <strong>
+                  {o.order_number} · {o.buyer_name}
+                </strong>
+                <p>
+                  {o.delivery_address || o.buyer_location || o.branch_name} ·{" "}
+                  {ORDER_STATUS_LABEL[o.status]}
+                </p>
+                <p>{o.items.map((i) => `${i.quantity} × ${i.product_name}`).join(", ")}</p>
+              </button>
+            ))
+          ) : (
+            <Empty>No orders awaiting checkout.</Empty>
+          )}
+        </aside>
+      )}
+    </div>
+  );
   return (
     <div className="space-y-3">
-      <div className="relative flex flex-wrap gap-2">
-        <button
-          className={mode === "retail" ? primaryBtn : ghostBtn}
-          disabled={busy}
-          onClick={() => {
-            setMode("retail");
-            setQueueOpen(false);
-          }}
-        >
-          Retail till
-        </button>
-        {(incoming.length > 0 || mode === "orders") && (
-          <button
-            className={queueOpen ? primaryBtn : ghostBtn}
-            disabled={busy || !supplierPosOrderAccess(ws)}
-            aria-expanded={queueOpen}
-            onClick={() => setQueueOpen((v) => !v)}
-          >
-            Incoming wholesale orders ({incoming.length})
-          </button>
-        )}
-        <button
-          className={mode === "new" ? primaryBtn : ghostBtn}
-          disabled={busy || !canCreateWholesale}
-          title={
-            !canCreateWholesale
-              ? "Requires permission to create wholesale orders and record payments."
-              : undefined
-          }
-          onClick={() => {
-            setMode("new");
-            setQueueOpen(false);
-          }}
-        >
-          New wholesale order
-        </button>
-        {queueOpen && (
-          <aside
-            aria-label="Incoming wholesale orders"
-            className="absolute top-full left-0 mt-2 z-30 bg-white shadow-xl rounded-xl border p-3 max-h-[50vh] overflow-auto w-full max-w-lg space-y-2"
-          >
-            {orders.isError ? (
-              <p role="alert">{errorText(orders.error)}</p>
-            ) : incoming.length ? (
-              incoming.map((o) => (
-                <button
-                  className="w-full rounded-xl border p-3 text-left text-xs"
-                  key={o.id}
-                  onClick={() => open(o)}
-                >
-                  <strong>
-                    {o.order_number} · {o.buyer_name}
-                  </strong>
-                  <p>
-                    {o.delivery_address || o.buyer_location || o.branch_name} ·{" "}
-                    {ORDER_STATUS_LABEL[o.status]}
-                  </p>
-                  <p>{o.items.map((i) => `${i.quantity} × ${i.product_name}`).join(", ")}</p>
-                </button>
-              ))
-            ) : (
-              <Empty>No orders awaiting checkout.</Empty>
-            )}
-          </aside>
-        )}
-      </div>
+      {mode === "new" && <div className="relative">{modeControls}</div>}
       <div hidden={mode === "new"}>
         <PosTab
           ws={ws}
           onNavigate={onNavigate}
+          modeControls={mode === "new" ? undefined : modeControls}
           checkoutOverride={mode === "orders" ? checkout : undefined}
         />
       </div>
       {mode === "new" && canCreateWholesale && (
         <Suspense fallback={<Empty>Loading wholesale checkout…</Empty>}>
-          <NewWholesalePos ws={ws} onOrder={onReview} />
+          <NewWholesalePos
+            ws={ws}
+            onOrder={onReview}
+            onOpenCatalogue={
+              hasPermission(ws, "inventory.view") ? () => onNavigate("inventory") : undefined
+            }
+          />
         </Suspense>
       )}
     </div>

@@ -32,7 +32,7 @@ export type CloudQuery = {
   count?: boolean;
   head?: boolean;
   or?: { column: string; op: string; value: unknown }[];
-  kind: "table" | "rpc";
+  kind: "table" | "rpc" | "workspace";
   table?: string;
   name?: string;
   args?: Record<string, unknown>;
@@ -122,6 +122,47 @@ export async function executeCloudQuery(
     }
     await tx`SELECT set_config('request.jwt.claim.sub',${actor.id},true),set_config('request.jwt.claim.role',${trustedService ? "service_role" : "authenticated"},true),set_config('request.jwt.claims',${JSON.stringify({ sub: actor.id, role: trustedService ? "service_role" : "authenticated", email: actor.email })},true),set_config('afyadawa.rpc_definer',${trustedService ? "on" : "off"},true)`;
     const metadata = await sourceMetadata(db, tx);
+    if (input.kind === "workspace") {
+      const id = input.args?.["id"];
+      const host = input.args?.["host"] ?? null;
+      if (trustedService || typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id) ||
+          (host !== null && typeof host !== "string")) throw new Error("Invalid workspace request");
+      for (const table of ["pharmacies", "pharmacy_memberships", "subscription_plans"])
+        assertAuthenticatedTableGrant(metadata, table, "SELECT");
+      for (const fn of ["is_platform_admin()", "business_access_snapshot(uuid)", "enterprise_configuration(uuid)"])
+        assertAuthenticatedRpcGrant(metadata, fn);
+      // One session check and one snapshot for the switcher, memberships and selected
+      // business. Use the authenticated actor and the normal row policies throughout.
+      const [snapshot] = await tx`
+        WITH viewer AS MATERIALIZED (
+          SELECT auth.uid() AS uid, public.is_platform_admin() AS admin,
+                 ${id}::uuid AS requested, ${host}::text AS host
+        ), memberships AS MATERIALIZED (
+          SELECT m.pharmacy_id, m.role, m.branch_id, m.branch_ids
+          FROM public.pharmacy_memberships m CROSS JOIN viewer v
+          WHERE m.user_id=v.uid AND m.is_active IS NOT FALSE
+            AND m.employment_status IS DISTINCT FROM 'inactive' AND NOT v.admin
+        ), directory AS MATERIALIZED (
+          SELECT p.id,p.name,p.business_subdomain,p.business_type,p.owner_id,p.city,p.status,
+                 p.trial_ends_at,p.subscription_ends_at,p.created_at,
+                 jsonb_build_object('account_type',p.settings->'account_type',
+                   'business_category',p.settings->'business_category') AS settings,
+                 jsonb_build_object('name',s.name,'slug',s.slug,'max_branches',s.max_branches,
+                   'max_employees',s.max_employees) AS subscription_plans
+          FROM public.pharmacies p LEFT JOIN public.subscription_plans s ON s.id=p.plan_id
+          CROSS JOIN viewer v
+          WHERE (v.host IS NULL OR p.business_subdomain=v.host)
+            AND (p.owner_id=v.uid OR (v.admin AND p.id=v.requested)
+                 OR p.id IN (SELECT pharmacy_id FROM memberships))
+        )
+        SELECT v.uid, v.admin,
+          (SELECT coalesce(jsonb_agg(d ORDER BY d.created_at),'[]') FROM directory d) AS businesses,
+          (SELECT coalesce(jsonb_agg(m),'[]') FROM memberships m) AS memberships,
+          CASE WHEN target.id IS NOT NULL THEN public.business_access_snapshot(target.id) END AS access,
+          CASE WHEN target.id IS NOT NULL THEN public.enterprise_configuration(target.id) END AS enterprise
+        FROM viewer v LEFT JOIN directory target ON target.id=v.requested`;
+      return { data: snapshot, error: null };
+    }
     const params: unknown[] = [];
     const parameter = (v: unknown) => {
       params.push(v);
@@ -275,10 +316,10 @@ export async function executeCloudQuery(
             all = true;
             continue;
           }
-          const relation = /^([a-z_][a-z0-9_]*)(?:!([a-z_][a-z0-9_]*))?\((.*)\)$/i.exec(token);
+          const relation = /^(?:([a-z_][a-z0-9_]*):)?([a-z_][a-z0-9_]*)(?:!([a-z_][a-z0-9_]*))?\((.*)\)$/i.exec(token);
           if (relation) {
-            const target = relation[1]!,
-              hint = relation[2] === "inner" ? undefined : relation[2];
+            const target = relation[2]!,
+              hint = relation[3] === "inner" ? undefined : relation[3];
             const r = relationship(table, target, hint),
               forward = r.sourceTable === table,
               child = "t" + ++alias;
@@ -287,15 +328,15 @@ export async function executeCloudQuery(
             const condition = from
               .map((c, i) => parent + "." + ident(c) + "=" + child + "." + ident(to[i]!))
               .join(" AND ");
-            const value = projection(target, relation[3]!, child, depth + 1);
-            if (relation[2] === "inner") {
+            const value = projection(target, relation[4]!, child, depth + 1);
+            if (relation[3] === "inner") {
               if (depth !== 0) throw new Error("Nested inner relation is not supported");
               innerRequired.push(
                 `EXISTS (SELECT 1 FROM public.${ident(target)} ${child} WHERE ${condition})`,
               );
             }
             fields.push(
-              literal(target),
+              literal(relation[1] ?? target),
               forward
                 ? `(SELECT ${value} FROM public.${ident(target)} ${child} WHERE ${condition} LIMIT 1)`
                 : `(SELECT coalesce(jsonb_agg(${value}),'[]') FROM public.${ident(target)} ${child} WHERE ${condition})`,

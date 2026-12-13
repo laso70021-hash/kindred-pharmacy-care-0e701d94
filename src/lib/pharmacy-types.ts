@@ -449,6 +449,7 @@ export interface WsSale {
 
 export interface WsExpense {
   id: string;
+  payment_method?: string | null;
   category: string;
   amount: number;
   description: string;

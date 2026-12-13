@@ -572,32 +572,6 @@ export function SupplierPayments({ ws }: { ws: Workspace }) {
   };
   return (
     <div className="space-y-4">
-      <Header
-        title="Payments"
-        sub="Payment proofs from pharmacies; confirming the order on Purchase Orders verifies the payment."
-        right={
-          <button
-            className={primaryBtn}
-            onClick={() =>
-              csv("payment-ledger.csv", [
-                ["Order", "Pharmacy", "Amount", "Method", "Reference", "Submitted", "Status"],
-                ...rows.map((o) => [
-                  o.order_number,
-                  o.buyer_name,
-                  o.total_amount,
-                  o.payment_method,
-                  o.payment_reference ?? "",
-                  o.created_at,
-                  ORDER_STATUS_LABEL[o.status] ?? o.status,
-                ]),
-              ])
-            }
-          >
-            <Download className="w-4 h-4" />
-            Export Ledger
-          </button>
-        }
-      />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi
           label={canReadManual ? "Total recorded collections" : "Verified order proofs"}
@@ -663,6 +637,26 @@ export function SupplierPayments({ ws }: { ws: Workspace }) {
           }}
         >
           Reset
+        </button>
+        <button
+          className={`${primaryBtn} ml-auto`}
+          onClick={() =>
+            csv("payment-ledger.csv", [
+              ["Order", "Pharmacy", "Amount", "Method", "Reference", "Submitted", "Status"],
+              ...rows.map((o) => [
+                o.order_number,
+                o.buyer_name,
+                o.total_amount,
+                o.payment_method,
+                o.payment_reference ?? "",
+                o.created_at,
+                ORDER_STATUS_LABEL[o.status] ?? o.status,
+              ]),
+            ])
+          }
+        >
+          <Download className="w-4 h-4" />
+          Export Ledger
         </button>
       </div>
       <div className={`${cardCls} overflow-x-auto`}>

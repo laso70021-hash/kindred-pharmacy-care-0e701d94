@@ -85,6 +85,7 @@ function mount(side: "supplier" | "buyer") {
         ws={
           {
             id: side,
+            name: side === "supplier" ? "Chosen supplier" : "Paman Pharmacy",
             role: "owner",
             business_type: side === "supplier" ? "supplier" : "pharmacy",
             status: "active",
@@ -95,10 +96,48 @@ function mount(side: "supplier" | "buyer") {
   );
   return client;
 }
+it("shows supplier order filters without a duplicate heading or introduction", async () => {
+  mount("buyer");
+  expect(await screen.findByRole("searchbox", { name: "Search supplier orders" })).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Status" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "My supplier orders" })).toBeNull();
+  expect(screen.queryByText(/Track each order to your door/)).toBeNull();
+});
+it("keeps pharmacy requests new until processed and separates completed from delivered orders", async () => {
+  api.orders.mockImplementation(async () => [
+    current,
+    { ...base, id: "proof", order_number: "PAY", status: "payment_submitted" },
+    { ...base, id: "sent", order_number: "SENT", status: "delivered" },
+    { ...base, id: "done", order_number: "DONE", status: "completed" },
+    { ...base, id: "cancelled", order_number: "STOP", status: "cancelled" },
+    { ...base, id: "outbound", order_number: "OUT", order_origin: "supplier" },
+  ]);
+  const client = mount("supplier");
+  fireEvent.click(await screen.findByRole("button", { name: "New orders 2" }));
+  expect(screen.getByText(/Chosen supplier · New orders/)).toBeVisible();
+  expect(screen.getByText("PAY")).toBeVisible();
+  expect(screen.queryByText("OUT")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "View order QR-TRACK" }));
+  fireEvent.click(screen.getByRole("button", { name: "‹ Back to customer orders" }));
+  expect(screen.getByRole("button", { name: "New orders 2" })).toBeVisible();
+  current = { ...current, status: "quoted" };
+  await client.invalidateQueries({ queryKey: ["wholesale"] });
+  expect(await screen.findByRole("button", { name: "New orders 1" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Fulfilled 1" }));
+  expect(screen.getByText("DONE")).toBeVisible();
+  expect(screen.queryByText("SENT")).toBeNull();
+});
+it("does not show an empty inbox when loading failed", async () => {
+  api.orders.mockRejectedValue(new Error("Failed to read orders"));
+  mount("supplier");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed to read orders");
+  expect(screen.queryByText("No customer orders yet.")).toBeNull();
+});
 it("opens the incoming supplier inbox and sends the chosen pharmacy a quote with prices and a note", async () => {
   mount("supplier");
   fireEvent.click(await screen.findByRole("button", { name: "View order QR-TRACK" }));
   expect(await screen.findByText("QR-TRACK · Paman Pharmacy")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send quote" })).toBeEnabled());
   fireEvent.change(screen.getByPlaceholderText("Note e.g. delivery time, validity"), {
     target: { value: "Delivery tomorrow" },
   });
@@ -132,6 +171,7 @@ it("allows the supplier to decline an incoming request with a pharmacy-facing re
   mount("supplier");
   fireEvent.click(await screen.findByRole("button", { name: "View order QR-TRACK" }));
   await screen.findByText("QR-TRACK · Paman Pharmacy");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled());
   fireEvent.change(screen.getByPlaceholderText("Note e.g. delivery time, validity"), {
     target: { value: "Item unavailable" },
   });

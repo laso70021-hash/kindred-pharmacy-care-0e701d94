@@ -83,7 +83,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-async function chooseCategory(name = "MEDICINES") {
+async function chooseCategory(name = "Pharmaceuticals") {
   fireEvent.click(screen.getByRole("combobox", { name: /Category/ }));
   fireEvent.change(screen.getByPlaceholderText("Search categories…"), { target: { value: name } });
   fireEvent.click(await screen.findByRole("option", { name }));
@@ -117,6 +117,13 @@ it("routes supplier product entry to the five-field form while pharmacy entry ke
     />,
   );
   expect(screen.getByLabelText("SKU")).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Cosmetics & Personal Care" })).toHaveValue(
+    "COSMETICS",
+  );
+  expect(screen.getByRole("option", { name: "Pharmaceuticals" })).toHaveValue("MEDICINES");
+  expect(screen.getByRole("option", { name: "Non-Pharmaceutical Products" })).toHaveValue(
+    "NON PHARMACEUTICALS",
+  );
   expect(screen.queryByRole("button", { name: "More options" })).not.toBeInTheDocument();
 });
 it("saves Stockable and Service choices with the selected category and automatic product code", async () => {

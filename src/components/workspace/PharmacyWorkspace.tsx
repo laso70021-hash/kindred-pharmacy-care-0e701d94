@@ -1,7 +1,8 @@
 import { usePosMode } from "@/hooks/usePosMode";
-import { enterpriseEnabled } from '@/lib/enterprise-elite';
-import { WorkspaceService } from '@/lib/pharmacy-service';
-const EnterpriseWorkspace = lazy(()=>import('./EnterpriseWorkspace').then(m=>({default:m.EnterpriseWorkspace})));
+import { enterpriseEnabled } from "@/lib/enterprise-elite";
+const EnterpriseWorkspace = lazy(() =>
+  import("./EnterpriseWorkspace").then((m) => ({ default: m.EnterpriseWorkspace })),
+);
 import { ModuleSkeleton } from "@/components/common/ModuleSkeleton";
 const PrescriptionCaptureLedger = lazy(() =>
   import("./PrescriptionCaptureLedger").then((m) => ({ default: m.PrescriptionCaptureLedger })),
@@ -19,10 +20,16 @@ const SupplierPurchasingTab = lazy(() =>
   import("./SupplierPurchasingTab").then((m) => ({ default: m.SupplierPurchasingTab })),
 );
 import type { ProcurementDraftLine } from "@/lib/procurement";
-import { BusinessBilling } from "@/components/account/BusinessBilling";
+const BusinessBilling = lazy(() =>
+  import("@/components/account/BusinessBilling").then((m) => ({ default: m.BusinessBilling })),
+);
 import { TrialCountdownBadge } from "./TrialCountdownBadge";
 import { useWorkspaceSubscription } from "@/hooks/useWorkspaceSubscription";
-import { WorkspaceSubscriptionCheckout } from "./WorkspaceSubscriptionCheckout";
+const WorkspaceSubscriptionCheckout = lazy(() =>
+  import("./WorkspaceSubscriptionCheckout").then((m) => ({
+    default: m.WorkspaceSubscriptionCheckout,
+  })),
+);
 import { WorkspaceAccessFrame } from "./WorkspaceAccessFrame";
 const BusinessSettings = lazy(() =>
   import("./BusinessSettings").then((m) => ({ default: m.BusinessSettings })),
@@ -47,6 +54,8 @@ const SupplierCustomersTab = lazy(() =>
   import("./SupplierCustomersTab").then((m) => ({ default: m.SupplierCustomersTab })),
 );
 const ImportsTab = lazy(() => import("./ImportsTab").then((m) => ({ default: m.ImportsTab })));
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ACCOUNT_TYPE_LABELS } from "@/lib/product-categories";
 import { BRAND } from "@/lib/brand";
 import { useAuth } from "@/hooks/useAuth";
 import { useIncomingSupplierOrders } from "@/hooks/useIncomingSupplierOrders";
@@ -63,6 +72,7 @@ import {
   Users2,
   Boxes,
   DollarSign,
+  ChevronDown,
   LogOut,
   AlertTriangle,
   ShoppingCart,
@@ -76,7 +86,7 @@ import {
   PanelLeftOpen,
   Expand,
   Minimize2,
-  Gem,
+  PackagePlus,
   UserRound,
 } from "lucide-react";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -90,13 +100,16 @@ import {
 } from "@/lib/workspace";
 import { STATUS_LABELS, expiryReminder } from "@/lib/billing";
 import { NotificationBell, type ExtraNotice } from "@/components/common/NotificationBell";
-import { ReportButton } from "./ReportButton";
+const ReportButton = lazy(() =>
+  import("./ReportButton").then((m) => ({ default: m.ReportButton })),
+);
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BrandingService, WholesaleService } from "@/lib/pharmacy-service";
 import { toast } from "sonner";
 import { presetRange, type DateRange } from "@/lib/date-range";
-import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
-import { OverviewTab } from "./OverviewTab";
+const DateRangeFilter = lazy(() =>
+  import("@/components/dashboard/DateRangeFilter").then((m) => ({ default: m.DateRangeFilter })),
+);
 const BranchesTab = lazy(() => import("./BranchesTab").then((m) => ({ default: m.BranchesTab })));
 const StaffTab = lazy(() => import("./StaffTab").then((m) => ({ default: m.StaffTab })));
 const InventoryTab = lazy(() =>
@@ -111,10 +124,11 @@ const SalesReturnsTab = lazy(() =>
   import("./SalesReturnsTab").then((m) => ({ default: m.SalesReturnsTab })),
 );
 const OrdersTab = lazy(() => import("./OrdersTab").then((m) => ({ default: m.OrdersTab })));
-const PosTab = lazy(() => import("./PosTab").then((m) => ({ default: m.PosTab })));
-const SupplierPosTab = lazy(() =>
-  import("./SupplierPosTab").then((m) => ({ default: m.SupplierPosTab })),
-);
+const loadRetailPos = () => import("./PosTab").then((m) => ({ default: m.PosTab }));
+const loadSupplierPos = () =>
+  import("./SupplierPosTab").then((m) => ({ default: m.SupplierPosTab }));
+const PosTab = lazy(loadRetailPos);
+const SupplierPosTab = lazy(loadSupplierPos);
 import { SupplierOrderArrival } from "./SupplierOrderArrival";
 const BusinessSalesTab = lazy(() =>
   import("./BusinessSalesTab").then((m) => ({ default: m.BusinessSalesTab })),
@@ -131,9 +145,10 @@ const DocumentsTab = lazy(() =>
 const StockAlertsTab = lazy(() =>
   import("./StockAlertsTab").then((m) => ({ default: m.StockAlertsTab })),
 );
-import { RoleHome } from "./RoleHome";
 const CovloTab = lazy(() => import("./CovloTab").then((m) => ({ default: m.CovloTab })));
 import { SupplierOrderLive } from "@/hooks/useSupplierOrderPush";
+import { useWorkspaceOrders } from "@/hooks/useSupplierPosOrders";
+import { salesOrderStage } from "@/lib/sales-order-status";
 const MarketDemandTab = lazy(() =>
   import("./MarketDemandTab").then((m) => ({ default: m.MarketDemandTab })),
 );
@@ -213,22 +228,33 @@ export function PharmacyWorkspace({
   onSignOut: () => void;
 }) {
   realWs = useWorkspaceSubscription(realWs);
-  const enterpriseQuery=useQuery({queryKey:['enterprise-configuration',realWs.id],queryFn:()=>WorkspaceService.enterprise(realWs.id),refetchInterval:30000,retry:false});
-  const enterprise=enterpriseQuery.data===undefined?(realWs.enterprise??null):enterpriseQuery.data;
-  const enterpriseActive=enterprise?.active&&(!enterprise.ends_at||Date.parse(enterprise.ends_at)>Date.now());
-  realWs={...realWs,enterprise,limits:enterpriseActive?{max_branches:enterprise.max_branches??realWs.limits.max_branches,max_employees:enterprise.max_employees??realWs.limits.max_employees}:realWs.limits};
+  // The active workspace query already refreshes this configuration with its access snapshot.
+  const enterprise = realWs.enterprise ?? null;
+  const enterpriseActive =
+    enterprise?.active && (!enterprise.ends_at || Date.parse(enterprise.ends_at) > Date.now());
+  realWs = {
+    ...realWs,
+    enterprise,
+    limits: enterpriseActive
+      ? {
+          max_branches: enterprise.max_branches ?? realWs.limits.max_branches,
+          max_employees: enterprise.max_employees ?? realWs.limits.max_employees,
+        }
+      : realWs.limits,
+  };
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState<"desktop" | "mobile" | false>(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
   const [tab, setTabRaw] = useState(workspaceStartTab);
   const posMode = usePosMode(tab);
   const [posOrder, setPosOrder] = useState<{ id: string; version: number }>();
   const purchasingNavigationGuard = useRef<null | (() => boolean)>(null);
+  const canLeavePage = () => purchasingNavigationGuard.current?.() ?? true;
   const { data: previewProfiles = [] } = useQuery({
     queryKey: ["access-profiles", realWs.id],
     queryFn: () => AccessService.profiles(realWs.id),
-    enabled: realWs.role === "owner" || realWs.role === "admin",
+    enabled: (realWs.role === "owner" || realWs.role === "admin") && Boolean(profileOpen || viewAs),
   });
   const previewProfile = previewProfiles.find((p) => p.is_default && p.legacy_role === viewAs);
   const selectionWs: Workspace = {
@@ -267,6 +293,14 @@ export function PharmacyWorkspace({
     tab === "reports" || tab.startsWith("report-") ? "reports.view" : "inventory.organization",
   );
   const ws: Workspace = { ...selectionWs, active_branch_id: scope.branch || null };
+  useEffect(() => {
+    // Fetch only the module here. Branch access still gates mounting and inventory reads.
+    if (tab !== "pos" || scope.ready) return;
+    const preload = ws.business_type === "supplier" ? loadSupplierPos : loadRetailPos;
+    void preload().catch(() => {
+      // The lazy import retries on mount and reports failures in WorkspaceModuleBoundary.
+    });
+  }, [tab, scope.ready, ws.business_type]);
   const canPreview = realWs.role === "owner" || realWs.role === "admin";
   const userMode = ws.role !== "owner" && ws.role !== "admin";
   const isMounted = useSyncExternalStore(
@@ -285,12 +319,17 @@ export function PharmacyWorkspace({
   const [ordersSide, setOrdersSide] = useState<"buyer" | "supplier" | undefined>(undefined);
   useEffect(() => {
     const open = () => {
+      if (purchasingNavigationGuard.current && !purchasingNavigationGuard.current()) return;
       if (
         window.location.hash === "#imports" ||
         window.location.hash.startsWith("#imports/connected/")
       )
         setTabRaw("imports");
-      else if (window.location.hash === "#sales-returns") {
+      else if (window.location.hash === "#orders") {
+        setSelectedCustomerOrder(undefined);
+        setOrdersSide(undefined);
+        setTabRaw("orders");
+      } else if (window.location.hash === "#sales-returns") {
         setReturnSource(undefined);
         setTabRaw("sales-returns");
       } else if (window.location.hash.startsWith("#shifts/")) setTabRaw("shifts");
@@ -302,8 +341,11 @@ export function PharmacyWorkspace({
   }, []);
   const [alertView, setAlertView] = useState<"restock" | "expiry">("restock");
   const setTab = (t: string) => {
-    if (t !== tab && purchasingNavigationGuard.current && !purchasingNavigationGuard.current())
-      return;
+    if (t !== tab && !canLeavePage()) return;
+    if (t !== "orders" && window.location.hash === "#orders") {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+    if (tab === "purchase-orders" && t === "overview") setPurchaseSeed(null);
     if (["sales-returns", "delivery-notes"].includes(t)) setReturnSource(undefined);
     if (t === "orders") {
       setOrdersSide(undefined);
@@ -325,6 +367,8 @@ export function PharmacyWorkspace({
   const { data: logo } = useQuery({
     queryKey: ["logo", ws.id],
     queryFn: () => BrandingService.getLogoUrl(ws.id),
+    enabled: Boolean(profileOpen) && !userMode,
+    staleTime: 60_000,
   });
   const uploadLogo = async (f: File | undefined) => {
     if (!f) return;
@@ -386,8 +430,13 @@ export function PharmacyWorkspace({
     "sales-reports": "sales.history",
   };
   const permittedModule = (item: { id: string; show: boolean }) => {
-    if(ws.account_type==='other'&&['rx','rx-capture'].includes(item.id))return false;
-    if(item.id==='enterprise')return (enterpriseEnabled(ws.enterprise,'custom_imports')||enterpriseEnabled(ws.enterprise,'custom_pricing'))&&hasPermission(ws,'inventory.view',ws.active_branch_id??null);
+    if (ws.account_type === "other" && ["rx", "rx-capture"].includes(item.id)) return false;
+    if (item.id === "enterprise")
+      return (
+        (enterpriseEnabled(ws.enterprise, "custom_imports") ||
+          enterpriseEnabled(ws.enterprise, "custom_pricing")) &&
+        hasPermission(ws, "inventory.view", ws.active_branch_id ?? null)
+      );
     const customerFinance =
       ws.role === "owner" ||
       ws.role === "admin" ||
@@ -434,7 +483,13 @@ export function PharmacyWorkspace({
         hasPermission(ws, "prices.selling", ws.active_branch_id ?? null)
       );
     if (item.id === "purchase-orders")
-      return hasPermission(ws, "procurement.manage", ws.active_branch_id ?? null);
+      return (
+        hasPermission(ws, "procurement.manage", ws.active_branch_id ?? null) &&
+        (ws.business_type !== "supplier" ||
+          ["procurement.view", "prices.buying", "prices.selling"].every((permission) =>
+            hasPermission(ws, permission, ws.active_branch_id ?? null),
+          ))
+      );
     if (item.id === "rx-capture")
       return (
         (ws.role === "owner" || ws.role === "admin") &&
@@ -598,7 +653,7 @@ export function PharmacyWorkspace({
     {
       s: "Settings",
       id: "settings",
-      label: "Settings",
+      label: "All Settings",
       Icon: SettingsIcon,
       show: ws.role === "owner" || ws.role === "admin",
     },
@@ -744,13 +799,17 @@ export function PharmacyWorkspace({
     {
       s: "Settings",
       id: "settings",
-      label: "Settings",
+      label: "All Settings",
       Icon: GitBranch,
       show: ws.role === "owner" || ws.role === "admin",
     },
   ].filter(permittedModule);
   const existingNav = (ws.business_type === "supplier" ? supplierNav : pharmacyNav).map((item) =>
-    item.id === "reports" ? { ...item, label: "Reports catalogue" } : ws.account_type==='other'&&item.id==='inventory'?{...item,label:'Products catalogue'}:item,
+    item.id === "reports"
+      ? { ...item, label: "Reports catalogue" }
+      : ws.account_type === "other" && item.id === "inventory"
+        ? { ...item, label: "Products catalogue" }
+        : item,
   );
   const inventoryPages = Object.entries(INVENTORY_WORKSPACE_PAGES)
     .filter(
@@ -760,7 +819,7 @@ export function PharmacyWorkspace({
     )
     .map(([id, page]) => ({
       id,
-      s: "Inventory Workspace",
+      s: "Inventory",
       label: page.label,
       Icon: Boxes,
       show: true,
@@ -849,7 +908,15 @@ export function PharmacyWorkspace({
       ...pettyCashPages,
       ...reportPages,
       ...categoryPages,
-      ...([{id:'enterprise',s:'Inventory Workspace',label:'Enterprise Elite',Icon:Gem,show:true}].filter(permittedModule)),
+      ...[
+        {
+          id: "enterprise",
+          s: "Inventory",
+          label: "Product & stock tools",
+          Icon: PackagePlus,
+          show: true,
+        },
+      ].filter(permittedModule),
     ],
     ws.business_type,
   );
@@ -858,7 +925,7 @@ export function PharmacyWorkspace({
   const unreadChat = useUnreadBusinessMessages(ws, userId, canViewMessages);
   const unreadMessages =
     canViewMessages && unreadChat.data && !unreadChat.isError
-      ? { count: unreadChat.data.total, onOpen: () => setTabRaw("messages") }
+      ? { count: unreadChat.data.total, onOpen: () => setTab("messages") }
       : undefined;
   useBusinessChatPresence(
     ws.id,
@@ -867,11 +934,17 @@ export function PharmacyWorkspace({
   );
   const countIncoming = ws.business_type === "supplier" && nav.some((item) => item.id === "orders");
   const incomingCount = useIncomingSupplierOrders(ws, userId, countIncoming);
+  const salesOrders = useWorkspaceOrders(ws, "supplier", countIncoming && scope.ready);
+  const newOrders = countIncoming
+    ? salesOrders.data?.filter((order) => salesOrderStage(order) === "New orders").length ?? 0
+    : 0;
   const incomingOrders =
     countIncoming && incomingCount.data !== undefined && !incomingCount.isError
       ? {
           count: incomingCount.data,
           onOpen: () => {
+            if (!canLeavePage()) return;
+            setSelectedCustomerOrder(undefined);
             setOrdersSide("supplier");
             setTabRaw("orders");
           },
@@ -888,16 +961,28 @@ export function PharmacyWorkspace({
     if (scope.ready && accessibleTab && accessibleTab !== tab) setTabRaw(accessibleTab);
   }, [scope.ready, accessibleTab, tab]);
 
-  const navigation = (collapsed = false) => (
-    <aside className="flex w-full h-full min-h-0 bg-[#0F172A] text-slate-300 flex-col shrink-0">
+  const accountType = ACCOUNT_TYPE_LABELS[realWs.account_type ?? realWs.business_type];
+  const displayName = profile?.full_name?.trim() || "User";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+  const navigation = (collapsed = false, surface: "desktop" | "mobile" = "desktop") => (
+    <aside className="flex w-full h-full min-h-0 bg-[#192538] text-[#f2f4fc] flex-col shrink-0">
       <div
-        className={`border-b border-slate-800 flex items-center shrink-0 ${collapsed ? "h-24 flex-col justify-center gap-2" : "px-4 h-16 justify-between gap-2"}`}
+        className={`flex items-center shrink-0 ${collapsed ? "h-24 flex-col justify-center gap-2" : "pl-5 pr-4 h-[clamp(72px,12dvh,102px)] justify-between gap-2"}`}
       >
-        <img
-          src={collapsed ? BRAND.markUrl : BRAND.logoWhiteUrl}
-          alt="Afyadawa"
-          className={collapsed ? "h-7 w-7 object-contain" : "h-7 w-auto min-w-0 max-w-[145px]"}
-        />
+        <div className="min-w-0" title={accountType}>
+          <img
+            src={collapsed ? BRAND.markUrl : BRAND.logoWhiteUrl}
+            alt={BRAND.name}
+            className={collapsed ? "h-9 w-9 object-contain" : "w-[144px] max-w-full h-auto"}
+          />
+          <div className={collapsed ? "sr-only" : "mt-1 pl-7 text-xs text-slate-300"}>
+            {accountType}
+          </div>
+        </div>
         <button
           type="button"
           className="hidden xl:inline-flex shrink-0 rounded-md p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400"
@@ -927,44 +1012,188 @@ export function PharmacyWorkspace({
                 },
               }
             : {}),
-          ...(incomingOrders
+          ...(newOrders
             ? {
                 orders: {
-                  count: incomingOrders.count,
-                  label: `${incomingOrders.count} incoming pharmacy orders`,
+                  count: newOrders,
+                  label: `${newOrders} new pharmacy orders`,
                 },
               }
             : {}),
         }}
       />
-      <div className={`${collapsed ? "p-2" : "p-3"} border-t border-slate-800 shrink-0`}>
-        <div
-          className={
-            collapsed
-              ? "sr-only"
-              : "px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"
-          }
+      <div className={collapsed ? "shrink-0 px-2 py-4" : "shrink-0 p-4"}>
+        <Popover
+          open={profileOpen === surface}
+          onOpenChange={(open) => setProfileOpen(open ? surface : false)}
         >
-          Account
-        </div>
-        <Link
-          to="/account"
-          title={collapsed ? "Account & password" : undefined}
-          aria-label="Account & password"
-          className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? "justify-center px-2" : "px-3"}`}
-        >
-          <UserRound className="w-3.5 h-3.5 shrink-0" />
-          <span className={collapsed ? "sr-only" : ""}>Account &amp; password</span>
-        </Link>
-        <button
-          onClick={onSignOut}
-          title={collapsed ? "Sign out" : undefined}
-          aria-label="Sign out"
-          className={`w-full flex items-center gap-2 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 ${collapsed ? "justify-center px-2" : "px-3"}`}
-        >
-          <LogOut className="w-3.5 h-3.5 shrink-0" />
-          <span className={collapsed ? "sr-only" : ""}>Sign out</span>
-        </button>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Open profile"
+              data-navigation-toggle="true"
+              title={collapsed ? displayName : undefined}
+              className={`group w-full flex items-center gap-2.5 py-3 text-left rounded-xl border border-white/10 bg-white/[.025] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-violet-400 ${collapsed ? "justify-center" : "px-2.5"}`}
+            >
+              <Avatar className="size-10 ring-2 ring-white/90">
+                {profile?.avatar_url && (
+                  <AvatarImage className="object-cover" src={profile.avatar_url} alt="" />
+                )}
+                <AvatarFallback className="bg-violet-100 text-violet-800 text-sm font-bold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              {!collapsed && (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold truncate text-white">
+                      {displayName}
+                    </span>
+                    <span className="block text-xs truncate text-slate-300">
+                      {realWs.access?.profile_name || roleLabel(realWs.role)}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            side="top"
+            sideOffset={8}
+            aria-label="User profile"
+            className="w-80 max-w-[calc(100vw-24px)] max-h-[min(75dvh,var(--radix-popover-content-available-height))] overflow-y-auto rounded-2xl space-y-4"
+          >
+            <div>
+              <p className="font-bold">{profile?.full_name || "User"}</p>
+              <p className="text-xs text-slate-500">
+                {realWs.access?.profile_name || roleLabel(realWs.role)}
+              </p>
+            </div>
+            <div className="space-y-2 border-t pt-3">
+              <div className="flex items-center gap-2 text-[11px] font-bold uppercase text-slate-500">
+                {!userMode && logo && (
+                  <img className="size-9 object-contain" src={logo} alt="Business logo" />
+                )}
+                {accountType}
+              </div>
+              {all.length > 1 ? (
+                <select
+                  aria-label="Pharmacy"
+                  className="w-full rounded-lg border border-slate-200 p-2 text-sm"
+                  value={realWs.id}
+                  onChange={(e) => {
+                    setProfileOpen(false);
+                    onSwitch(e.target.value);
+                  }}
+                >
+                  {all.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-sm font-semibold">{realWs.name}</p>
+              )}
+              {realWs.role === "owner" && !viewAs && (
+                <label className="block text-xs text-blue-700 font-semibold cursor-pointer">
+                  Change business logo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="block mt-1 max-w-full text-xs"
+                    onChange={(e) => void uploadLogo(e.target.files?.[0])}
+                  />
+                </label>
+              )}
+            </div>
+            {canPreview && (
+              <div className="space-y-2 border-t pt-3">
+                <label
+                  htmlFor="workspace-role-preview"
+                  className="block text-[11px] font-bold uppercase text-slate-500"
+                >
+                  Role view
+                </label>
+                <select
+                  id="workspace-role-preview"
+                  aria-label="Switch role view"
+                  title="See the workspace as each role sees it"
+                  value={viewAs ?? ""}
+                  onChange={(e) => {
+                    if (!canLeavePage()) return;
+                    setViewAs((e.target.value || null) as WorkspaceRole | null);
+                    setTabRaw(workspaceStartTab());
+                    setProfileOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 p-2 text-sm"
+                >
+                  <option value="">{roleLabel(realWs.role)} (full view)</option>
+                  {STAFF_ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      View as {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {realWs.role === "owner" && (
+              <section aria-label="Subscription plan" className="space-y-2 border-t pt-3">
+                <h2 className="text-[11px] font-bold uppercase text-slate-500">
+                  Subscription plan
+                </h2>
+                <p className="text-sm font-bold">{realWs.plan_name}</p>
+                <p className="text-xs text-slate-500">{STATUS_LABELS[realWs.status]}</p>
+                <TrialCountdownBadge
+                  ws={realWs}
+                  userId={userId}
+                  onCompletePayment={() => {
+                    setProfileOpen(false);
+                    setCheckoutOpen(true);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="text-xs font-bold text-blue-700"
+                  onClick={() => {
+                    if (!canLeavePage()) return;
+                    setViewAs(null);
+                    setProfileOpen(false);
+                    setTabRaw("billing");
+                  }}
+                >
+                  Manage subscription plan
+                </button>
+              </section>
+            )}
+            <div className="space-y-2 border-t pt-3">
+              <Link
+                to="/account"
+                className="block text-sm font-semibold"
+                onClick={(event) => {
+                  if (!canLeavePage()) event.preventDefault();
+                  else setProfileOpen(false);
+                }}
+              >
+                <UserRound className="inline size-4 mr-2" />
+                Account &amp; password
+              </Link>
+              <button
+                type="button"
+                className="text-sm font-semibold text-red-700"
+                onClick={onSignOut}
+              >
+                <LogOut className="inline size-4 mr-2" />
+                Sign out
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
     </aside>
   );
@@ -972,7 +1201,7 @@ export function PharmacyWorkspace({
   return (
     <div
       style={{ "--workspace-sidebar": sidebarCollapsed ? "72px" : "240px" } as React.CSSProperties}
-      className={`af-workspace min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased ${posMode.focused ? "af-pos-focused" : ""}`}
+      className={`af-workspace ${tab === "pos" ? "af-till-page" : ""} min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased ${posMode.focused ? "af-pos-focused" : ""}`}
     >
       <div
         className={`af-workspace-sidebar hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? "w-[72px]" : "w-60"}`}
@@ -991,7 +1220,7 @@ export function PharmacyWorkspace({
         </div>
         <header className="af-workspace-header sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <MobileNavigation>{navigation()}</MobileNavigation>
+            <MobileNavigation>{navigation(false, "mobile")}</MobileNavigation>
             <div className="min-w-0 flex-1">
               <h1 className="text-base sm:text-lg font-black text-slate-900 truncate">
                 {nav.find((n) => n.id === tab)?.label ?? "Workspace"}
@@ -1014,184 +1243,47 @@ export function PharmacyWorkspace({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-            {!userMode && <BusinessOperatingStatus ws={ws} userId={userId} />}
-            <ShiftHeaderWidget
-              compact
-              key={`${ws.id}:${userId}`}
-              ws={ws}
-              userId={userId}
-              employeeName={profile?.full_name || "User"}
-              onOpen={() => setTab("shifts")}
-            />
+            {scope.ready && !userMode && <BusinessOperatingStatus ws={ws} userId={userId} />}
+            {scope.ready && (
+              <ShiftHeaderWidget
+                compact
+                key={`${ws.id}:${userId}`}
+                ws={ws}
+                userId={userId}
+                employeeName={profile?.full_name || "User"}
+                onOpen={() => setTab("shifts")}
+              />
+            )}
+            {tab === "pos" && (
+              <button
+                className="grid size-9 place-items-center rounded-lg bg-white border border-slate-200 hover:text-violet-700"
+                title="POS mode"
+                aria-label="POS mode"
+                onClick={posMode.toggle}
+              >
+                <Expand size={17} />
+              </button>
+            )}
             <NotificationBell
               extra={extra}
               incomingOrders={incomingOrders}
               unreadMessages={unreadMessages}
             />
-            <Popover open={profileOpen} onOpenChange={setProfileOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Open profile"
-                  className="flex items-center gap-2 pl-2 border-l border-slate-200 rounded-r-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500"
-                >
-                  <span className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm overflow-hidden shrink-0">
-                    {profile?.avatar_url ? (
-                      <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : !userMode && logo ? (
-                      <img src={logo} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      (profile?.full_name || "U").charAt(0).toUpperCase()
-                    )}
-                  </span>
-                  <span className="hidden sm:block leading-tight min-w-0">
-                    <span className="block text-xs font-black truncate max-w-[140px]">
-                      {profile?.full_name || "User"}
-                    </span>
-                    <span className="block text-[11px] font-bold text-blue-600">
-                      {realWs.access?.profile_name || roleLabel(realWs.role)}
-                    </span>
-                  </span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                aria-label="User profile"
-                className="w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl space-y-4"
-              >
-                <div>
-                  <p className="font-bold">{profile?.full_name || "User"}</p>
-                  <p className="text-xs text-slate-500">
-                    {realWs.access?.profile_name || roleLabel(realWs.role)}
-                  </p>
-                </div>
-                <div className="space-y-2 border-t pt-3">
-                  <p className="text-[11px] font-bold uppercase text-slate-500">Business</p>
-                  {all.length > 1 ? (
-                    <select
-                      aria-label="Pharmacy"
-                      className="w-full rounded-lg border border-slate-200 p-2 text-sm"
-                      value={realWs.id}
-                      onChange={(e) => {
-                        setProfileOpen(false);
-                        onSwitch(e.target.value);
-                      }}
-                    >
-                      {all.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-sm font-semibold">{realWs.name}</p>
-                  )}
-                  {realWs.role === "owner" && !viewAs && (
-                    <label className="block text-xs text-blue-700 font-semibold cursor-pointer">
-                      Change business logo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="block mt-1 max-w-full text-xs"
-                        onChange={(e) => void uploadLogo(e.target.files?.[0])}
-                      />
-                    </label>
-                  )}
-                </div>
-                {canPreview && (
-                  <div className="space-y-2 border-t pt-3">
-                    <label
-                      htmlFor="workspace-role-preview"
-                      className="block text-[11px] font-bold uppercase text-slate-500"
-                    >
-                      Role view
-                    </label>
-                    <select
-                      id="workspace-role-preview"
-                      aria-label="Switch role view"
-                      title="See the workspace as each role sees it"
-                      value={viewAs ?? ""}
-                      onChange={(e) => {
-                        setViewAs((e.target.value || null) as WorkspaceRole | null);
-                        setTabRaw(workspaceStartTab());
-                        setProfileOpen(false);
-                      }}
-                      className="w-full rounded-lg border border-slate-200 p-2 text-sm"
-                    >
-                      <option value="">{roleLabel(realWs.role)} (full view)</option>
-                      {STAFF_ROLES.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          View as {r.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {realWs.role === "owner" && (
-                  <section aria-label="Subscription plan" className="space-y-2 border-t pt-3">
-                    <h2 className="text-[11px] font-bold uppercase text-slate-500">
-                      Subscription plan
-                    </h2>
-                    <p className="text-sm font-bold">{realWs.plan_name}</p>
-                    <p className="text-xs text-slate-500">{STATUS_LABELS[realWs.status]}</p>
-                    <TrialCountdownBadge
-                      ws={realWs}
-                      userId={userId}
-                      onCompletePayment={() => {
-                        setProfileOpen(false);
-                        setCheckoutOpen(true);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="text-xs font-bold text-blue-700"
-                      onClick={() => {
-                        setViewAs(null);
-                        setProfileOpen(false);
-                        setTabRaw("billing");
-                      }}
-                    >
-                      Manage subscription plan
-                    </button>
-                  </section>
-                )}
-                <div className="space-y-2 border-t pt-3">
-                  <Link
-                    to="/account"
-                    className="block text-sm font-semibold"
-                    onClick={() => setProfileOpen(false)}
-                  >
-                    Account &amp; password
-                  </Link>
-                  <button
-                    type="button"
-                    className="text-sm font-semibold text-red-700"
-                    onClick={onSignOut}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              </PopoverContent>
-            </Popover>
           </div>
         </header>
 
         <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
-          {tab === "pos" && (
+          {posMode.focused && (
             <div className="af-pos-mode-controls flex items-center justify-end gap-3">
-              {posMode.focused && (
-                <span className="mr-auto min-w-0 truncate text-sm font-bold">
-                  {ws.name} - {scope.branches.find((b) => b.id === scope.branch)?.name}
-                </span>
-              )}
+              <span className="mr-auto min-w-0 truncate text-sm font-bold">
+                {ws.name} · {scope.branches.find((b) => b.id === scope.branch)?.name}
+              </span>
               <button
-                type="button"
-                aria-pressed={posMode.focused}
-                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold"
+                className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-semibold"
                 onClick={posMode.toggle}
               >
-                {posMode.focused ? <Minimize2 className="size-4" /> : <Expand className="size-4" />}
-                {posMode.focused ? "Exit POS" : "POS mode"}
+                <Minimize2 size={15} />
+                Exit POS
               </button>
             </div>
           )}
@@ -1203,6 +1295,7 @@ export function PharmacyWorkspace({
               </span>
               <button
                 onClick={() => {
+                  if (!canLeavePage()) return;
                   setViewAs(null);
                   setTabRaw(workspaceStartTab());
                 }}
@@ -1212,11 +1305,13 @@ export function PharmacyWorkspace({
               </button>
             </div>
           )}
-          <ShiftReminders
-            ws={{ ...realWs, active_branch_id: scope.branch || null }}
-            userId={userId}
-            disabled={readOnly}
-          />
+          {scope.ready && (
+            <ShiftReminders
+              ws={{ ...realWs, active_branch_id: scope.branch || null }}
+              userId={userId}
+              disabled={readOnly}
+            />
+          )}
           {readOnly && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-900">
               <div className="flex items-center gap-2 font-bold">
@@ -1237,11 +1332,15 @@ export function PharmacyWorkspace({
             </div>
           )}
           {checkoutOpen && (
-            <WorkspaceSubscriptionCheckout
-              ws={ws}
-              userId={userId}
-              onClose={() => setCheckoutOpen(false)}
-            />
+            <WorkspaceModuleBoundary>
+              <Suspense fallback={<ModuleSkeleton />}>
+                <WorkspaceSubscriptionCheckout
+                  ws={ws}
+                  userId={userId}
+                  onClose={() => setCheckoutOpen(false)}
+                />
+              </Suspense>
+            </WorkspaceModuleBoundary>
           )}
           <WorkspaceAccessFrame expired={ws.status === "expired" && readOnly && tab !== "billing"}>
             {scope.ready && ws.business_type === "supplier" && (
@@ -1251,8 +1350,9 @@ export function PharmacyWorkspace({
               <SupplierOrderArrival
                 ws={ws}
                 onCheckout={(id) => {
+                  if (!canLeavePage()) return;
                   setPosOrder((old) => ({ id, version: (old?.version ?? 0) + 1 }));
-                  setTab("pos");
+                  setTabRaw("pos");
                 }}
               />
             )}
@@ -1322,10 +1422,6 @@ export function PharmacyWorkspace({
                       ws={ws}
                       userId={userId}
                       seed={purchaseSeed}
-                      onBack={() => {
-                        setPurchaseSeed(null);
-                        setTab("overview");
-                      }}
                       onOrders={() => {
                         setOrdersSide("buyer");
                         setTabRaw("orders");
@@ -1379,7 +1475,9 @@ export function PharmacyWorkspace({
                     <SupplierNotifications ws={ws} incomingOrders={incomingOrders} />
                   )}
                   {tab === "messages" && <BusinessMessagesTab ws={ws} />}
-                  {tab === "invoices" && <DocumentsTab ws={ws} onReturn={openReturn} initialType="invoice" />}
+                  {tab === "invoices" && (
+                    <DocumentsTab ws={ws} onReturn={openReturn} initialType="invoice" />
+                  )}
                   {tab === "sales-reports" && (
                     <BusinessSalesTab
                       ws={ws}
@@ -1493,7 +1591,9 @@ export function PharmacyWorkspace({
                       ws={ws}
                       userId={userId}
                       onImport={
-                        can(ws, "manageStock", "active") ? () => setTab("imports") : undefined
+                        nav.some((item) => item.id === "imports")
+                          ? () => setTab("imports")
+                          : undefined
                       }
                     />
                   )}

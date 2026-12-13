@@ -1,3 +1,4 @@
+import { productCategoryChoices } from "@/lib/product-categories";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import {
@@ -17,19 +18,6 @@ import {
 } from "@/lib/entry-model";
 import { Modal, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
-export const SUPPLIER_PRODUCT_CATEGORIES = [
-  "COSMETICS",
-  "MEDICINES",
-  "NON PHARMACEUTICALS",
-] as const;
-export function supplierCategoryChoices(references: EntryReferences, current = "") {
-  const choices = [...(references["category_name"] ?? [])];
-  for (const value of [...SUPPLIER_PRODUCT_CATEGORIES, current].filter(Boolean))
-    if (!choices.some((c) => c.value.trim().toLowerCase() === value.trim().toLowerCase()))
-      choices.push({ value, label: value });
-  return choices;
-}
-
 /** Five visible fields, shared by the supplier catalogue and its custom workspace. */
 export function SupplierProductBasics({
   row,
@@ -42,7 +30,7 @@ export function SupplierProductBasics({
 }) {
   const id = useId();
   const [categoryOpen, setCategoryOpen] = useState(false);
-  const categories = supplierCategoryChoices(references, row["category_name"]);
+  const categories = productCategoryChoices(references, row["category_name"]);
   const label = (text: string, required = false) => (
     <span className="text-sm text-slate-600 sm:text-right">
       {text}
@@ -108,6 +96,7 @@ export function SupplierProductBasics({
                   <CommandItem
                     key={c.value}
                     value={c.value}
+                    keywords={[c.label]}
                     onSelect={() => {
                       onChange("category_name", c.value);
                       setCategoryOpen(false);
@@ -199,7 +188,7 @@ export function SupplierProductForm({
       existing.filter((r) => r["id"] !== initial?.["id"]),
       {
         ...references,
-        category_name: supplierCategoryChoices(references, initial?.["category_name"]),
+        category_name: productCategoryChoices(references, initial?.["category_name"]),
       },
     );
     if (!payload["category_name"]?.trim())

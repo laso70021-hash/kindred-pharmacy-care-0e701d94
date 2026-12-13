@@ -7,13 +7,19 @@ import { SupplierOrderArrival } from "@/components/workspace/SupplierOrderArriva
 import { StaffAccessManagement } from "@/components/workspace/StaffAccessManagement";
 import type { Workspace } from "@/lib/pharmacy-types";
 const state = vi.hoisted(() => ({
-  orders: [] as any[],
-  inbox: [] as any[],
+  orders: [] as (typeof order)[],
+  inbox: [] as {
+    id: string;
+    revision: number;
+    status: string;
+    eligible: boolean;
+    opened: boolean;
+  }[],
   shift: {
-    mine: { status: "active", branch_id: "warehouse", ended_at: null },
+    mine: { status: "active", branch_id: "warehouse", ended_at: null as string | null },
     stale: false,
     isLoading: false,
-  } as any,
+  },
   ack: vi.fn(),
   checkout: vi.fn(),
   create: vi.fn(),
@@ -31,7 +37,7 @@ vi.mock("@/lib/pharmacy-service", () => ({
   },
 }));
 vi.mock("@/hooks/useSupplierPosOrders", () => ({
-  isIncomingPosOrder: (o: any) =>
+  isIncomingPosOrder: (o: { supplier_customer_id?: string; status: string }) =>
     !o.supplier_customer_id &&
     ["quote_requested", "quoted", "payment_submitted"].includes(o.status),
   useSupplierPosInbox: () => ({ data: state.inbox }),
@@ -56,8 +62,15 @@ vi.mock("@/hooks/useInventoryScope", () => ({
   }),
 }));
 vi.mock("@/components/workspace/PosTab", () => ({
-  PosTab: ({ checkoutOverride }: any) => (
+  PosTab: ({
+    checkoutOverride,
+    modeControls,
+  }: {
+    checkoutOverride?: React.ReactNode;
+    modeControls?: React.ReactNode;
+  }) => (
     <div>
+      {modeControls}
       <div>Existing product browser</div>
       <div hidden={!!checkoutOverride}>Existing retail cart</div>
       {checkoutOverride}
@@ -138,6 +151,7 @@ beforeEach(() => {
     {
       id: "product",
       name: "Medicine A",
+      category: "MEDICINES",
       retail_price: 150,
       wholesale_price: 100,
       tax_rate: 0,
@@ -215,13 +229,22 @@ it("saves a new wholesale cart with one product line and preserves its request o
     .mockRejectedValueOnce(new Error("Network failed"))
     .mockResolvedValueOnce("new-order");
   render(wrapper(<NewWholesalePos ws={ws} onOrder={vi.fn()} />));
-  const add = await screen.findByRole("button", { name: /Medicine A/ });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  await screen.findByRole("button", { name: /Medicine A/ });
+  fireEvent.click(screen.getByRole("button", { name: "Non-Pharmaceutical Products" }));
+  expect(screen.queryByRole("button", { name: /Medicine A/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Pharmaceuticals" }));
+  const add = screen.getByRole("button", { name: /Medicine A/ });
+  expect(add.querySelector("img")).toHaveAttribute("src", "/images/default-medicine.jpg");
+  expect(add).toHaveTextContent("TZS 100");
+  expect(add).toHaveTextContent("Stock: 10");
   fireEvent.click(add);
   fireEvent.click(add);
   fireEvent.change(screen.getByRole("combobox", { name: "Customer" }), {
     target: { value: "customer" },
   });
   expect(screen.getByLabelText("Quantity Medicine A")).toHaveValue(2);
+  fireEvent.change(screen.getByLabelText("Quantity Medicine A"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm payment & save wholesale order" }));
   fireEvent.click(await screen.findByRole("button", { name: "Retry same wholesale checkout" }));
   await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
@@ -229,8 +252,8 @@ it("saves a new wholesale cart with one product line and preserves its request o
   expect(state.create.mock.calls[0]?.[2]).toMatchObject({
     customer_id: "customer",
     category: "wholesale",
-    paid: 200,
-    items: [{ product_id: "product", quantity: 2 }],
+    paid: 700,
+    items: [{ product_id: "product", quantity: 7 }],
   });
 });
 it("lets owners assign supplier POS sales permissions while keeping prescription permissions hidden", async () => {
@@ -304,7 +327,7 @@ it("does not show or sound a popup for an ineligible or already-opened order", (
   const view = render(wrapper(<SupplierOrderArrival ws={ws} onCheckout={vi.fn()} />));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(state.play).not.toHaveBeenCalled();
-  state.inbox = [{ ...state.inbox[0], eligible: true, opened: true }];
+  state.inbox = [{ ...state.inbox[0]!, eligible: true, opened: true }];
   view.rerender(wrapper(<SupplierOrderArrival ws={ws} onCheckout={vi.fn()} />));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(state.play).not.toHaveBeenCalled();
@@ -319,7 +342,7 @@ it("dismisses a popup without confirming or removing the pending order", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(open).not.toHaveBeenCalled();
   expect(state.checkout).not.toHaveBeenCalled();
-  expect(state.orders[0].status).toBe("payment_submitted");
+  expect(state.orders[0]!.status).toBe("payment_submitted");
   expect(state.ack).toHaveBeenCalledWith("supplier", [order]);
 });
 it("reopens the same order after an actionable update without resetting the retail cart", () => {

@@ -129,7 +129,7 @@ export function useInventoryScope(
   const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? EMPTY_CATALOGUE;
   const projection = useMemo(
     () =>
-      ready && !error && productsQuery.data && batchesQuery.data
+      enabled && !error && productsQuery.data && batchesQuery.data
         ? projectOfflineInventory(
             productsQuery.data,
             batchesQuery.data,
@@ -141,7 +141,7 @@ export function useInventoryScope(
           )
         : { products: [], batches: [] },
     [
-      ready,
+      enabled,
       error,
       productsQuery.data,
       batchesQuery.data,

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { ghostBtn, inputCls } from "./ws-ui";
+import { CartQuantityInput } from "./CartQuantityInput";
 
 export function SupplierQuantityControl({
   name,
@@ -31,18 +32,14 @@ export function SupplierQuantityControl({
         >
           −
         </button>
-        <input
-          className={`${inputCls} supplier-quantity-input !w-16 text-center`}
-          aria-label={label}
-          aria-describedby={hint}
-          type="number"
-          min="1"
-          max={available}
-          step="1"
+        <CartQuantityInput
+          className={`${inputCls} !w-16`}
+          label={label}
+          describedBy={hint}
+          available={available}
           value={value}
           disabled={disabled}
-          onChange={(e) => onChange(Number(e.target.value))}
-          onBlur={() => onChange(normalize(value))}
+          onChange={onChange}
         />
         <button
           type="button"

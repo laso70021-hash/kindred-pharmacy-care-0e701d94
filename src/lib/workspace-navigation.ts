@@ -15,11 +15,11 @@ export const WORKSPACE_GROUP_ORDER = [
   "Workspace",
   "Sales",
   "Purchasing",
-  "Inventory Workspace",
+  "Inventory",
   "Accounting",
   "Reports",
   "Settings",
-  "AfyaDawa",
+  "Communication",
 ] as const;
 
 const sections: Record<string, string> = {
@@ -44,22 +44,22 @@ const sections: Record<string, string> = {
   "purchase-returns": "Purchasing",
   suppliers: "Purchasing",
   restock: "Purchasing",
-  inventory: "Inventory Workspace",
-  enterprise: "Inventory Workspace",
-  "current-stock": "Inventory Workspace",
-  "stock-details": "Inventory Workspace",
-  "stock-valuation": "Inventory Workspace",
-  "historical-valuation": "Inventory Workspace",
-  "price-history": "Inventory Workspace",
-  "price-list": "Inventory Workspace",
-  "stock-adjustments": "Inventory Workspace",
-  "stock-requisitions": "Inventory Workspace",
-  "stock-issues": "Inventory Workspace",
-  "stock-count": "Inventory Workspace",
-  imports: "Inventory Workspace",
-  transfers: "Inventory Workspace",
-  availability: "Inventory Workspace",
-  "stock-alerts": "Inventory Workspace",
+  inventory: "Inventory",
+  enterprise: "Inventory",
+  "current-stock": "Inventory",
+  "stock-details": "Inventory",
+  "stock-valuation": "Inventory",
+  "historical-valuation": "Inventory",
+  "price-history": "Inventory",
+  "price-list": "Inventory",
+  "stock-adjustments": "Inventory",
+  "stock-requisitions": "Inventory",
+  "stock-issues": "Inventory",
+  "stock-count": "Inventory",
+  imports: "Inventory",
+  transfers: "Inventory",
+  availability: "Inventory",
+  "stock-alerts": "Inventory",
   expenses: "Accounting",
   invoices: "Accounting",
   documents: "Accounting",
@@ -81,8 +81,8 @@ const sections: Record<string, string> = {
   categories: "Settings",
 };
 const order = [
-  "pos",
   "overview",
+  "pos",
   "cash-sales",
   "credit-sales",
   "rx",
@@ -148,8 +148,8 @@ export function arrangeWorkspaceNavigation<T extends { id: string; s: string; la
       s:
         businessType === "pharmacy" && ["orders", "deliveries"].includes(n.id)
           ? "Purchasing"
-          : (sections[n.id] ?? "AfyaDawa"),
-      label: n.id === "overview" ? "Dashboard" : n.id === "pos" ? "POS" : n.label,
+          : (sections[n.id] ?? "Communication"),
+      label: n.id === "overview" ? "Overview" : n.id === "pos" ? "POS" : n.label,
     }))
     .sort((a, b) => {
       const group =

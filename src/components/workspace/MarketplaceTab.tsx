@@ -1,4 +1,5 @@
 import { ProductImage, ProductImageCredit } from '@/components/common/ProductImage';
+import { CartQuantityInput } from './CartQuantityInput';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -157,7 +158,7 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
                             {inCart > 0 ? (
                               <div className="flex items-center justify-between bg-blue-50 rounded-lg p-1">
                                 <button aria-label="Less" className="p-1" onClick={() => add(c, -1)}><Minus className="w-3.5 h-3.5" /></button>
-                                <input aria-label="Quantity" type="number" min={0} max={c.stock} value={inCart} onChange={(e) => setQty(c, Number(e.target.value))} className="w-14 text-center text-xs font-black bg-transparent" />
+                                <CartQuantityInput label={`Product quantity ${c.name}`} value={inCart} available={c.stock} disabled={readOnly} onChange={(qty) => setQty(c, qty)} />
                                 <button aria-label="More" className="p-1" onClick={() => add(c, 1)}><Plus className="w-3.5 h-3.5" /></button>
                               </div>
                             ) : (
@@ -178,9 +179,9 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
                   <ul className="space-y-2">{cart.map((l) => { const c = byId.get(l.product_id); if (!c) return null; return (
                     <li key={l.product_id} className="flex items-center gap-2 text-xs">
                       <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">{<ProductImage product={c} src={c.image_src}/>}</div>
-                      <span className="flex-1 font-semibold leading-tight">{c.name}<div className="text-[10px] text-slate-400">@ {formatNumber(l.unit_price)}</div></span>
+                      <span className="min-w-0 flex-1 break-words font-semibold leading-tight">{c.name}<div className="text-[10px] text-slate-400">@ {formatNumber(l.unit_price)}</div></span>
                       <button aria-label="Less" onClick={() => add(c, -1)}><Minus className="w-3.5 h-3.5" /></button>
-                      <span className="w-7 text-center font-black">{l.quantity}</span>
+                      <CartQuantityInput label={`Bucket quantity ${c.name}`} value={l.quantity} available={c.stock} disabled={readOnly} onChange={(qty) => setQty(c, qty)} />
                       <button aria-label="More" disabled={l.quantity>=c.stock} onClick={() => add(c, 1)}><Plus className="w-3.5 h-3.5" /></button>
                       <span className="w-16 text-right font-bold">{formatNumber(l.unit_price * l.quantity)}</span>
                       <button aria-label="Remove" onClick={() => add(c, -l.quantity)}><Trash2 className="w-3.5 h-3.5 text-slate-400" /></button>

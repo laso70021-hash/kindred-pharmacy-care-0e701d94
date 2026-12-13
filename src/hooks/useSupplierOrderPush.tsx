@@ -12,6 +12,10 @@ const subscribe = (fn: () => void) => {
     listeners.delete(fn);
   };
 };
+const subscribeVisibility = (notify: () => void) => {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+};
 const publish = (scope: string, live: boolean) => {
   const old = connected.has(scope);
   if (live) connected.add(scope);
@@ -26,9 +30,15 @@ export function useOrderPushLive(ws: Workspace, user: string) {
   );
 }
 export function SupplierOrderLive({ ws, userId }: { ws: Workspace; userId: string }) {
+  const visible = useSyncExternalStore(
+    subscribeVisibility,
+    () => !document.hidden,
+    () => false,
+  );
   const qc = useQueryClient(),
     scope = key(ws, userId);
   const enabled =
+    visible &&
     ws.business_type === "supplier" &&
     !!ws.active_branch_id &&
     hasPermission(ws, "sales.pos", ws.active_branch_id) &&
@@ -41,6 +51,7 @@ export function SupplierOrderLive({ ws, userId }: { ws: Workspace; userId: strin
       { withCredentials: true },
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let changed = false;
     source.onmessage = (event) => {
       let kind: string;
       try {
@@ -49,13 +60,24 @@ export function SupplierOrderLive({ ws, userId }: { ws: Workspace; userId: strin
         return;
       }
       if (!["ready", "orders-changed"].includes(kind)) return;
+      changed ||= kind === "orders-changed";
       publish(scope, true);
       if (timer) return;
       timer = setTimeout(() => {
         timer = undefined;
-        void qc.invalidateQueries({ queryKey: ["wholesale"] });
-        void qc.invalidateQueries({ queryKey: ["notifications"] });
-        if (kind === "orders-changed") {
+        // A reconnect only needs an inbox catch-up, not a reload of the entire
+        // catalogue, purchase history and notifications in every open tab.
+        for (const kind of ["orders", "incoming-count", "pos-inbox"]) {
+          void qc.invalidateQueries(
+            { queryKey: ["wholesale", kind, ws.id] },
+            { cancelRefetch: changed },
+          );
+        }
+        if (changed) {
+          changed = false;
+          void qc.invalidateQueries({ queryKey: ["notifications"] });
+          void qc.invalidateQueries({ queryKey: ["wholesale", "amendments", ws.id] });
+          void qc.invalidateQueries({ queryKey: ["wholesale", "timeline", ws.id] });
           void qc.invalidateQueries({ queryKey: ["business-dashboard-v2"] });
           void qc.invalidateQueries({ queryKey: ["business-dashboard-demand"] });
         }
@@ -67,6 +89,6 @@ export function SupplierOrderLive({ ws, userId }: { ws: Workspace; userId: strin
       source.close();
       publish(scope, false);
     };
-  }, [scope, enabled, qc]);
+  }, [scope, enabled, qc, ws.id, ws.active_branch_id]);
   return null;
 }

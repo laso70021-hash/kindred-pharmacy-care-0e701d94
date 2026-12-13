@@ -24,7 +24,7 @@ import type { CloudHikeClient } from '@/lib/cloudhike-client.types';
 import { sendRecordEmail } from './management.functions';
 import { manageDemoBusinesses } from './demo-cleanup.functions';
 import { toast } from 'sonner';
-import { cloudhike as typedCloudHike } from '@/lib/cloudhike-browser-client';
+import { cloudhike as typedCloudHike, readActiveWorkspace } from '@/lib/cloudhike-browser-client';
 import {
   Pharmacy,
   Branch,
@@ -58,7 +58,7 @@ import {
   WsExpense
 } from '@/lib/pharmacy-types';
 import type { StaffRole } from './workspace';
-import { resolveWorkspaceRole } from './workspace';
+import { resolveWorkspaceRole, selectWorkspace } from './workspace';
 import { formatDateDeterministic } from './utils';
 import { effectiveStatus, yearlyPrice } from './billing';
 import type { EntryModule, EntryRow, EntryReferences } from './entry-model';
@@ -1581,15 +1581,22 @@ export class WorkspaceService {
     for(const feature of ['ai','forecasting','import_ai','delivery'] as const) if(enterpriseEnabled(enterprise,feature))plan[FEATURE_COLUMNS[feature]]=true;
     return { status: effectiveStatus(business), plan };
   }
-  static async listWorkspaces(userId: string, isAdmin: boolean): Promise<Workspace[]> {
-    const [{ data: rows, error }, { data: memberships }] = await Promise.all([
-      cloudhike
-        .from('pharmacies')
-        .select('id, name, business_subdomain, business_type, settings, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)')
-        .order('created_at', { ascending: true }),
-      cloudhike.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
+  /** For the sign-in redirect and switcher only. Load permissions before rendering a workspace. */
+  static async workspaceDirectory(userId: string, isAdmin: boolean, hostSlug?: string | null): Promise<Workspace[]> {
+    const businesses = cloudhike.from('pharmacies')
+      .select('id, name, business_subdomain, business_type, settings, city, owner_id, status, trial_ends_at, subscription_ends_at, created_at, subscription_plans!pharmacies_plan_id_fkey(name, slug, max_branches, max_employees)');
+    if (hostSlug) businesses.eq('business_subdomain', hostSlug);
+    const [{ data: rows, error }, { data: memberships, error: membershipError }] = await Promise.all([
+      businesses.order('created_at', { ascending: true }),
+      isAdmin ? { data: [], error: null } :
+        cloudhike.from('pharmacy_memberships').select('pharmacy_id, role, is_active, employment_status, branch_id, branch_ids').eq('user_id', userId),
     ]);
     fail(error);
+    fail(membershipError);
+    return this.mapDirectory(userId, isAdmin, rows ?? [], memberships ?? []);
+  }
+
+  private static mapDirectory(userId: string, isAdmin: boolean, rows: any[], memberships: any[]): Workspace[] {
     const roleByPharmacy = new Map<string, string>();
     const branchesByPharmacy = new Map<string, string[] | null>();
     for (const m of memberships || []) if (m.is_active !== false && m.employment_status !== 'inactive') {
@@ -1599,7 +1606,7 @@ export class WorkspaceService {
       branchesByPharmacy.set(m.pharmacy_id, previous === null || assigned === null ? null : [...new Set([...(previous ?? []), ...assigned])]);
     }
 
-    const workspaces = (rows || [])
+    return (rows || [])
       .map((d: any): Workspace | null => {
         const role = resolveWorkspaceRole(userId,d.owner_id,isAdmin,roleByPharmacy.get(d.id) as StaffRole|undefined);
         if (!role) return null;
@@ -1623,11 +1630,35 @@ export class WorkspaceService {
         };
       })
       .filter((w): w is Workspace => w !== null);
-    return Promise.all(workspaces.map(async ws=>{
-      const [{data,error},enterprise]=await Promise.all([cloudhike.rpc('business_access_snapshot',{_pharmacy:ws.id}),this.enterprise(ws.id)]);
+  }
+
+  private static async withWorkspaceAccess(ws: Workspace): Promise<Workspace> {
+    const [{ data, error }, enterprise] = await Promise.all([
+      cloudhike.rpc('business_access_snapshot', { _pharmacy: ws.id }),
+      this.enterprise(ws.id),
+    ]);
+    fail(error);
+    return { ...ws, enterprise, access: data as import('./access').BusinessAccess };
+  }
+
+  static async openWorkspace(userId: string, isAdmin: boolean, id: string | undefined, hostSlug: string | null) {
+    if (id && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) {
+      const { data, error } = await readActiveWorkspace(id, hostSlug);
       fail(error);
-      return {...ws,enterprise,access:data as import('./access').BusinessAccess};
-    }));
+      if (!data || data.uid !== userId) throw new Error('Your session changed. Sign in again.');
+      const directory = this.mapDirectory(userId, isAdmin && data.admin, data.businesses, data.memberships);
+      const { ws, choices } = selectWorkspace(directory, id, hostSlug);
+      if (ws && !data.access) throw new Error('Business access could not be verified.');
+      return { ws: ws ? { ...ws, enterprise: data.enterprise, access: data.access } as Workspace : undefined, choices };
+    }
+    const directory = await this.workspaceDirectory(userId, isAdmin, hostSlug);
+    const { ws, choices } = selectWorkspace(directory, id, hostSlug);
+    return { ws: ws ? await this.withWorkspaceAccess(ws) : undefined, choices };
+  }
+
+  static async listWorkspaces(userId: string, isAdmin: boolean): Promise<Workspace[]> {
+    const workspaces = await this.workspaceDirectory(userId, isAdmin);
+    return Promise.all(workspaces.map((ws) => this.withWorkspaceAccess(ws)));
   }
 
   // ---------- branches ----------
@@ -2059,7 +2090,7 @@ export class WorkspaceService {
     const {error}=await cloudhike.rpc('review_supplier_stock_correction',{_id:id,_approve:approve,_note:note});fail(error);
   }
 
-  static async updateExpense(pharmacyId:string,id:string,input:{category:string;amount:number;description:string;expense_date:string}):Promise<void> {
+  static async updateExpense(pharmacyId:string,id:string,input:{category:string;amount:number;description:string;expense_date:string;payment_method?:string}):Promise<void> {
     const {data,error}=await cloudhike.from('expenses').update(input).eq('pharmacy_id',pharmacyId).eq('id',id).select('id').single();fail(error);if(!data)throw new Error('Expense unavailable.');
   }
 
@@ -2098,6 +2129,7 @@ export class WorkspaceService {
     return (data || []).map((e: any) => ({
       id: e.id,
       category: e.category,
+      payment_method: e.payment_method ?? null,
       amount: Number(e.amount || 0),
       description: e.description || '',
       expense_date: e.expense_date || e.created_at?.slice(0, 10),
@@ -2173,13 +2205,24 @@ export class SupplierSalesService {
  static async catalog(pharmacy:string,branch:string){
   const rows=await this.call<SupplierSaleProduct[]>('supplier_sale_catalog',{_pharmacy:pharmacy,_branch:branch});
   const paths=new Map<string,string>();
+  const productCategories=new Map<string,string>();
   for(let i=0;i<rows.length;i+=200){
-   const {data,error}=await cloudhike.from('products').select('id,image_url').eq('pharmacy_id',pharmacy).in('id',rows.slice(i,i+200).map(p=>p.id));
+   const {data,error}=await cloudhike.from('products').select('id,image_url,category_id').eq('pharmacy_id',pharmacy).in('id',rows.slice(i,i+200).map(p=>p.id));
    fail(error);
-   for(const p of data??[]) if(p.image_url) paths.set(p.id,p.image_url);
+   for(const p of data??[]) {
+    if(p.image_url) paths.set(p.id,p.image_url);
+    if(p.category_id) productCategories.set(p.id,p.category_id);
+   }
+  }
+  const categories=new Map<string,string>();
+  const ids=[...new Set(productCategories.values())];
+  for(let i=0;i<ids.length;i+=200){
+   const {data,error}=await cloudhike.from('categories').select('id,name').eq('pharmacy_id',pharmacy).in('id',ids.slice(i,i+200));
+   fail(error);
+   for(const c of data??[]) categories.set(c.id,c.name);
   }
   const signed=new Map((await signProductImages([...paths.values()])).map(p=>[p.path,p.signedUrl]));
-  return rows.map(p=>({...p,image_src:signed.get(paths.get(p.id)??'')??null}));
+  return rows.map(p=>({...p,category:categories.get(productCategories.get(p.id)??'')??null,image_src:signed.get(paths.get(p.id)??'')??null}));
  }
  static configureProduct(pharmacy:string,branch:string,product:string,retail:number,wholesale:number,tax:number,inclusive:boolean){return this.call<void>('configure_supplier_sale_product',{_pharmacy:pharmacy,_branch:branch,_product:product,_retail:retail,_wholesale:wholesale,_tax:tax,_inclusive:inclusive})}
  static sales(pharmacy:string,branch:string|null){return this.call<SupplierSale[]>('supplier_sales_snapshot',{_pharmacy:pharmacy,_branch:branch})}
@@ -2205,6 +2248,8 @@ export interface WholesaleOrder {
   supplier_note: string | null; created_at: string; reviewed_at: string | null;
   contact_name: string | null; contact_phone: string | null; delivery_address: string | null; delivery_note: string | null;
   buyer_location?: string | null; buyer_phone?: string | null;
+  buyer_address?: string | null; buyer_city?: string | null; buyer_email?: string | null; buyer_contact?: string | null;
+  supplier_address?: string | null; supplier_city?: string | null; supplier_phone?: string | null; supplier_email?: string | null; supplier_contact?: string | null;
   items: { id: string; supplier_product_id?: string | null; product_name: string; quantity: number; unit_price: number; total_price: number }[];
 }
 
@@ -2295,32 +2340,30 @@ export class WholesaleService {
 
   static async orders(pharmacyId: string, side: 'buyer' | 'supplier', branch: string | null = null): Promise<WholesaleOrder[]> {
     const col = side === 'buyer' ? 'buyer_pharmacy_id' : 'supplier_id';
-    let query = cloudhike.from('wholesale_orders').select('*, wholesale_order_items(id, supplier_product_id, product_name, quantity, unit_price, total_price)').eq(col, pharmacyId);
+    // Branches belong to the buyer. Never filter a supplier's inbox by the buyer's branch.
+    // Fetch optional contacts with the order under the same RLS snapshot.
+    let query = cloudhike.from('wholesale_orders').select([
+      '*', 'wholesale_order_items(id, supplier_product_id, product_name, quantity, unit_price, total_price)',
+      'buyer:pharmacies!wholesale_orders_buyer_pharmacy_id_fkey(name, owner_name, city, address, phone, email)',
+      'supplier:pharmacies!wholesale_orders_supplier_id_fkey(name, owner_name, city, address, phone, email)',
+      'branches!wholesale_orders_branch_id_fkey(name)',
+    ].join(',')).eq(col, pharmacyId);
     if (side === 'buyer' && branch) query=query.eq('branch_id',branch);
     const {data,error}=await query.order('created_at',{ascending:false});
     fail(error);
     const rows = (data || []) as any[];
-    const ids = [...new Set(rows.flatMap((r) => [r.buyer_pharmacy_id, r.supplier_id]).filter(Boolean))];
-    const branchIds = [...new Set(rows.map((r) => r.branch_id).filter(Boolean))];
-    const names = new Map<string, string>();
-    const businesses = new Map<string, { city: string | null; address: string | null; phone: string | null }>();
-    if (ids.length) {
-      const { data: ph, error: businessError } = await cloudhike.from('pharmacies').select('id, name, city, address, phone').in('id', ids);
-      fail(businessError);
-      for (const p of ph || []) { names.set(p.id, p.name); businesses.set(p.id, p); }
-    }
-    const branches = new Map<string, string>();
-    if (branchIds.length) {
-      const { data: br } = await cloudhike.from('branches').select('id, name').in('id', branchIds);
-      for (const b of br || []) branches.set(b.id, b.name);
-    }
     return rows.map((r) => ({
       id: r.id, supplier_customer_id:r.supplier_customer_id??null, revision:Number(r.revision), order_origin: r.order_origin ?? 'buyer', order_number: r.order_number, buyer_pharmacy_id: r.buyer_pharmacy_id??'',
-      buyer_name: names.get(r.buyer_pharmacy_id) || r.contact_name || 'Customer', supplier_id: r.supplier_id,
-      buyer_location: businesses.get(r.buyer_pharmacy_id)?.city || businesses.get(r.buyer_pharmacy_id)?.address || r.delivery_address || null,
-      buyer_phone: businesses.get(r.buyer_pharmacy_id)?.phone || r.contact_phone || null,
-      supplier_name: names.get(r.supplier_id) || 'Supplier', branch_id: r.branch_id,
-      branch_name: r.branch_id ? branches.get(r.branch_id) || 'Branch' : '—', status: r.status,
+      buyer_name: r.buyer?.name || r.contact_name || 'Customer', supplier_id: r.supplier_id,
+      buyer_location: r.buyer?.city || r.buyer?.address || r.delivery_address || null,
+      buyer_phone: r.buyer?.phone || r.contact_phone || null,
+      buyer_address: r.buyer?.address ?? null, buyer_city: r.buyer?.city ?? null,
+      buyer_email: r.buyer?.email ?? null, buyer_contact: r.buyer?.owner_name ?? null,
+      supplier_name: r.supplier?.name || 'Supplier',
+      supplier_address: r.supplier?.address ?? null, supplier_city: r.supplier?.city ?? null,
+      supplier_phone: r.supplier?.phone ?? null, supplier_email: r.supplier?.email ?? null,
+      supplier_contact: r.supplier?.owner_name ?? null, branch_id: r.branch_id,
+      branch_name: r.branch_id ? r.branches?.name || 'Branch' : '—', status: r.status,
       total_amount: Number(r.total_amount || 0), payment_method: r.payment_method, payment_reference: r.payment_reference,
       receipt_path: r.receipt_path, supplier_note: r.supplier_note, created_at: r.created_at, reviewed_at: r.reviewed_at,
       contact_name: r.contact_name ?? null, contact_phone: r.contact_phone ?? null, delivery_address: r.delivery_address ?? null, delivery_note: r.delivery_note ?? null,

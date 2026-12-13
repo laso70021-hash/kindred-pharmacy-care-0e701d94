@@ -72,6 +72,7 @@ export function RegistrationsPanel() {
       await action();
       toast.success(success);
       await queryClient.invalidateQueries({ queryKey: REGISTRATIONS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: ['admin-business-registry'] });
       await queryClient.invalidateQueries({ queryKey: ['my-business'] });
       await queryClient.invalidateQueries({ queryKey: ['workspaces'] });
     } catch (err) {

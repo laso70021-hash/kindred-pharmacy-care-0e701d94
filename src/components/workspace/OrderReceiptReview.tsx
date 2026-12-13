@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from "sonner";
 import { WholesaleService, type WholesaleOrder } from "@/lib/pharmacy-service";
+import { suggestOrderReceivingPrices } from "@/lib/order-receiving-price.functions";
 import { Modal, errorText, inputCls, primaryBtn } from "./ws-ui";
 
 const CONDITIONS = ["good", "damaged", "missing", "wrong_product", "expired", "other"] as const;
@@ -21,6 +22,9 @@ export function OrderReceiptReview({
   const { user } = useAuth();
   const products = useQuery({ queryKey: ['order-receiving-products', user?.id, order.id], queryFn: () => WholesaleService.receivingProducts(order.id), enabled: !!user, retry: false, staleTime: 0 });
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const priceAdvice = useMutation({
+    mutationFn: () => suggestOrderReceivingPrices({ data: { orderId: order.id } }),
+  });
   const inFlight = useRef(false);
   const complete = order.items.length > 0 && order.items.every((i) => i.id && conditions[i.id]);
   const issues = order.items.filter((i) => conditions[i.id] && conditions[i.id] !== "good");
@@ -79,6 +83,20 @@ export function OrderReceiptReview({
         </p>
         {products.isPending && <p role="status" className="text-xs text-slate-500">Matching products to your inventory…</p>}
         {products.isError && <p role="alert" className="text-xs text-red-700">{errorText(products.error)} <button className="underline" onClick={() => void products.refetch()}>Reload product matches</button></p>}
+        {products.isSuccess && products.data.some((product) => product.is_new) && (
+          <div className="mb-3 space-y-2">
+            <button
+              type="button"
+              className={primaryBtn}
+              disabled={priceAdvice.isPending}
+              onClick={() => priceAdvice.mutate()}
+            >
+              {priceAdvice.isPending ? "Suggesting prices…" : "Suggest selling prices with AI"}
+            </button>
+            {priceAdvice.data?.error && <p role="status" className="text-xs text-amber-700">{priceAdvice.data.error}</p>}
+            {priceAdvice.isError && <p role="alert" className="text-xs text-amber-700">{errorText(priceAdvice.error)} You can still enter prices manually.</p>}
+          </div>
+        )}
         <div className="space-y-3">
           {order.items.map((item) => (
             <div key={item.id} className="block rounded-xl border p-3 text-xs">
@@ -88,6 +106,14 @@ export function OrderReceiptReview({
                 <p className={p.is_new ? 'text-blue-700' : 'text-emerald-700'}>{p.is_new ? 'New to your inventory — selling price required' : 'Matched existing inventory product — details loaded'}</p>
                 {p.is_new && !p.can_set_price && <p className="text-amber-700">Ask an owner or authorized product manager to set the selling price before receiving this new product.</p>}
                 <p className="text-slate-500">{[p.generic_name, p.strength, p.dosage_form, p.unit, p.packaging].filter(Boolean).join(' · ')}</p>
+                {priceAdvice.data?.suggestions?.find((suggestion) => suggestion.item_id === p.item_id) && (() => {
+                  const suggestion = priceAdvice.data?.suggestions?.find((entry) => entry.item_id === p.item_id)!;
+                  return <div className="rounded-lg bg-violet-50 p-2 text-violet-900">
+                    <p className="font-bold">AI suggestion · TZS {suggestion.selling_price.toLocaleString()} ({suggestion.markup_percent}% markup)</p>
+                    <p className="mt-1">{suggestion.reason} Review the price before saving.</p>
+                    <button type="button" className="mt-2 underline font-bold" disabled={busy} onClick={() => setPrices((current) => ({ ...current, [p.item_id]: String(suggestion.selling_price) }))}>Use suggested price</button>
+                  </div>;
+                })()}
                 <label className="block font-bold">Selling price (TZS)<input aria-label={`Selling price for ${item.product_name}`} className={`${inputCls} mt-1`} type="number" min="0.01" step="0.01" value={priceFor(item.id)} readOnly={!p.can_set_price} disabled={busy} placeholder="Enter your retail selling price" onChange={e => setPrices(prev => ({ ...prev, [item.id]: e.target.value }))} /></label>
               </div>)}
               <select

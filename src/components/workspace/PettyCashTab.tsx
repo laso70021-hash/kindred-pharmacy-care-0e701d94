@@ -9,17 +9,7 @@ import type { Workspace } from "@/lib/pharmacy-types";
 import { toDayKey } from "@/lib/date-range";
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
-import {
-  cardCls,
-  Empty,
-  Field,
-  Modal,
-  SectionHeader,
-  errorText,
-  ghostBtn,
-  inputCls,
-  primaryBtn,
-} from "./ws-ui";
+import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
 export function PettyCashTab({ ws, readOnly = false }: { ws: Workspace; readOnly?: boolean }) {
   const scope = useInventoryScope(ws, true, false),
@@ -43,22 +33,6 @@ export function PettyCashTab({ ws, readOnly = false }: { ws: Workspace; readOnly
   const data = query.data;
   return (
     <div className="space-y-5">
-      <SectionHeader
-        title="Petty cash"
-        subtitle="Track cash received and cash paid out for the selected branch. This fund is separate from POS till sales and the expenses register."
-        action={
-          editable && (
-            <button
-              className={primaryBtn}
-              disabled={!scope.branch || !allowed}
-              onClick={() => setEditing(null)}
-            >
-              <Plus className="h-4 w-4" />
-              Add cash entry
-            </button>
-          )
-        }
-      />
       <div className="flex flex-wrap items-end gap-3">
         <InventoryBranchSelect
           branches={scope.branches}
@@ -92,6 +66,16 @@ export function PettyCashTab({ ws, readOnly = false }: { ws: Workspace; readOnly
             }}
           />
         </Field>
+        {editable && (
+          <button
+            className={`${primaryBtn} ml-auto`}
+            disabled={!scope.branch || !allowed}
+            onClick={() => setEditing(null)}
+          >
+            <Plus className="h-4 w-4" />
+            Add cash entry
+          </button>
+        )}
       </div>
       {!valid ? (
         <p role="alert">Choose a valid date range.</p>

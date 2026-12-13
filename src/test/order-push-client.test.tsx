@@ -49,7 +49,27 @@ it("switches to live push only after server readiness, refreshes data, and resto
     vi.advanceTimersByTime(100);
   });
   expect(screen.getByText("Push connected")).toBeVisible();
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["wholesale"] });
+  expect(invalidate).toHaveBeenCalledWith(
+    { queryKey: ["wholesale", "orders", "supplier"] },
+    { cancelRefetch: false },
+  );
+  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["wholesale"] });
+  act(() => {
+    Source.last.onmessage?.(new MessageEvent("message", { data: '{"type":"orders-changed"}' }));
+    vi.advanceTimersByTime(100);
+  });
+  expect(invalidate).toHaveBeenCalledWith(
+    { queryKey: ["wholesale", "orders", "supplier"] },
+    { cancelRefetch: true },
+  );
+  const source = Source.last;
+  const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(source.close).toHaveBeenCalledOnce();
+  expect(screen.getByText("Fallback refresh")).toBeVisible();
+  visibility.mockRestore();
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(Source.last).not.toBe(source);
   act(() => {
     Source.last.onerror?.();
   });

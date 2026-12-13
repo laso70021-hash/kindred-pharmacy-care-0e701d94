@@ -1,5 +1,5 @@
 import "./delivery-list.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DeliveryTrackingSettings } from "./DeliveryTrackingSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,6 +56,7 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
     data: jobs = [],
     isLoading,
     error: jobsError,
+    refetch: refetchJobs,
   } = useQuery({
     queryKey: ["deliveries", ws.id, ws.access?.revision, ws.active_branch_id, orderId],
     queryFn: async () => {
@@ -88,12 +89,31 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
   } | null>(null);
   const [externalBusy, setExternalBusy] = useState(false),
     [externalError, setExternalError] = useState("");
+  const externalOptions = external
+    ? externalShipmentOptions(external.job.status, external.job.carrier_status)
+    : [];
   const [correction, setCorrection] = useState<{ job: Job; status: string; reason: string } | null>(
     null,
   );
   const [correctionBusy, setCorrectionBusy] = useState(false),
     [correctionError, setCorrectionError] = useState("");
   const refresh = () => void qc.invalidateQueries({ queryKey: ["deliveries", ws.id] });
+
+  useEffect(() => {
+    if (!external) return;
+    const latest = jobs.find((job) => job.id === external.job.id);
+    if (
+      !latest ||
+      (latest.status === external.job.status &&
+        latest.carrier_status === external.job.carrier_status)
+    ) return;
+
+    const next = externalShipmentOptions(latest.status, latest.carrier_status);
+    setExternal((current) => current?.job.id === latest.id
+      ? { ...current, job: latest, status: next.includes(current.status) ? current.status : next[0] ?? "" }
+      : current);
+    setExternalError("This shipment changed in another session. The latest stage is loaded; review it before saving.");
+  }, [external, jobs]);
 
   const saveNote = async () => {
     if (!note?.text.trim()) return;
@@ -256,16 +276,7 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
                               onClick={() => {
                                 setExternal({
                                   job: j,
-                                  status: externalShipmentOptions(
-                                    j.status,
-                                    j.carrier_status,
-                                  ).includes("delivered")
-                                    ? "delivered"
-                                    : externalShipmentOptions(j.status, j.carrier_status).includes(
-                                          "in_transit",
-                                        )
-                                      ? "in_transit"
-                                      : externalShipmentOptions(j.status, j.carrier_status)[0]!,
+                                  status: externalShipmentOptions(j.status, j.carrier_status)[0] ?? "",
                                   note: "",
                                   recipient: "",
                                   proof: "",
@@ -457,8 +468,7 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
             <p className="text-xs text-slate-500">
               Current status:{" "}
               {LABEL[external.job.carrier_status || external.job.status] ?? external.job.status}.
-              Only the next valid stages are available. Payment confirmation is managed on the sales
-              order.
+              Choose the next reported stage. Payment confirmation is managed on the sales order.
             </p>
             <Field label="Transport status">
               <select
@@ -466,15 +476,14 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
                 value={external.status}
                 onChange={(e) => setExternal({ ...external, status: e.target.value })}
               >
-                {externalShipmentOptions(external.job.status, external.job.carrier_status).map(
-                  (status) => (
+                {externalOptions.map((status) => (
                     <option key={status} value={status}>
                       {LABEL[status] ?? status}
                     </option>
-                  ),
-                )}
+                  ))}
               </select>
             </Field>
+            {!externalOptions.length && <p className="text-xs text-slate-500">There are no further transport stages to record for this shipment.</p>}
             {["returning", "returned"].includes(external.status) && (
               <p className="text-sm text-amber-800">
                 This records the parcel returning to its sender. Use the linked Sales Return
@@ -520,6 +529,7 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
               className={primaryBtn}
               disabled={
                 externalBusy ||
+                !externalOptions.includes(external.status) ||
                 !external.note.trim() ||
                 (external.status === "delivered" &&
                   (!external.recipient.trim() || !external.proof.trim()))
@@ -539,7 +549,24 @@ export function DeliveriesTab({ ws, orderId }: { ws: Workspace; orderId?: string
                   refresh();
                   void qc.invalidateQueries({ queryKey: ["wholesale"] });
                 } catch (e) {
-                  setExternalError(errorText(e));
+                  const message = errorText(e);
+                  if (/not available from the current delivery stage|reload shipments/i.test(message)) {
+                    const latest = await refetchJobs();
+                    const currentJob = latest.data?.find((job) => job.id === external.job.id);
+                    if (currentJob) {
+                      const next = externalShipmentOptions(currentJob.status, currentJob.carrier_status);
+                      setExternal((current) => current?.job.id === currentJob.id
+                        ? { ...current, job: currentJob, status: next.includes(current.status) ? current.status : next[0] ?? "" }
+                        : current);
+                      setExternalError(next.length
+                        ? "Shipment status changed after this form opened. The latest stage is loaded; review the next valid stage and save again."
+                        : "Shipment status changed and has no further transport stages.");
+                    } else {
+                      setExternalError("Shipment status changed elsewhere. Reload the delivery list and reopen this update.");
+                    }
+                  } else {
+                    setExternalError(message);
+                  }
                 } finally {
                   setExternalBusy(false);
                 }

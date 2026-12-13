@@ -97,7 +97,6 @@ function open(workspace = ws) {
         ws={workspace}
         userId="owner"
         seed={null}
-        onBack={vi.fn()}
         onOrders={vi.fn()}
       />
     </QueryClientProvider>,
@@ -105,6 +104,9 @@ function open(workspace = ws) {
 }
 it("lets the owner send their pending request directly to its selected suppliers", async () => {
   open();
+  expect(screen.queryByRole("button", { name: /Back to .*Dashboard/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "New purchase request" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Supplier orders" })).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Open request →" }));
   expect(screen.queryByText(/Another authorized approver must review it/)).not.toBeInTheDocument();
   expect(screen.getByText(/Submit this order to authorize your purchase/)).toBeInTheDocument();

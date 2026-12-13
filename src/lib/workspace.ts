@@ -12,6 +12,16 @@ export function resolveWorkspaceRole(userId:string,ownerId:string|null,isAdmin:b
   return membershipRole??null;
 }
 
+/** Match the host before selecting a workspace, including when restoring an offline directory. */
+export function selectWorkspace(list: Workspace[], id: string | undefined, hostSlug: string | null) {
+  const visible = hostSlug ? list.filter((w) => w.business_subdomain === hostSlug) : list;
+  const ws = id
+    ? visible.find((w) => w.id === id)
+    : (visible.find((w) => w.role !== "admin") ?? visible[0]);
+  const choices = ws?.role === "admin" ? [ws] : visible.filter((w) => w.role !== "admin");
+  return { ws, choices };
+}
+
 export const STAFF_ROLES: { value: StaffRole; label: string; description: string }[] = [
   { value: 'manager', label: 'Branch Manager', description: 'Runs branches, stock, sales and expenses' },
   { value: 'pharmacist', label: 'Pharmacist / Dispenser', description: 'Medicines, prescriptions and sales' },

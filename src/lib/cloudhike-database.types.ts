@@ -1799,6 +1799,7 @@ export type Database = {
           expense_date: string | null;
           recorded_by: string | null;
           created_at: string;
+          payment_method: string | null;
         };
         Insert: {
           id?: string;
@@ -1809,6 +1810,7 @@ export type Database = {
           expense_date?: string | null;
           recorded_by?: string | null;
           created_at?: string;
+          payment_method?: string | null;
         };
         Update: {
           id?: string;
@@ -1819,6 +1821,7 @@ export type Database = {
           expense_date?: string | null;
           recorded_by?: string | null;
           created_at?: string;
+          payment_method?: string | null;
         };
         Relationships: [];
       };

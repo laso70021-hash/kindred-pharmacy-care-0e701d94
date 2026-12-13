@@ -76,6 +76,9 @@ export interface PurchaseReturn {
   status: string;
   reason: string;
   requested_by: string;
+  requested_by_name?: string | null;
+  reviewed_by?: string | null;
+  reviewed_by_name?: string | null;
   supplier: string;
   receipt_number: string;
   invoice: string;

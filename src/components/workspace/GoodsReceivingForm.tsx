@@ -23,12 +23,10 @@ export function GoodsReceivingForm({
   const [category, setCategory] = useState<"retail" | "wholesale">(order?.category ?? "wholesale");
   const [invoice, setInvoice] = useState("");
   const [batch, setBatch] = useState("");
-  const [received, setReceived] = useState(localPurchaseDay());
-  const [tax, setTax] = useState(order?.tax_rate ?? 0);
-  const [note, setNote] = useState(order?.note ?? "");
+  const tax = order?.tax_rate ?? 0;
   const [search, setSearch] = useState("");
   const [showProducts, setShowProducts] = useState(false);
-  const [more, setMore] = useState(false);
+
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<PurchaseDraftItem>();
   const [lines, setLines] = useState<PurchaseDraftItem[]>(
@@ -47,7 +45,7 @@ export function GoodsReceivingForm({
         })) ?? [],
   );
   const batchId = useId();
-  const optionsId = useId();
+
   const batchReferences = [
     ...batches,
     ...data.receipts.filter((r) => r.status === "posted").flatMap((r) => r.items),
@@ -97,7 +95,7 @@ export function GoodsReceivingForm({
   return (
     <>
       <form
-        className="space-y-5"
+        className="bg-white px-4 py-6 sm:px-7 sm:py-8 shadow-sm @container"
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked) return;
@@ -125,14 +123,17 @@ export function GoodsReceivingForm({
             category,
             tax_rate: tax,
             invoice,
-            received_date: received,
-            note,
+            received_date: localPurchaseDay(),
+            note: order?.note ?? "",
             items: resolved.map(({ key, ...line }) => line),
           });
         }}
       >
-        <fieldset disabled={busy || locked} className="min-w-0 space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)] items-end">
+        <fieldset
+          disabled={busy || locked}
+          className="min-w-0 space-y-5 [&_label:has(:required,[aria-required=true])>span]:after:content-['_*'] [&_label:has(:required,[aria-required=true])>span]:after:text-red-500 [&_label>span]:text-sm [&_label>span]:font-normal [&_label>span]:normal-case [&_label>span]:tracking-normal [&_label>span]:mb-2 [&_input]:rounded [&_select]:rounded [&_input]:bg-[#f5f8fb] [&_select]:bg-[#f5f8fb] [&_input]:h-11 [&_select]:h-11 [&_input]:border-slate-300 [&_select]:border-slate-300"
+        >
+          <div className="grid gap-4 @md:grid-cols-2 @4xl:grid-cols-[1fr_3.35fr_1fr_1fr] @4xl:gap-7 items-end [&>label]:min-w-0">
             <Field label="Supplier name">
               <select
                 className={inputCls}
@@ -141,7 +142,9 @@ export function GoodsReceivingForm({
                 disabled={!!order}
                 onChange={(e) => change(() => setSupplier(e.target.value))}
               >
-                <option value="">Select supplier…</option>
+                <option value="">
+                  {data.suppliers.some((s) => s.active) ? "Select supplier…" : "No suppliers"}
+                </option>
                 {data.suppliers
                   .filter((s) => s.active || s.id === supplier)
                   .map((s) => (
@@ -156,6 +159,7 @@ export function GoodsReceivingForm({
                 <div className="relative">
                   <input
                     className={`${inputCls} pr-9`}
+                    aria-required={!lines.length}
                     placeholder="Select product…"
                     value={search}
                     disabled={!!order}
@@ -219,11 +223,12 @@ export function GoodsReceivingForm({
                 </div>
               )}
             </div>
-            <Field label="Supplier invoice #">
+            <Field label="Invoice #">
               <input
                 className={inputCls}
                 required
                 maxLength={100}
+                aria-label="Supplier invoice #"
                 placeholder="Enter invoice…"
                 value={invoice}
                 onChange={(e) => change(() => setInvoice(e.target.value))}
@@ -261,16 +266,24 @@ export function GoodsReceivingForm({
               </datalist>
             </Field>
           </div>
+          {!order && !data.suppliers.some((s) => s.active) && (
+            <p className="text-sm text-slate-500">
+              Add a supplier under Purchasing → Suppliers to begin.
+            </p>
+          )}
           <section
             aria-label="Receiving product canvas"
-            className="overflow-auto max-h-[45dvh] border-t border-b"
+            className="overflow-auto max-h-[45dvh] border-t -mx-3"
           >
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-white text-slate-500 border-b">
                 <tr>
-                  {["Product name", "Quantity", "Buy price", "Sell price", "Expiry", "Action"].map(
+                  {["Product Name", "Quantity", "Buy Price", "Sell Price", "Action"].map(
                     (label) => (
-                      <th key={label} className="p-3 font-semibold whitespace-nowrap">
+                      <th
+                        key={label}
+                        className="px-3 py-4 font-semibold whitespace-nowrap first:w-[34%] last:w-[15%]"
+                      >
                         {label}
                       </th>
                     ),
@@ -281,14 +294,22 @@ export function GoodsReceivingForm({
                 {lines.map((line) => {
                   const date = line.expiry_date || expiry(line.product_id, line.batch_number);
                   return (
-                    <tr key={line.key} className="border-b last:border-0 odd:bg-blue-50/50">
+                    <tr
+                      key={line.key}
+                      className="border-b last:border-0 odd:bg-[#f2fbfe] text-slate-600"
+                    >
                       <td className="p-3 min-w-48">
-                        <span className="font-semibold">{productName(line.product_id)}</span>
-                        {line.batch_number && (
-                          <span className="block text-xs text-slate-500 mt-1">
-                            Batch: {line.batch_number}
-                          </span>
-                        )}
+                        {productName(line.product_id)}
+                        <span className="block text-xs text-slate-500">
+                          {line.batch_number &&
+                            line.batch_number !== batch &&
+                            `Batch ${line.batch_number} · `}
+                          {date ? (
+                            `Expires ${formatDateDeterministic(date)}`
+                          ) : (
+                            <span className="text-amber-700">Set expiry</span>
+                          )}
+                        </span>
                         {order && (
                           <span className="block text-xs text-slate-500">
                             {remaining(line)} remaining to receive
@@ -302,18 +323,11 @@ export function GoodsReceivingForm({
                       <td className="p-3 tabular-nums whitespace-nowrap">
                         {formatNumber(line.selling_price)}
                       </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {date ? (
-                          formatDateDeterministic(date)
-                        ) : (
-                          <span className="text-amber-700 text-xs">Set expiry</span>
-                        )}
-                      </td>
                       <td className="p-3">
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            className="px-3 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                            className="px-3 py-1.5 rounded-full bg-[#38bee9] hover:bg-sky-600 text-white text-xs font-semibold"
                             aria-label={`Edit ${productName(line.product_id)}`}
                             onClick={() => {
                               setError("");
@@ -324,7 +338,7 @@ export function GoodsReceivingForm({
                           </button>
                           <button
                             type="button"
-                            className="px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+                            className="px-3 py-1.5 rounded-full bg-[#ff4436] hover:bg-red-600 text-white text-xs font-semibold"
                             aria-label={`Delete ${productName(line.product_id)}`}
                             onClick={() =>
                               change(() => setLines((old) => old.filter((l) => l.key !== line.key)))
@@ -340,87 +354,42 @@ export function GoodsReceivingForm({
               </tbody>
             </table>
             {!lines.length && (
-              <p className="py-12 text-center text-sm text-slate-500">
+              <p className="py-5 text-center text-sm text-slate-500">
                 Select products above to add them here.
               </p>
             )}
           </section>
-          <div className="grid gap-6 sm:grid-cols-2 py-3">
-            <div className="space-y-4">
-              <div className="max-w-56">
-                <Field label="Price category">
-                  <select
-                    className={inputCls}
-                    value={category}
-                    disabled={!!order}
-                    onChange={(e) => {
-                      const value = e.target.value as typeof category;
-                      change(() => {
-                        setCategory(value);
-                        setLines((old) =>
-                          old.map((l) => ({
-                            ...l,
-                            selling_price:
-                              data.products.find((p) => p.id === l.product_id)?.[value] ??
-                              l.selling_price,
-                          })),
-                        );
-                      });
-                    }}
-                  >
-                    <option value="wholesale">Wholesale</option>
-                    <option value="retail">Retail</option>
-                  </select>
-                </Field>
-              </div>
-              <button
-                type="button"
-                className="text-sm font-semibold text-blue-700"
-                aria-expanded={more}
-                aria-controls={optionsId}
-                onClick={() => setMore((open) => !open)}
-              >
-                More options
-              </button>
-              {more && (
-                <div id={optionsId} className="space-y-3">
-                  <Field label="Receive date">
-                    <input
-                      type="date"
-                      className={inputCls}
-                      required
-                      max={localPurchaseDay()}
-                      value={received}
-                      onChange={(e) => change(() => setReceived(e.target.value))}
-                    />
-                  </Field>
-                  <Field label="VAT (%)">
-                    <input
-                      type="number"
-                      className={inputCls}
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      required
-                      disabled={!!order}
-                      value={tax}
-                      onChange={(e) => change(() => setTax(Number(e.target.value)))}
-                    />
-                  </Field>
-                  <Field label="Notes">
-                    <textarea
-                      className={inputCls}
-                      maxLength={2000}
-                      value={note}
-                      onChange={(e) => change(() => setNote(e.target.value))}
-                    />
-                  </Field>
-                </div>
-              )}
+          <div className="grid gap-5 @md:grid-cols-2 pt-6 pb-1 border-t">
+            <div className="max-w-44">
+              <Field label="Price Category">
+                <select
+                  className={`${inputCls} uppercase bg-slate-100!`}
+                  required
+                  value={category}
+                  disabled={!!order}
+                  onChange={(e) => {
+                    const value = e.target.value as typeof category;
+                    change(() => {
+                      setCategory(value);
+                      setLines((old) =>
+                        old.map((l) => ({
+                          ...l,
+                          selling_price:
+                            data.products.find((p) => p.id === l.product_id)?.[value] ??
+                            l.selling_price,
+                        })),
+                      );
+                    });
+                  }}
+                >
+                  <option value="wholesale">Wholesale</option>
+                  <option value="retail">Retail</option>
+                </select>
+              </Field>
             </div>
-            <dl className="space-y-4 sm:ml-auto w-full sm:max-w-80 text-sm">
+            <dl className="space-y-3 @md:ml-auto w-full @md:max-w-72 text-sm [&_dt]:font-semibold [&_dd]:font-normal">
               <div className="flex justify-between gap-5">
-                <dt className="text-slate-500">Total buy</dt>
+                <dt className="text-slate-500">Total Buy:</dt>
                 <dd className="font-semibold">{money(totals.total)}</dd>
               </div>
               {tax > 0 && (
@@ -430,11 +399,11 @@ export function GoodsReceivingForm({
                 </div>
               )}
               <div className="flex justify-between gap-5">
-                <dt className="text-slate-500">Total sell</dt>
+                <dt className="text-slate-500">Total Sell:</dt>
                 <dd className="font-semibold">{money(totals.selling)}</dd>
               </div>
               <div className="flex justify-between gap-5">
-                <dt className="text-slate-500">Total profit{tax > 0 ? " (before VAT)" : ""}</dt>
+                <dt className="text-slate-500">Total Profit:{tax > 0 ? " (before VAT)" : ""}</dt>
                 <dd className="font-semibold">{money(totals.profit)}</dd>
               </div>
             </dl>
@@ -442,18 +411,22 @@ export function GoodsReceivingForm({
         </fieldset>
         <footer className="border-t pt-4 flex flex-wrap justify-between items-center gap-4">
           <span className="text-sm text-slate-500">
-            Total items: {lines.reduce((n, l) => n + l.quantity, 0)}
+            <strong>Total Items:</strong> {lines.reduce((n, l) => n + l.quantity, 0)}
           </span>
-          <div className="flex gap-2">
+          <div className="flex">
             <button
               type="button"
-              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold"
+              className="px-5 h-11 rounded-l bg-[#f44336] hover:bg-red-700 disabled:opacity-50 text-white font-medium"
               disabled={busy}
               onClick={onCancel}
             >
               Clear
             </button>
-            <button type="submit" className={primaryBtn} disabled={busy || locked || !lines.length}>
+            <button
+              type="submit"
+              className="px-5 h-11 rounded-r bg-[#03a9f4] hover:bg-sky-600 disabled:cursor-not-allowed text-white font-medium"
+              disabled={busy || locked || !lines.length}
+            >
               {busy ? "Saving…" : "Save"}
             </button>
           </div>

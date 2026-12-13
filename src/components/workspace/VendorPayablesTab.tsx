@@ -17,17 +17,7 @@ import { safeReportCsv } from "@/lib/workspace-history";
 import { toDayKey } from "@/lib/date-range";
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
 import { InventoryBranchSelect } from "./InventoryBranchSelect";
-import {
-  cardCls,
-  Empty,
-  Field,
-  Modal,
-  SectionHeader,
-  errorText,
-  ghostBtn,
-  inputCls,
-  primaryBtn,
-} from "./ws-ui";
+import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 type Action = "register" | "payment" | "refund" | "credit" | "edit" | "reverse";
 type Editor = {
   action: Action;
@@ -88,31 +78,7 @@ export function VendorPayablesTab({
   };
   return (
     <div className="space-y-5">
-      <SectionHeader
-        title="Vendor payables"
-        subtitle="Verified bills, payments, credit notes and vendor refunds. Marketplace obligations stay connected to the original order."
-        action={
-          <div className="flex flex-wrap gap-2">
-            {editable && (
-              <button
-                className={primaryBtn}
-                disabled={!scope.branch || !data}
-                onClick={() => setEditor({ action: "register" })}
-              >
-                <Plus className="h-4 w-4" />
-                Register vendor bill
-              </button>
-            )}
-            {hasPermission(ws, "reports.export", scope.branch || null) && (
-              <button className={ghostBtn} disabled={!balances.length} onClick={exportRows}>
-                <Download className="h-4 w-4" />
-                Export
-              </button>
-            )}
-          </div>
-        }
-      />
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <InventoryBranchSelect
           branches={scope.branches}
           value={scope.branch}
@@ -132,6 +98,24 @@ export function VendorPayablesTab({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <div className="ml-auto flex flex-wrap gap-2">
+          {editable && (
+            <button
+              className={primaryBtn}
+              disabled={!scope.branch || !data}
+              onClick={() => setEditor({ action: "register" })}
+            >
+              <Plus className="h-4 w-4" />
+              Register vendor bill
+            </button>
+          )}
+          {hasPermission(ws, "reports.export", scope.branch || null) && (
+            <button className={ghostBtn} disabled={!balances.length} onClick={exportRows}>
+              <Download className="h-4 w-4" />
+              Export
+            </button>
+          )}
+        </div>
       </div>
       {query.error ? (
         <p role="alert">{errorText(query.error)}</p>

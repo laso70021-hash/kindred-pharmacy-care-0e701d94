@@ -19,17 +19,7 @@ import { ean13Bits } from "@/lib/ean13";
 import { BRAND } from "@/lib/brand";
 import { can } from "@/lib/workspace";
 import { formatNumber } from "@/lib/utils";
-import {
-  cardCls,
-  Empty,
-  Field,
-  Modal,
-  SectionHeader,
-  errorText,
-  ghostBtn,
-  inputCls,
-  primaryBtn,
-} from "./ws-ui";
+import { cardCls, Empty, Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
 const TYPES: DocType[] = ["invoice", "proforma", "delivery_note", "label"];
 const STATUSES = ["draft", "issued", "sent", "paid", "delivered", "cancelled"];
@@ -124,36 +114,32 @@ export function DocumentsTab({
 
   return (
     <div className="space-y-5">
-      <SectionHeader
-        title={initialType === "invoice" ? "Invoices" : "Documents"}
-        subtitle="Invoices, proforma invoices, delivery notes and product labels — A4 or thermal"
-        action={
-          editable && (
-            <div className="flex flex-wrap gap-2">
-              {TYPES.map((t) => (
-                <button
-                  key={t}
-                  aria-label={`New ${DOC_LABEL[t]}`}
-                  className={t === "invoice" ? primaryBtn : ghostBtn}
-                  onClick={() => setCreating(t)}
-                >
-                  <FilePlus2 className="w-3.5 h-3.5" /> {DOC_LABEL[t]}
-                </button>
-              ))}
-            </div>
-          )
-        }
-      />
-      <div className="flex gap-2 text-xs font-bold bg-slate-100 rounded-lg p-0.5 w-fit">
-        {(["", ...TYPES] as const).map((t) => (
-          <button
-            key={t || "all"}
-            onClick={() => setType(t)}
-            className={`px-3 py-1.5 rounded-md ${type === t ? "bg-white shadow-sm text-blue-600" : "text-slate-500"}`}
-          >
-            {t ? DOC_LABEL[t] : "All"}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap gap-2 text-xs font-bold bg-slate-100 rounded-lg p-0.5">
+          {(["", ...TYPES] as const).map((t) => (
+            <button
+              key={t || "all"}
+              onClick={() => setType(t)}
+              className={`px-3 py-1.5 rounded-md ${type === t ? "bg-white shadow-sm text-blue-600" : "text-slate-500"}`}
+            >
+              {t ? DOC_LABEL[t] : "All"}
+            </button>
+          ))}
+        </div>
+        {editable && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {TYPES.map((t) => (
+              <button
+                key={t}
+                aria-label={`New ${DOC_LABEL[t]}`}
+                className={t === "invoice" ? primaryBtn : ghostBtn}
+                onClick={() => setCreating(t)}
+              >
+                <FilePlus2 className="w-3.5 h-3.5" /> {DOC_LABEL[t]}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className={`${cardCls} p-5 overflow-x-auto`}>
         {isPending ? (

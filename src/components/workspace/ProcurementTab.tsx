@@ -53,7 +53,7 @@ export function ProcurementTab({
   ws: Workspace;
   userId: string;
   seed: ProcurementDraftLine[] | null;
-  onBack: () => void;
+  onBack?: () => void;
   onOrders: () => void;
 }) {
   const scope = useInventoryScope(ws, true);
@@ -92,9 +92,11 @@ export function ProcurementTab({
   const bodyKey = `${ws.id}:${userId}:${scope.branch}:${ws.role}:${ws.access?.revision}:${typeof selection === "object" ? (selection?.id ?? "list") : selection}`;
   return (
     <div className="business-dashboard">
-      <button className="bd-link self-start" onClick={onBack}>
-        ‹ Back to {ws.business_type === "supplier" ? "Supplier" : "Pharmacy"} Dashboard
-      </button>
+      {onBack && (
+        <button className="bd-link self-start" onClick={onBack}>
+          ‹ Back to Supplier Dashboard
+        </button>
+      )}
       <div className="bd-heading">
         <div>
           <h1>{selection ? "Purchase order draft" : "Purchase requests"}</h1>

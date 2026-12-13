@@ -1,3 +1,4 @@
+import { ACCOUNT_TYPE_LABELS, PRODUCT_CATEGORY_LABELS } from "@/lib/product-categories";
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Truck, Store, Check, ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
@@ -137,9 +138,9 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(
               [
-                { value: "pharmacy", title: "Pharmacy Owner", desc: "Run your pharmacy, branches, staff, stock and sales.", Icon: Building2 },
-                { value: "supplier", title: "Wholesale Supplier", desc: "Sell medicines to pharmacies and manage their orders.", Icon: Truck },
-                { value: "other", title: "Other Business", desc: "Manage your products, branches, staff, stock and sales.", Icon: Store },
+                { value: "pharmacy", title: ACCOUNT_TYPE_LABELS.pharmacy, desc: "Run your pharmacy, branches, staff, stock and sales.", Icon: Building2 },
+                { value: "supplier", title: ACCOUNT_TYPE_LABELS.supplier, desc: "Sell medicines to pharmacies and manage their orders.", Icon: Truck },
+                { value: "other", title: ACCOUNT_TYPE_LABELS.other, desc: "Manage your products, branches, staff, stock and sales.", Icon: Store },
               ] as const
             ).map(({ value, title, desc, Icon }) => (
               <button
@@ -273,8 +274,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={labelClass} htmlFor="businessCategory">Business category *</label>
-              <select id="businessCategory" required className={inputClass} value={businessCategory} onChange={e=>setBusinessCategory(e.target.value as BusinessCategory)}>{BUSINESS_CATEGORIES.map(category=><option key={category}>{category}</option>)}</select>
+              <label className={labelClass} htmlFor="businessCategory">Product category *</label>
+              <select id="businessCategory" required className={inputClass} value={businessCategory} onChange={e=>setBusinessCategory(e.target.value as BusinessCategory)}>{BUSINESS_CATEGORIES.map(category=><option key={category} value={category}>{PRODUCT_CATEGORY_LABELS[category]}</option>)}</select>
             </div>
             <div>
               <label className={labelClass} htmlFor="ownerName">Your full name *</label>
@@ -333,8 +334,8 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       {step === 3 && plan && (
         <form onSubmit={submit} className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5">
-            <Row label="Business" value={`${businessName} (${businessType === "supplier" ? "Wholesale supplier" : businessType==='other' ? 'Other Business' : "Pharmacy"})`} />
-            <Row label="Business category" value={businessCategory} />
+            <Row label="Business" value={`${businessName} (${ACCOUNT_TYPE_LABELS[businessType]})`} />
+            <Row label="Product category" value={PRODUCT_CATEGORY_LABELS[businessCategory]} />
             <Row label="Contact" value={`${ownerName} · ${phone}`} />
             <Row label="Location" value={[address, city].filter(Boolean).join(", ")} />
             <Row label="Plan" value={plan.name} />

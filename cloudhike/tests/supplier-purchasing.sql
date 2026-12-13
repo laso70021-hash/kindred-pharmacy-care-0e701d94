@@ -40,6 +40,10 @@ BEGIN
  SELECT id,batch_id INTO item,b FROM afyadawa_private.purchasing_receipt_items WHERE receipt_id=r;
  rt:=supplier_purchasing_action(s,branch,'request_return',jsonb_build_object('item_id',item,'quantity',2,'reason','Wrong supplied product'),gen_random_uuid());
  IF (SELECT quantity FROM inventory_batches WHERE id=b)<>4 THEN RAISE EXCEPTION 'Pending return silently moved stock'; END IF;
+ snap:=supplier_purchasing_snapshot(s,branch)->'returns'->0;
+ IF NOT (snap ? 'requested_by_name' AND snap ? 'reviewed_by_name')
+    OR snap->>'requested_by_name' IS DISTINCT FROM (SELECT nullif(trim(full_name),'') FROM profiles WHERE id=auth.uid())
+    OR snap->>'reviewed_by_name' IS NOT NULL THEN RAISE EXCEPTION 'Incorrect pending return actors'; END IF;
  req:=gen_random_uuid();PERFORM supplier_purchasing_action(s,branch,'approve_return',jsonb_build_object('id',rt,'note','Supplier agreed dispatch fixture'),req);
  PERFORM supplier_purchasing_action(s,branch,'approve_return',jsonb_build_object('id',rt,'note','Supplier agreed dispatch fixture'),req);
  IF (SELECT quantity FROM inventory_batches WHERE id=b)<>2 OR (SELECT credit FROM afyadawa_private.purchasing_returns WHERE id=rt)<>236 THEN RAISE EXCEPTION 'Return deduction/credit retry incorrect'; END IF;
@@ -49,6 +53,9 @@ BEGIN
  denied:=false;BEGIN PERFORM supplier_purchasing_action(s,branch,'record_refund',jsonb_build_object('id',rt,'amount',137,'method','bank','reference','OVER'),gen_random_uuid());EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Excess refund recorded'; END IF;
  denied:=false;BEGIN PERFORM supplier_purchasing_action(s,branch,'reverse_receipt',jsonb_build_object('id',r,'note','Unsafe correction'),gen_random_uuid());EXCEPTION WHEN OTHERS THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Returned receipt was reversed'; END IF;
  snap:=supplier_purchasing_snapshot(s,branch);
+ IF snap#>>'{returns,0,reviewed_by}' IS DISTINCT FROM auth.uid()::text
+    OR snap#>>'{returns,0,reviewed_by_name}' IS DISTINCT FROM (SELECT nullif(trim(full_name),'') FROM profiles WHERE id=auth.uid())
+    OR jsonb_array_length(supplier_purchasing_snapshot(s,other_branch)->'returns')<>0 THEN RAISE EXCEPTION 'Incorrect return reviewer or branch scope'; END IF;
  IF jsonb_array_length(snap->'orders')<>1 OR jsonb_array_length(snap->'receipts')<>2 OR jsonb_array_length(snap->'returns')<>1 THEN RAISE EXCEPTION 'Purchase snapshot missing links'; END IF;
  IF jsonb_array_length(supplier_purchasing_snapshot(s,other_branch)->'orders')<>0 THEN RAISE EXCEPTION 'Warehouse records leaked'; END IF;
  -- Several fractional returns must consume exactly the original invoice credit.

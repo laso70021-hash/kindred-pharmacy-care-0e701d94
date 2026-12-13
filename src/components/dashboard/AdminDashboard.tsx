@@ -150,10 +150,13 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
   const sectionKey=`${user?.id??''}:${activeNav}`;
   const sectionPending=activeNav!=='dashboard'&&adminListNeeds(activeNav).length>0&&loadedSection!==sectionKey;
 
-  // Date Range filter — set after mount so server and browser agree on "today"
-  const [dateRange, setDateRange] = useState<DateRange | null>(null);
+  // The directory includes every registration unless an admin filters it explicitly.
+  const [businessRange, setBusinessRange] = useState(() => presetRange('all'));
+  const [reportRange, setReportRange] = useState<DateRange | null>(null);
+  const dateRange = activeNav === 'businesses' ? businessRange : reportRange;
+  const setDateRange = activeNav === 'businesses' ? setBusinessRange : setReportRange;
   useEffect(() => {
-    setDateRange(presetRange('last30'));
+    setReportRange(presetRange('last30'));
   }, []);
 
   const pharmacies = filterByRange(allPharmacies, (p) => p.registered_at, dateRange);
@@ -182,8 +185,12 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
 
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
+  const [businessSearch, setBusinessSearch] = useState('');
   const [filterOption, setFilterOption] = useState('all');
-  const visibleBusinesses=pharmacies.filter(p=>`${p.name} ${p.city} ${p.owner_email}`.toLowerCase().includes(searchQuery.trim().toLowerCase()));
+  const businessTerm = businessSearch.trim().toLowerCase();
+  const visibleBusinesses = !businessTerm ? pharmacies : pharmacies.filter(p =>
+    [p.name, p.city, p.owner_name, p.owner_email, p.phone].join(' ').toLowerCase().includes(businessTerm)
+  );
 
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState<
@@ -761,9 +768,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
             <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">Registered Pharmacies</h2>
+                  <h2 className="text-lg font-black text-slate-900">Registered Businesses</h2>
                   <p className="text-xs text-slate-500">
-                    Registered pharmacy and supplier businesses.
+                    Showing {visibleBusinesses.length} of {pharmacies.length} businesses in this view.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2"><AdminDemoManager onChanged={()=>{void businessRecords.refetch();void loadPlatformLists();}} /><button
@@ -779,9 +786,9 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                   <input
                     type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by pharmacy name, city or email..."
+                    value={businessSearch}
+                    onChange={(e) => setBusinessSearch(e.target.value)}
+                    placeholder="Search by business, owner, city, phone or email..."
                     className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
@@ -791,7 +798,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
-                      <th className="py-2.5">Pharmacy Name</th>
+                      <th className="py-2.5">Business Name</th>
                       <th className="py-2.5">Business type</th>
                       <th className="py-2.5">City & Address</th>
                       <th className="py-2.5">Contact</th>

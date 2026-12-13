@@ -63,6 +63,7 @@ BEGIN
   IF (SELECT status FROM wholesale_orders WHERE id=oid)<>'in_transit' THEN RAISE EXCEPTION 'Buyer order did not reflect transit'; END IF;
   PERFORM update_external_shipment(job,'local_facility','Arrived at destination depot');
   IF (get_public_delivery_tracking(job)::jsonb)->>'carrier_status'<>'local_facility' THEN RAISE EXCEPTION 'Local facility missing from public tracking'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM wholesale_order_events WHERE order_id=oid AND note LIKE 'Transport update · Arrived at local facility%') THEN RAISE EXCEPTION 'Local facility stage missing from shared order history'; END IF;
   PERFORM update_external_shipment(job,'delayed','Local facility delay');
   PERFORM update_external_shipment(job,'in_transit','Transport resumed');
   BEGIN
@@ -84,6 +85,14 @@ BEGIN
   IF NOT denied THEN RAISE EXCEPTION 'Delivery accepted without recipient and proof'; END IF;
   PERFORM update_external_shipment(job,'delivered','Carrier reports delivery','Fixture recipient','Fixture consignment reference');
   IF (SELECT status FROM wholesale_orders WHERE id=oid)<>'delivered' OR (SELECT sum(quantity) FROM inventory_batches WHERE product_id=product)<>before_stock THEN RAISE EXCEPTION 'Delivery status did not sync or moved stock'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM wholesale_order_events WHERE order_id=oid AND note LIKE 'Transport update · Delivered%') THEN RAISE EXCEPTION 'Delivered stage missing from shared order history'; END IF;
+  PERFORM set_config('afyadawa.rpc_definer','off',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claim.sub',buyer_actor::text,true);
+  IF NOT EXISTS(SELECT 1 FROM wholesale_order_events WHERE order_id=oid AND note LIKE 'Transport update · Arrived at local facility%') THEN RAISE EXCEPTION 'Buyer cannot read carrier status history'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+  IF NOT EXISTS(SELECT 1 FROM wholesale_order_events WHERE order_id=oid AND note LIKE 'Transport update · Arrived at local facility%') THEN RAISE EXCEPTION 'Supplier cannot read carrier status history'; END IF;
+  PERFORM set_config('afyadawa.rpc_definer','on',true);
   IF (SELECT count(*) FROM pharmacy_memberships)<>before_members THEN RAISE EXCEPTION 'External carrier was granted membership'; END IF;
   pub:=get_public_delivery_tracking(job)::jsonb;
   IF pub::text LIKE '%Test Carrier%' OR pub::text LIKE '%0000000000%' OR pub::text LIKE '%Fixture consignment reference%' THEN RAISE EXCEPTION 'Private carrier details leaked into public tracking'; END IF;

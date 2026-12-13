@@ -11,17 +11,7 @@ import type { Workspace, WsExpense } from "@/lib/pharmacy-types";
 import { filterByRange, toDayKey, type DateRange } from "@/lib/date-range";
 import { can } from "@/lib/workspace";
 import { formatNumber, formatDateDeterministic } from "@/lib/utils";
-import {
-  cardCls,
-  Empty,
-  Field,
-  Modal,
-  SectionHeader,
-  errorText,
-  ghostBtn,
-  inputCls,
-  primaryBtn,
-} from "./ws-ui";
+import { cardCls, Empty, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 
 const CATEGORIES = [
   "Rent",
@@ -74,6 +64,7 @@ export function ExpensesTab({
     .map((o) => ({
       id: o.id,
       category: String(o.payload["category"]),
+      payment_method: String(o.payload["payment_method"] ?? ""),
       amount: Number(o.payload["amount"]),
       description: String(o.payload["description"] || "") + " · Pending sync",
       expense_date: String(o.payload["expense_date"]),
@@ -102,17 +93,14 @@ export function ExpensesTab({
 
   return (
     <div className="space-y-5">
-      <SectionHeader
-        title="Expenses"
-        subtitle={`TZS ${formatNumber(total)} in the selected dates`}
-        action={
-          editable && (
-            <button className={primaryBtn} onClick={() => setAdding(true)}>
-              <Plus className="w-3.5 h-3.5" /> Add expense
-            </button>
-          )
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <strong className="text-sm">Total expenses · TZS {formatNumber(total)}</strong>
+        {editable && (
+          <button className={primaryBtn} onClick={() => setAdding(true)}>
+            <Plus className="w-3.5 h-3.5" /> Add expense
+          </button>
+        )}
+      </div>
       {byCategory.size > 0 && (
         <div className="flex flex-wrap gap-2">
           {[...byCategory.entries()]
@@ -137,6 +125,7 @@ export function ExpensesTab({
             <thead>
               <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
                 <th className="py-2">Date</th>
+                <th className="py-2">Pay method</th>
                 <th className="py-2">Category</th>
                 <th className="py-2">Description</th>
                 <th className="py-2 text-right">Amount</th>
@@ -149,6 +138,7 @@ export function ExpensesTab({
                   <td className="py-2.5 text-slate-500">
                     {formatDateDeterministic(e.expense_date)}
                   </td>
+                  <td className="py-2.5">{e.payment_method?.toUpperCase() || "—"}</td>
                   <td className="py-2.5 font-bold text-slate-900">{e.category}</td>
                   <td className="py-2.5 text-slate-600">{e.description || "—"}</td>
                   <td className="py-2.5 text-right font-bold text-rose-600">
@@ -194,7 +184,9 @@ export function ExpensesTab({
       {adding && (
         <ExpenseForm
           busy={busy}
-          onClose={() => setAdding(false)}
+          onClose={() => {
+            if (!busy) setAdding(false);
+          }}
           onSave={(input) =>
             void run(async () => {
               await offline.capture({
@@ -232,6 +224,10 @@ export function ExpensesTab({
               <dd>{formatDateDeterministic(preview.expense_date)}</dd>
             </div>
             <div>
+              <dt className="text-xs text-slate-500">Pay method</dt>
+              <dd>{preview.payment_method?.toUpperCase() || "—"}</dd>
+            </div>
+            <div>
               <dt className="text-xs text-slate-500">Category</dt>
               <dd>{preview.category}</dd>
             </div>
@@ -259,6 +255,7 @@ function ExpenseForm({
   busy: boolean;
   onClose: () => void;
   onSave: (input: {
+    payment_method: string;
     category: string;
     amount: number;
     description: string;
@@ -266,34 +263,68 @@ function ExpenseForm({
   }) => void;
   initial?: WsExpense;
 }) {
-  const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0] ?? "Other");
+  const [category, setCategory] = useState(initial?.category ?? "");
+  const [method, setMethod] = useState(initial?.payment_method ?? "");
   const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [date, setDate] = useState(() => initial?.expense_date ?? toDayKey(new Date()));
   return (
-    <Modal title={initial ? "Edit expense" : "Add expense"} onClose={onClose} contained>
+    <Modal title={initial ? "Edit Expense" : "Add Expense"} onClose={onClose} contained compact>
       <form
         className="flex min-h-0 flex-col"
         onSubmit={(e) => {
           e.preventDefault();
           const value = Number(amount);
-          if (!value || value <= 0) return;
-          onSave({ category, amount: value, description: description.trim(), expense_date: date });
+          if (busy || !method || !category || !value || value <= 0) return;
+          onSave({
+            payment_method: method,
+            category,
+            amount: value,
+            description: description.trim(),
+            expense_date: date,
+          });
         }}
       >
-        <div className="overflow-auto p-5 space-y-3">
-          <Field label="Category">
-            <select
+        <fieldset
+          disabled={busy}
+          className="min-h-0 overflow-y-auto p-5 space-y-4 text-sm text-slate-600 [&>label]:grid [&>label]:gap-2 sm:[&>label]:grid-cols-[9rem_minmax(0,1fr)] sm:[&>label]:items-center sm:[&>label]:gap-7 sm:[&_span]:text-right [&_input]:rounded [&_select]:rounded [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_input]:h-11 [&_select]:h-11 [&_b]:text-red-500"
+        >
+          <label>
+            <span>
+              Date<b aria-hidden="true">*</b>
+            </span>
+            <input
+              type="date"
+              required
               className={inputCls}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>
+              Pay Method <b aria-hidden="true">*</b>
+            </span>
+            <select
+              required
+              className={inputCls}
+              value={method}
+              onChange={(e) => setMethod(e.target.value)}
             >
-              {[...new Set([...CATEGORIES, ...(initial ? [initial.category] : [])])].map((c) => (
-                <option key={c}>{c}</option>
+              <option value="" disabled>
+                Select method
+              </option>
+              {["cash", "mobile", "bank", "cheque", "others"].map((m) => (
+                <option key={m} value={m}>
+                  {m.toUpperCase()}
+                </option>
               ))}
             </select>
-          </Field>
-          <Field label="Amount (TZS)">
+          </label>
+          <label>
+            <span>
+              Amount (TZS)<b aria-hidden="true">*</b>
+            </span>
             <input
               type="number"
               min={1}
@@ -302,31 +333,42 @@ function ExpenseForm({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
-          </Field>
-          <Field label="Date">
-            <input
-              type="date"
+          </label>
+          <label>
+            <span>
+              Category<b aria-hidden="true">*</b>
+            </span>
+            <select
               required
               className={inputCls}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </Field>
-          <Field label="Description">
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="" disabled>
+                Select category
+              </option>
+              {[...new Set([...CATEGORIES, ...(initial ? [initial.category] : [])])].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Description</span>
             <input
+              maxLength={5000}
               className={inputCls}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
-          </Field>
-        </div>
-        <footer className="shrink-0 border-t p-4">
+          </label>
+        </fieldset>
+        <footer className="shrink-0 border-t p-5 flex justify-end">
           <button
             type="submit"
             disabled={busy}
-            className={`${primaryBtn} w-full justify-center py-2.5`}
+            className="rounded bg-[#03a9f4] px-6 py-3 text-white font-semibold hover:bg-sky-600 disabled:opacity-50"
           >
-            {busy ? "Saving…" : "Save expense"}
+            {busy ? "Saving…" : "Save"}
           </button>
         </footer>
       </form>

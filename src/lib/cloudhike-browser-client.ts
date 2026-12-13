@@ -13,6 +13,7 @@ let csrf = "",
   session: Session | null = null;
 let authRevision = 0;
 const listeners = new Set<(event: AuthChangeEvent, session: Session | null) => void>();
+const sessionAttemptMs = 10000;
 async function authCall(action?: Record<string, unknown>) {
   const request = async () => {
     const response = await fetch(
@@ -23,9 +24,12 @@ async function authCall(action?: Record<string, unknown>) {
             headers: { "Content-Type": "application/json", "x-afyadawa-csrf": csrf },
             body: JSON.stringify(action),
           }
-        : { cache: "no-store", signal: AbortSignal.timeout(20000) },
+        : { cache: "no-store", signal: AbortSignal.timeout(sessionAttemptMs) },
     );
-    const value = await response.json();
+    const value = await response.json().catch((error: unknown) => {
+      if (!action && [502, 503, 504].includes(response.status)) return null;
+      throw error;
+    });
     if (!response.ok) {
       const message =
         typeof value?.error === "string"
@@ -34,7 +38,8 @@ async function authCall(action?: Record<string, unknown>) {
             ? value.message
             : "Sign-in could not be verified.";
       const error = Object.assign(new Error(message), {
-        code: typeof value?.code === "string" ? value.code : "AUTH_REJECTED",
+        code: typeof value?.code === "string" ? value.code :
+          [502, 503, 504].includes(response.status) ? "AUTH_UNAVAILABLE" : "AUTH_REJECTED",
       });
       if (response.status === 401) return { data: null, error };
       throw error;
@@ -46,12 +51,16 @@ async function authCall(action?: Record<string, unknown>) {
   if (action) return action['action'] === 'logout'
     ? authStartupRead(request(), 20000, 'Sign-out timed out. Check your connection and try again.')
     : request();
-  return authStartupRead(request().catch(error => {
-    // A transient backend outage may recover on the next connection. Retry the
-    // session read once; password submissions and account changes are never replayed.
-    if (error?.code === 'AUTH_UNAVAILABLE') return request();
+  // Split the existing 20s budget between two reads, even if fetch ignores abort.
+  const read = () => authStartupRead(request(), sessionAttemptMs);
+  try {
+    return await read();
+  } catch (error) {
+    if ((error as { code?: string })?.code === "AUTH_UNAVAILABLE" ||
+        error instanceof TypeError ||
+        (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))) return read();
     throw error;
-  }), 20000);
+  }
 }
 let currentRequest: Promise<Session | null> | null = null;
 function current(): Promise<Session | null> {
@@ -181,13 +190,16 @@ async function query(input: CloudQuery | Record<string, unknown>) {
 async function performQuery(input: CloudQuery | Record<string, unknown>) {
   const began = performance.now();
   const importTimeout = bulkImportStatementTimeout(input as CloudQuery);
-  const timeout = input.kind === "table" && input.operation === "SELECT"
+  const workspaceRead = input.kind === "workspace" || (input.kind === "rpc" &&
+    (input.name === "business_access_snapshot" || input.name === "enterprise_configuration"));
+  const timeout = workspaceRead || (input.kind === "table" && input.operation === "SELECT")
     ? 25000
     : importTimeout === null ? null : importTimeout + 30000;
   try {
     if (!csrf) await current();
     const r = await fetch("/api/cloudhike-workspace", {
       method: "POST",
+      ...(input.kind === "workspace" ? { priority: "high" as const } : {}),
       headers: { "Content-Type": "application/json", "x-afyadawa-csrf": csrf },
       body: JSON.stringify(input),
       ...(timeout === null ? {} : { signal: AbortSignal.timeout(timeout) }),
@@ -213,6 +225,8 @@ async function performQuery(input: CloudQuery | Record<string, unknown>) {
   }
 }
 const dataClient = createCloudhikeDataClient(query);
+export const readActiveWorkspace = (id: string, host: string | null) =>
+  query({ kind: "workspace", requestId: crypto.randomUUID(), args: { id, host } });
 export const nativeChatPresence = (
   buyer: string,
   supplier: string,

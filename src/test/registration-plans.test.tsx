@@ -31,7 +31,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
-it.each(["Pharmacy Owner", "Wholesale Supplier", "Other Business"])(
+it.each(["Pharmacy", "Supplier", "Other Business"])(
   "loads published plans without login and advances %s registration with a selected plan",
   async (type) => {
     mocks.plans.mockResolvedValue(plans);
@@ -48,11 +48,12 @@ it.each(["Pharmacy Owner", "Wholesale Supplier", "Other Business"])(
     expect(mocks.plans).toHaveBeenCalledWith({ publicOnly: true });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      screen.getByLabelText(type === "Wholesale Supplier" ? "Company name *" : type==='Other Business'?'Business name *':"Pharmacy name *"),
+      screen.getByLabelText(type === "Supplier" ? "Company name *" : type==='Other Business'?'Business name *':"Pharmacy name *"),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Business category *')).toHaveValue('Medicine');
-    fireEvent.change(screen.getByLabelText('Business category *'),{target:{value:'Cosmetics'}});
-    expect(screen.getByLabelText('Business category *')).toHaveValue('Cosmetics');
+    expect(screen.getByLabelText('Product category *')).toHaveValue('Medicine');
+    expect(screen.getByLabelText('Product category *')).toHaveDisplayValue('Pharmaceuticals');
+    fireEvent.change(screen.getByLabelText('Product category *'),{target:{value:'Cosmetics'}});
+    expect(screen.getByLabelText('Product category *')).toHaveValue('Cosmetics');
   },
 );
 it("shows loading and prevents continuing until the catalogue arrives", async () => {

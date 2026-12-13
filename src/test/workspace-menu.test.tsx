@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkspaceNavigation } from "@/components/workspace/WorkspaceNavigation";
+import { MobileNavigation } from "@/components/common/MobileNavigation";
 import { WORKSPACE_ICONS } from "@/components/workspace/workspace-icons";
 import {
   accessibleWorkspaceTab,
@@ -8,6 +9,47 @@ import {
   workspaceStartTab,
 } from "@/lib/workspace-navigation";
 afterEach(cleanup);
+it("keeps the mobile drawer open for filtering and closes it on destination selection", async () => {
+  const navigate = vi.fn();
+  render(
+    <MobileNavigation>
+      <WorkspaceNavigation items={items} active="pos" collapsed={false} onNavigate={navigate} />
+    </MobileNavigation>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sales" }));
+  const search = screen.getByRole("textbox", { name: "Search workspace pages" });
+  fireEvent.change(search, { target: { value: "orders" } });
+  fireEvent.click(screen.getByRole("button", { name: "Clear page search" }));
+  expect(screen.getByRole("button", { name: "orders" })).toBeVisible();
+  fireEvent.change(search, { target: { value: "orders" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledWith("orders");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+it("searches permitted pages across closed groups and restores the current page", () => {
+  const navigate = vi.fn();
+  render(
+    <WorkspaceNavigation
+      items={items}
+      active="inventory"
+      collapsed={false}
+      onNavigate={navigate}
+    />,
+  );
+  const search = screen.getByRole("textbox", { name: "Search workspace pages" });
+  fireEvent.change(search, { target: { value: "sales ord" } });
+  expect(screen.getByRole("button", { name: "orders" })).toBeVisible();
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledWith("orders");
+  expect(search).toHaveValue("");
+  fireEvent.change(search, { target: { value: "billing" } });
+  expect(screen.getByRole("status")).toHaveTextContent("No matching pages");
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "inventory" })).toHaveAttribute("aria-current", "page");
+});
 const items = arrangeWorkspaceNavigation(
   ["settings", "inventory", "pos", "overview", "orders", "expenses", "reports"].map((id) => ({
     id,
@@ -16,10 +58,11 @@ const items = arrangeWorkspaceNavigation(
     Icon: WORKSPACE_ICONS[id]!,
   })),
 );
-it("pins POS and dashboard, follows the shared group order and preserves granted destinations", () => {
+it("pins Overview above POS and preserves the shared group order and granted destinations", () => {
+  expect(items.slice(0, 2).map((n) => n.label)).toEqual(["Overview", "POS"]);
   expect(items.map((n) => n.id)).toEqual([
-    "pos",
     "overview",
+    "pos",
     "orders",
     "inventory",
     "expenses",
@@ -30,7 +73,7 @@ it("pins POS and dashboard, follows the shared group order and preserves granted
     "Workspace",
     "Workspace",
     "Sales",
-    "Inventory Workspace",
+    "Inventory",
     "Accounting",
     "Reports",
     "Settings",
@@ -61,7 +104,7 @@ it("keeps POS visible while groups collapse and opens the active group", async (
   );
   expect(screen.getByRole("button", { name: "POS" })).toBeVisible();
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Inventory Workspace" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Inventory" })).toHaveAttribute(
       "aria-expanded",
       "true",
     ),
@@ -70,7 +113,7 @@ it("keeps POS visible while groups collapse and opens the active group", async (
   fireEvent.click(screen.getByRole("button", { name: "Sales" }));
   fireEvent.click(screen.getByRole("button", { name: "orders" }));
   expect(navigate).toHaveBeenCalledWith("orders");
-  fireEvent.click(screen.getByRole("button", { name: "Inventory Workspace" }));
+  fireEvent.click(screen.getByRole("button", { name: "Inventory" }));
   expect(screen.queryByRole("button", { name: "inventory" })).toBeNull();
   page.rerender(
     <WorkspaceNavigation items={items} active="expenses" collapsed={false} onNavigate={navigate} />,
@@ -81,6 +124,21 @@ it("keeps POS visible while groups collapse and opens the active group", async (
       "page",
     ),
   );
+});
+it("shows the new order count on Sales before expanding the group", () => {
+  render(
+    <WorkspaceNavigation
+      items={items}
+      active="pos"
+      collapsed={false}
+      onNavigate={() => {}}
+      badges={{ orders: { count: 2, label: "2 new pharmacy orders" } }}
+    />,
+  );
+  const group = screen.getByRole("button", { name: /Sales/ });
+  expect(group).toHaveTextContent("2");
+  fireEvent.click(group);
+  expect(screen.getByRole("button", { name: "orders" })).toHaveTextContent("2");
 });
 it("keeps all permitted destinations accessible in the compact sidebar", () => {
   render(

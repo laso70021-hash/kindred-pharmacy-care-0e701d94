@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PurchaseEntryForm } from "@/components/workspace/PurchaseEntryForm";
 import { SupplierPurchasingTab } from "@/components/workspace/SupplierPurchasingTab";
 import {
+  localPurchaseDay,
   purchaseTotals,
   purchaseBatchExpiry,
   type PurchasingSnapshot,
@@ -194,6 +195,26 @@ it("reuses the exact request after a network failure instead of creating a secon
   await waitFor(() => expect(service.action).toHaveBeenCalledTimes(2));
   expect(service.action.mock.calls[1]).toEqual(service.action.mock.calls[0]);
 });
+it.each([
+  ["goods-receiving", "Material Received", "Linked buyer orders true"],
+  ["purchase-returns", "Approvals", "Linked purchase returns true"],
+  ["purchasing", "Order List", "Shared procurement workflow"],
+  ["purchase-approvals", "Purchase Approvals", "Shared procurement workflow"],
+] as const)("uses a single supplier toolbar on %s", async (page, label, workflow) => {
+  show(page);
+  expect(screen.queryByRole("button", { name: "Your suppliers" })).toBeNull();
+  const local = screen.getByRole("button", { name: label });
+  const linked = screen.getByRole("button", { name: "Afyadawa supplier orders" });
+  expect(local.nextElementSibling).toBe(linked);
+  fireEvent.click(linked);
+  expect(await screen.findByText(workflow)).toBeVisible();
+  expect(linked).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(local);
+  expect(local).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText(workflow)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Manage suppliers" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+});
 it("shows only purchase-side linked returns while retaining the shared order workflow", async () => {
   show("purchase-returns");
   fireEvent.click(screen.getByRole("button", { name: "Afyadawa supplier orders" }));
@@ -228,6 +249,9 @@ it("fills expiry from the exact selected product and batch, including references
     busy: false,
   };
   const view = render(<PurchaseEntryForm {...props} />);
+  expect(screen.queryByText("More options")).toBeNull();
+  expect(screen.getAllByRole("columnheader")).toHaveLength(5);
+  expect(screen.getByLabelText("Price Category")).toHaveValue("wholesale");
   fireEvent.change(screen.getByLabelText("Supplier name"), { target: { value: "vendor" } });
   fireEvent.change(screen.getByLabelText("Supplier invoice #"), {
     target: { value: "ACTUAL-INVOICE" },
@@ -250,6 +274,9 @@ it("fills expiry from the exact selected product and batch, including references
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
       invoice: "ACTUAL-INVOICE",
+      received_date: localPurchaseDay(),
+      tax_rate: 0,
+      note: "",
       items: [
         expect.objectContaining({
           product_id: "product",
@@ -300,34 +327,53 @@ it("opens the line editor for missing expiry instead of silently saving incomple
   expect(save).not.toHaveBeenCalled();
 });
 
+const returnRequest = {
+  id: "return",
+  number: "PR-1",
+  item_id: "item",
+  product_name: "Medicine A",
+  bought_quantity: 4,
+  quantity: 1,
+  credit: 100,
+  refund_paid: 0,
+  status: "pending",
+  reason: "Wrong product",
+  requested_by: "staff",
+  requested_by_name: "Asha Musa",
+  supplier: "Own upstream supplier",
+  receipt_number: "GRN-1",
+  invoice: "INV-1",
+  received_date: "2026-12-09",
+  created_at: "2026-12-09T10:00:00Z",
+  refunds: [],
+};
+
+it.each(["approved", "rejected", "cancelled"])(
+  "identifies the reviewer of a %s return without reopening it",
+  async (status) => {
+    service.snapshot.mockResolvedValue({
+      ...data,
+      returns: [{ ...returnRequest, status, reviewed_by: "owner", reviewed_by_name: "Ali Said" }],
+    });
+    show("purchase-returns");
+    fireEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+    expect(await screen.findByText("Asha Musa")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Update status" })).toBeNull();
+    if (status === "approved") expect(screen.getByText("Ali Said")).toBeVisible();
+    else expect(screen.queryByText("Ali Said")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Ali Said");
+  },
+);
+
 it("keeps an uncertain return review retry accessible inside its dialog", async () => {
-  service.snapshot.mockResolvedValue({
-    ...data,
-    returns: [
-      {
-        id: "return",
-        number: "PR-1",
-        item_id: "item",
-        product_name: "Medicine A",
-        bought_quantity: 4,
-        quantity: 1,
-        credit: 100,
-        refund_paid: 0,
-        status: "pending",
-        reason: "Wrong product",
-        requested_by: "staff",
-        supplier: "Own upstream supplier",
-        receipt_number: "GRN-1",
-        invoice: "INV-1",
-        received_date: "2026-12-09",
-        created_at: "2026-12-09T10:00:00Z",
-        refunds: [],
-      },
-    ],
-  });
+  service.snapshot.mockResolvedValue({ ...data, returns: [returnRequest] });
   service.action.mockRejectedValueOnce(new Error("Network failed")).mockResolvedValueOnce("return");
   show("purchase-returns");
   fireEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Update status" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Requested by Asha Musa");
+  expect(service.action).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
   const dialog = screen.getByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Supplier agreement / dispatch reference"), {

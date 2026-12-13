@@ -42,6 +42,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
+it("bounds workspace reads without applying a read timeout to writes", async () => {
+  const fetch = vi.fn(async (input: RequestInfo | URL, _options?: RequestInit) =>
+    input === "/api/cloudhike-auth"
+      ? Response.json({ user: { id: "owner", email: "test@example.invalid" }, csrf: "csrf" })
+      : Response.json({ data: {}, error: null }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { cloudhike, readActiveWorkspace } = await import("@/lib/cloudhike-browser-client");
+  await cloudhike.rpc("business_access_snapshot", { _pharmacy: "tenant" });
+  await cloudhike.rpc("enterprise_configuration", { _business: "tenant" });
+  await cloudhike.from("pharmacies").update({ name: "Test" }).eq("id", "tenant");
+  expect(fetch.mock.calls[1]?.[1]?.signal).toBeDefined();
+  expect(fetch.mock.calls[2]?.[1]?.signal).toBeDefined();
+  expect(fetch.mock.calls[3]?.[1]?.signal).toBeUndefined();
+  await readActiveWorkspace("tenant", null);
+  expect(fetch.mock.calls[4]?.[1]?.signal).toBeDefined();
+  expect(JSON.parse(String(fetch.mock.calls[4]?.[1]?.body))).toMatchObject({
+    kind: "workspace", args: { id: "tenant", host: null },
+  });
+});
 it("shares concurrent permission reads but rechecks after they finish", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

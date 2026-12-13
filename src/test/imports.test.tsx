@@ -105,6 +105,10 @@ const headersOf = (label: string) =>
     .getAllByRole("columnheader")
     .map((h) => h.textContent);
 describe("exact enterprise templates inside Bulk Import", () => {
+  function enterSharedStockDetails() {
+    fireEvent.change(screen.getByLabelText("Batch No"), { target: { value: "B1" } });
+    fireEvent.change(screen.getByLabelText("Expiry Date"), { target: { value: "2029-12-31" } });
+  }
   it("previews catalogue creation from stock without changing the five source columns", async () => {
     enterprise.preview.mockResolvedValue({
       valid: true,
@@ -137,9 +141,10 @@ describe("exact enterprise templates inside Bulk Import", () => {
       },
     });
     await screen.findByDisplayValue("New medicine");
+    enterSharedStockDetails();
     fireEvent.click(screen.getByRole("checkbox", {name:"Products with matching names are different products identified by their Codes."}));
     fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
-    expect(await screen.findByText(/1 new catalogue products will be created/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 new catalogue product will be created/)).toBeInTheDocument();
     expect(screen.getByText("New product")).toBeInTheDocument();
     expect(headersOf("Validated template preview")).toEqual([...ENTERPRISE_IMPORT_COLUMNS.stock]);
     expect(enterprise.preview.mock.calls[0]?.[4]).toMatchObject({keep_distinct_codes:"true"});
@@ -288,7 +293,7 @@ describe("exact enterprise templates inside Bulk Import", () => {
       expect(screen.getByLabelText("Row 2 Product Name")).toHaveValue("Sample Product"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
-    await screen.findByText("Resolved preview · 1 rows");
+    await screen.findByText("Resolved preview · 1 row");
     expect(headersOf("Validated template preview")).toEqual(ENTERPRISE_IMPORT_COLUMNS.products);
     expect(screen.queryByText("unit_of_measurement")).not.toBeInTheDocument();
     expect(screen.queryByText("selling_price")).not.toBeInTheDocument();
@@ -344,7 +349,15 @@ describe("exact enterprise templates inside Bulk Import", () => {
     });
     await screen.findByLabelText("Row 2 Code");
     fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
-    await screen.findByText("Resolved preview · 1 rows");
+    expect(await screen.findByText(/Enter Batch No and Expiry Date/)).toBeVisible();
+    expect(enterprise.preview).not.toHaveBeenCalled();
+    enterSharedStockDetails();
+    fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));
+    await screen.findByText("Resolved preview · 1 row");
+    expect(enterprise.preview.mock.calls[0]?.[4]).toMatchObject({
+      batch_number: "B1",
+      expiry_date: "2029-12-31",
+    });
     expect(headersOf("Validated template preview")).toEqual(ENTERPRISE_IMPORT_COLUMNS.stock);
     expect(screen.getByRole("button", { name: "Save reviewed records" })).toBeDisabled();
     expect(enterprise.commit).not.toHaveBeenCalled();

@@ -53,7 +53,7 @@ function AccountPage() {
   const [resubmit, setResubmit] = useState(false);
 
   const userId = user?.id ?? "";
-  const { data: business, isLoading } = useQuery({
+  const businessQuery = useQuery({
     queryKey: ["my-business", userId],
     queryFn: () => PharmacyService.getMyBusiness(userId),
     enabled: Boolean(userId),
@@ -64,17 +64,27 @@ function AccountPage() {
     queryFn: () => PharmacyService.getPlans(),
   });
 
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["my-business", userId] });
-  const { data: invitations = [], refetch: refetchInvites } = useQuery({
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["my-business", userId] });
+    void queryClient.invalidateQueries({ queryKey: ["workspaces", userId] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-business-registry"] });
+  };
+  const invitationsQuery = useQuery({
     queryKey: ["my-invitations", userId],
     queryFn: () => WorkspaceService.myInvitations(),
     enabled: Boolean(userId),
   });
-  const { data: workspaces = [] } = useQuery({
+  const workspaceQuery = useQuery({
     queryKey: ["workspaces", userId, false],
     queryFn: () => WorkspaceService.listWorkspaces(userId, false),
     enabled: Boolean(userId),
   });
+  const { data: business } = businessQuery;
+  const { data: invitations = [], refetch: refetchInvites } = invitationsQuery;
+  const { data: workspaces = [] } = workspaceQuery;
+  const accountReads = [businessQuery, workspaceQuery, invitationsQuery];
+  const failedReads = accountReads.filter(read => read.isError && read.data === undefined);
+  const isLoading = accountReads.some(read => read.isPending);
   const staffOf = workspaces.filter((w) => w.role !== "owner" && w.role !== "admin");
   const isStaff = staffOf.length > 0 || invitations.length > 0;
 
@@ -139,7 +149,15 @@ function AccountPage() {
 
         <AccountWorkspaceLinks workspaces={workspaces}/>
 
-        {isLoading ? (
+        {failedReads.length > 0 && (
+          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+            Some account details couldn’t be loaded.{" "}
+            <button type="button" className="font-bold text-blue-700" onClick={() => failedReads.forEach(read => void read.refetch())}>
+              Try again
+            </button>
+          </div>
+        )}
+        {!business && failedReads.length > 0 ? null : !business && isLoading ? (
           <div className="text-sm text-slate-500 text-center py-16">Loading your account…</div>
         ) : !business && isStaff && !resubmit ? null : !business || resubmit ? (
           <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 max-w-2xl mx-auto">

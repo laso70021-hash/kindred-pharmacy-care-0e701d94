@@ -3,6 +3,7 @@ import type { Workspace } from "./pharmacy-types";
 import { WorkspaceService, EntryService } from "./pharmacy-service";
 import { hasPermission } from "./access";
 import { workspaceBranchIds } from "./inventory-scope";
+import { selectWorkspace } from "./workspace";
 import { writeOfflineCache } from "./offline-store";
 const kinds = new Set([
   "products",
@@ -14,6 +15,34 @@ const kinds = new Set([
 ]);
 export const persistableQuery = (key: readonly unknown[]) =>
   key[0] === "workspaces" || (key[0] === "ws" && kinds.has(String(key[2])));
+
+/** The installed app starts at /pharmacy, even if the last visit used ?id=. */
+export function cachedWorkspace(
+  qc: QueryClient,
+  directoryKey: readonly ["workspaces", string, boolean],
+  id: string | undefined,
+  hostSlug: string | null,
+) {
+  const active = qc
+    .getQueryCache()
+    .findAll({ queryKey: [...directoryKey, "active"] })
+    .filter((query) => query.queryKey[5] === hostSlug && query.state.status === "success")
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+  for (const query of active) {
+    const saved = query.state.data as Awaited<ReturnType<typeof WorkspaceService.openWorkspace>>;
+    if (
+      saved?.ws &&
+      (!id || saved.ws.id === id) &&
+      (!hostSlug || saved.ws.business_subdomain === hostSlug)
+    ) {
+      return saved;
+    }
+  }
+  // Older offline preparations stored the full hydrated directory.
+  const directory = qc.getQueryData<Workspace[]>(directoryKey);
+  return directory ? selectWorkspace(directory, id, hostSlug) : undefined;
+}
+
 export async function prepareOfflineWorkspace(qc: QueryClient, userId: string, ws: Workspace) {
   if (!navigator.onLine) throw new Error("Connect to prepare this device.");
   const ids = workspaceBranchIds(ws),

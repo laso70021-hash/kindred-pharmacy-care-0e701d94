@@ -388,6 +388,7 @@ function EnterprisePanel({
     ]);
   }
   const visibleRows = rows.slice(page * 15, page * 15 + 15);
+  const newProducts = new Set(preview?.rows.filter((r) => r.create_product).map((r) => r.sku)).size;
   const sourceColumns = templateKind
     ? [...ENTERPRISE_IMPORT_COLUMNS[templateKind]]
     : [
@@ -404,7 +405,7 @@ function EnterprisePanel({
             ? templateKind === "products"
               ? "Bulk imports · Products template"
               : "Bulk imports · Stock template"
-            : "Enterprise Elite"
+            : "Product & stock tools"
         }
         subtitle={`${ws.business_category ?? "Medicine"} · ${ws.business_type === "supplier" ? "Supplier" : "Retail"} workspace · all stock is scoped to the selected branch`}
       />
@@ -475,9 +476,8 @@ function EnterprisePanel({
       {!branch && <ImportBranchSetup ws={ws} />}
       {!serviceAvailable && (
         <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
-          This template can be reviewed locally. The platform administrator must enable Custom
-          product and stock imports for this business in Admin → Enterprise Elite before validation
-          or saving.
+          You can review this template locally. Ask the platform administrator to enable custom
+          product and stock imports for this business before validating or saving.
         </p>
       )}
       {ws.business_type === "supplier" &&
@@ -874,11 +874,13 @@ function EnterprisePanel({
       )}
       {preview && (
         <section className={`${cardCls} p-4 space-y-3`}>
-          <h3 className="font-bold">Resolved preview · {preview.rows.length} rows</h3>
+          <h3 className="font-bold">
+            Resolved preview · {preview.rows.length} {preview.rows.length === 1 ? "row" : "rows"}
+          </h3>
           {kind === "stock" && (
             <p className="text-sm text-slate-600" role="status">
-              {new Set(preview.rows.filter((r) => r.create_product).map((r) => r.sku)).size} new
-              catalogue products will be created with this stock import. Existing products will be
+              {newProducts} new catalogue {newProducts === 1 ? "product" : "products"} will be
+              created with this stock import. Existing products will be
               matched within this business and branch. Products and stock save together after
               review.
             </p>

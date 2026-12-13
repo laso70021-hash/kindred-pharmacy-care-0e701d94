@@ -1,3 +1,5 @@
+export const DEFAULT_PRODUCT_PHOTO = "/images/default-medicine.jpg";
+
 /** Public catalogue identity only: never send tenant, stock, price or patient data. */
 export interface ImageIdentity {
   name: string;

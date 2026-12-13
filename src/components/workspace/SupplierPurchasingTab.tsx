@@ -56,7 +56,6 @@ export function SupplierPurchasingTab({
   const scope = useInventoryScope(ws, true, false),
     qc = useQueryClient();
   const [source, setSource] = useState<"vendors" | "platform">(seed ? "platform" : "vendors");
-  const [showSources, setShowSources] = useState(false);
   const [section, setSection] = useState(
     page === "goods-receiving"
       ? "invoice"
@@ -204,19 +203,13 @@ export function SupplierPurchasingTab({
     }
     setOrder(undefined);
     setReceipt(undefined);
-    setSection(next);
-    setIndex(0);
-    setError("");
-  };
-  const changeSource = (next: typeof source) => {
-    if (busy || uncertain) return;
-    if (dirty) {
-      toast.info("Save or cancel the current form first.");
-      return;
+    if (next === "platform") {
+      setSource("platform");
+    } else {
+      setSource("vendors");
+      setSection(next);
+      setIndex(0);
     }
-    setSource(next);
-    setOrder(undefined);
-    setReceipt(undefined);
     setError("");
   };
   const openReview = (v: Review) => {
@@ -225,6 +218,16 @@ export function SupplierPurchasingTab({
     setReference("");
     setReview(v);
   };
+
+  const actor = (name?: string | null, id?: string | null) =>
+    name?.trim() || (id === userId ? "You" : id ? "User " + id.slice(0, 8) : "Unavailable");
+  const pending =
+    review?.action === "show_return" && review.return?.status === "pending"
+      ? review.return
+      : undefined;
+  const privileged = ws.role === "owner" || ws.role === "admin";
+  const canDecide = pending && canApprove && (pending.requested_by !== userId || privileged);
+  const canWithdraw = pending && canWrite && (pending.requested_by === userId || privileged);
   const matches = (text: string, at: string, supplierId?: string, rowStatus?: string) =>
     text.toLowerCase().includes(search.toLowerCase()) &&
     (!from || at.slice(0, 10) >= from) &&
@@ -271,28 +274,28 @@ export function SupplierPurchasingTab({
     current = Math.min(index, pages - 1);
   const slice = <T,>(rows: T[]) => rows.slice(current * size, (current + 1) * size);
   const totals = (o: VendorOrder) => purchaseTotals(o.items, o.tax_rate);
+  const activeTab = source === "platform" ? "platform" : section;
+  const sections = {
+    purchasing: ["new", "list"],
+    "goods-receiving": ["invoice", "order", "material"],
+    "purchase-returns": ["returns", "approvals"],
+    "purchase-approvals": ["list"],
+  }[page];
+  const receiving = page === "goods-receiving";
   const toolbar = (
     <div
-      className={`flex flex-wrap gap-2 items-center ${page === "goods-receiving" ? "bg-white border-b rounded-t-xl p-3" : ""}`}
+      className={
+        receiving
+          ? "flex flex-wrap items-center bg-white shadow-sm p-3"
+          : "flex flex-wrap gap-2 items-center bg-white border-b rounded-t-xl p-3"
+      }
     >
-      {(page === "purchasing"
-        ? ["new", "list"]
-        : page === "goods-receiving"
-          ? ["invoice", "order", "material"]
-          : page === "purchase-returns"
-            ? ["returns", "approvals"]
-            : ["list"]
-      ).map((s) => (
+      {[...sections, "platform"].map((s) => (
         <button
           key={s}
+          aria-pressed={activeTab === s}
           disabled={busy || !!uncertain}
-          className={
-            page === "goods-receiving"
-              ? `px-4 py-3 rounded-md text-xs font-semibold ${section === s ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`
-              : section === s
-                ? primaryBtn
-                : ghostBtn
-          }
+          className={`px-4 py-3 rounded-md text-xs ${receiving ? "uppercase font-medium" : "font-semibold"} ${activeTab === s ? (receiving ? "bg-[#03a9f4] text-white shadow-lg" : "bg-blue-600 text-white shadow-sm") : "text-slate-600 hover:bg-slate-50"}`}
           onClick={() => navigate(s)}
         >
           {
@@ -302,29 +305,13 @@ export function SupplierPurchasingTab({
               invoice: "Invoice Receiving",
               order: "Order Receiving",
               material: "Material Received",
+              platform: "Afyadawa supplier orders",
               returns: "Returns",
               approvals: "Approvals",
             }[s]
           }
         </button>
       ))}
-      {page === "goods-receiving" && (
-        <button
-          type="button"
-          className={`${ghostBtn} ml-auto`}
-          aria-expanded={showSources}
-          onClick={() => setShowSources((open) => !open)}
-        >
-          Supplier options
-        </button>
-      )}
-      <button
-        className={`${ghostBtn} ${page === "goods-receiving" ? "" : "ml-auto"}`}
-        disabled={busy}
-        onClick={() => void refresh()}
-      >
-        Refresh
-      </button>
     </div>
   );
   const filters = (
@@ -443,32 +430,8 @@ export function SupplierPurchasingTab({
     </footer>
   );
   return (
-    <div className="business-dashboard space-y-2">
-      {(page !== "goods-receiving" || showSources || source === "platform") && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            className={source === "vendors" ? primaryBtn : ghostBtn}
-            onClick={() => changeSource("vendors")}
-          >
-            Your suppliers
-          </button>
-          <button
-            className={source === "platform" ? primaryBtn : ghostBtn}
-            onClick={() => changeSource("platform")}
-          >
-            Afyadawa supplier orders
-          </button>
-          {source === "vendors" && (
-            <button
-              className={ghostBtn}
-              disabled={dirty || busy}
-              onClick={() => onNavigate("suppliers")}
-            >
-              Manage suppliers
-            </button>
-          )}
-        </div>
-      )}
+    <div className={receiving ? "business-dashboard" : "business-dashboard space-y-2"}>
+      {toolbar}
       {source === "platform" ? (
         <>
           <div className="flex flex-wrap gap-2">
@@ -522,7 +485,6 @@ export function SupplierPurchasingTab({
         </>
       ) : (
         <>
-          {toolbar}
           {page !== "goods-receiving" && (
             <p className="text-xs text-slate-500">
               Purchases from contacts managed by your business.{" "}
@@ -573,14 +535,14 @@ export function SupplierPurchasingTab({
             <Empty>Loading purchasing records…</Empty>
           ) : (
             <fieldset disabled={busy || !!uncertain} className="min-w-0 space-y-4">
-              {!data.suppliers.some((s) => s.active) && (
+              {section !== "invoice" && !data.suppliers.some((s) => s.active) && (
                 <Empty>
-                  Add your suppliers in Manage suppliers to start purchasing. No sample records are
+                  Open Suppliers in the Purchasing menu to add a supplier. No sample records are
                   created.
                 </Empty>
               )}
               {section === "new" || (page === "goods-receiving" && section === "invoice") ? (
-                <section className="bd-card">
+                <section className={receiving ? undefined : "bd-card"}>
                   <PurchaseEntryForm
                     key={`${editor}:${order?.id ?? "new"}`}
                     data={data}
@@ -733,6 +695,8 @@ export function SupplierPurchasingTab({
                         "Return date",
                         "Qty returned",
                         "Refund / credit",
+                        "Requested by",
+                        "Approved by",
                         "Status",
                         "Action",
                       ]}
@@ -756,11 +720,17 @@ export function SupplierPurchasingTab({
                               Received: {money(r.refund_paid)}
                             </span>
                           </td>
+                          <td>{actor(r.requested_by_name, r.requested_by)}</td>
+                          <td>
+                            {r.status === "approved"
+                              ? actor(r.reviewed_by_name, r.reviewed_by)
+                              : "—"}
+                          </td>
                           <td>{purchasingStatus(r.status)}</td>
                           <td>
                             <div className="flex flex-wrap gap-1">
                               <button
-                                className={ghostBtn}
+                                className={r.status === "pending" ? primaryBtn : ghostBtn}
                                 onClick={() =>
                                   openReview({
                                     action: "show_return",
@@ -770,58 +740,8 @@ export function SupplierPurchasingTab({
                                   })
                                 }
                               >
-                                Show
+                                {r.status === "pending" ? "Update status" : "Show"}
                               </button>
-                              {r.status === "pending" && (
-                                <>
-                                  <button
-                                    className={primaryBtn}
-                                    disabled={
-                                      !canApprove ||
-                                      (r.requested_by === userId &&
-                                        !["owner", "admin"].includes(ws.role))
-                                    }
-                                    onClick={() =>
-                                      openReview({
-                                        action: "approve_return",
-                                        id: r.id,
-                                        title: "Approve & send return",
-                                        return: r,
-                                      })
-                                    }
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    className={ghostBtn}
-                                    disabled={!canApprove}
-                                    onClick={() =>
-                                      openReview({
-                                        action: "reject_return",
-                                        id: r.id,
-                                        title: "Reject return",
-                                        return: r,
-                                      })
-                                    }
-                                  >
-                                    Reject
-                                  </button>
-                                  <button
-                                    className={ghostBtn}
-                                    disabled={!canWrite}
-                                    onClick={() =>
-                                      openReview({
-                                        action: "cancel_return",
-                                        id: r.id,
-                                        title: "Withdraw return",
-                                        return: r,
-                                      })
-                                    }
-                                  >
-                                    Withdraw
-                                  </button>
-                                </>
-                              )}
                               {r.status === "approved" && r.refund_paid < r.credit && (
                                 <button
                                   className={primaryBtn}
@@ -1074,7 +994,75 @@ export function SupplierPurchasingTab({
                     {review.return.quantity} units · {money(review.return.credit)} ·{" "}
                     {purchasingStatus(review.return.status)}
                   </p>
+                  <p>
+                    Requested by{" "}
+                    {actor(review.return.requested_by_name, review.return.requested_by)}
+                  </p>
+                  {review.return.status !== "pending" && (
+                    <p>
+                      {review.return.status === "approved"
+                        ? "Approved"
+                        : review.return.status === "rejected"
+                          ? "Rejected"
+                          : "Withdrawn"}{" "}
+                      by {actor(review.return.reviewed_by_name, review.return.reviewed_by)}
+                      {review.return.reviewed_at && " · " + date(review.return.reviewed_at)}
+                    </p>
+                  )}
                   <p>Reason: {review.return.reason}</p>
+                  {pending && (
+                    <div className="space-y-2">
+                      <p className="text-sm text-slate-600">
+                        {!canDecide
+                          ? "An authorized owner, admin or another authorized manager must review this request."
+                          : "Choose a status change, then confirm the details."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={primaryBtn}
+                          disabled={!canDecide || !canReceive}
+                          onClick={() =>
+                            openReview({
+                              ...review,
+                              action: "approve_return",
+                              title: "Approve & send return",
+                            })
+                          }
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className={ghostBtn}
+                          disabled={!canDecide}
+                          onClick={() =>
+                            openReview({
+                              ...review,
+                              action: "reject_return",
+                              title: "Reject return",
+                            })
+                          }
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          className={ghostBtn}
+                          disabled={!canWithdraw}
+                          onClick={() =>
+                            openReview({
+                              ...review,
+                              action: "cancel_return",
+                              title: "Withdraw return",
+                            })
+                          }
+                        >
+                          Withdraw
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {review.return.review_note && <p>Review: {review.return.review_note}</p>}
                   {review.return.refunds.map((r, i) => (
                     <p key={i}>
