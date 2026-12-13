@@ -1379,7 +1379,7 @@ export function PharmacyWorkspace({
                     <SupplierNotifications ws={ws} incomingOrders={incomingOrders} />
                   )}
                   {tab === "messages" && <BusinessMessagesTab ws={ws} />}
-                  {tab === "invoices" && <DocumentsTab ws={ws} onReturn={openReturn} />}
+                  {tab === "invoices" && <DocumentsTab ws={ws} onReturn={openReturn} initialType="invoice" />}
                   {tab === "sales-reports" && (
                     <BusinessSalesTab
                       ws={ws}

@@ -1,6 +1,7 @@
 import { useInventoryScope } from "@/hooks/useInventoryScope";
 import { hasPermission } from "@/lib/access";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Table01 from "@/components/ui/table-01";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FilePlus2, Printer, Trash2, Plus, Pencil, Eye } from "lucide-react";
@@ -38,30 +39,93 @@ const day = (iso: string) =>
 export function DocumentsTab({
   ws,
   onReturn,
+  initialType = "",
 }: {
   ws: Workspace;
   onReturn?: ((source: import("@/lib/sales-returns").ReturnSourceLink) => void) | undefined;
+  initialType?: DocType | "";
 }) {
   const pid = ws.id;
   const qc = useQueryClient();
   const editable = ws.access
     ? hasPermission(ws, "documents.edit", null, true)
     : can(ws, "sell", ws.status) || can(ws, "manageStock", ws.status);
-  const { data: docs = [] } = useQuery({
+  const {
+    data: docs = [],
+    isPending,
+    error,
+  } = useQuery({
     queryKey: ["docs", pid],
     queryFn: () => DocumentService.list(pid),
   });
-  const [type, setType] = useState<DocType | "">("");
+  const [type, setType] = useState<DocType | "">(initialType);
   const [creating, setCreating] = useState<DocType | null>(null);
   const [open, setOpen] = useState<BizDoc | null>(null);
   const [editing, setEditing] = useState<BizDoc | null>(null);
   const shown = docs.filter((d) => !type || d.doc_type === type);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["docs", pid] });
+  const documentStatus = (d: BizDoc) => (
+    <>
+      {editable ? (
+        <select
+          aria-label="Status"
+          className="bg-transparent font-semibold capitalize"
+          value={d.status}
+          onChange={async (e) => {
+            try {
+              await DocumentService.setStatus(d.id, e.target.value);
+              toast.success("Status updated");
+              refresh();
+            } catch (er) {
+              toast.error(errorText(er));
+            }
+          }}
+        >
+          {STATUSES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      ) : (
+        <span className="capitalize">{d.status}</span>
+      )}
+    </>
+  );
+  const documentActions = (d: BizDoc) => (
+    <>
+      {onReturn && (d.source_sale_id || d.source_order_id) && (
+        <button
+          className={ghostBtn}
+          onClick={() =>
+            onReturn({
+              channel: d.source_sale_id ? "pos" : "wholesale",
+              id: (d.source_sale_id || d.source_order_id)!,
+            })
+          }
+        >
+          Sale / returns
+        </button>
+      )}
+      {editable &&
+        d.status === "draft" &&
+        !d.source_sale_id &&
+        !d.source_order_id &&
+        !d.source_delivery_id &&
+        d.updated_at && (
+          <button className={ghostBtn} onClick={() => setEditing(d)}>
+            <Pencil className="w-3.5 h-3.5" />
+            Edit
+          </button>
+        )}
+      <button className={ghostBtn} onClick={() => setOpen(d)}>
+        <Eye className="w-3.5 h-3.5" /> Preview
+      </button>
+    </>
+  );
 
   return (
     <div className="space-y-5">
       <SectionHeader
-        title="Documents"
+        title={initialType === "invoice" ? "Invoices" : "Documents"}
         subtitle="Invoices, proforma invoices, delivery notes and product labels — A4 or thermal"
         action={
           editable && (
@@ -69,6 +133,7 @@ export function DocumentsTab({
               {TYPES.map((t) => (
                 <button
                   key={t}
+                  aria-label={`New ${DOC_LABEL[t]}`}
                   className={t === "invoice" ? primaryBtn : ghostBtn}
                   onClick={() => setCreating(t)}
                 >
@@ -91,7 +156,36 @@ export function DocumentsTab({
         ))}
       </div>
       <div className={`${cardCls} p-5 overflow-x-auto`}>
-        {shown.length === 0 ? (
+        {isPending ? (
+          <p role="status">Loading documents…</p>
+        ) : error ? (
+          <p role="alert">
+            {errorText(error)}{" "}
+            <button className={ghostBtn} onClick={refresh}>
+              Retry
+            </button>
+          </p>
+        ) : type === "invoice" ? (
+          <Table01
+            className="max-w-none"
+            caption="Listed invoices in TZS. Total excludes cancelled invoices."
+            invoices={shown.map((d) => ({
+              id: d.id,
+              number: d.doc_number,
+              method: d.payment_info?.trim() || "Not specified",
+              amount: d.total,
+              includeInTotal: d.status !== "cancelled",
+              detail: (
+                <>
+                  {d.customer?.name || "—"}
+                  <span className="block">{day(d.created_at)}</span>
+                </>
+              ),
+              status: documentStatus(d),
+              actions: documentActions(d),
+            }))}
+          />
+        ) : shown.length === 0 ? (
           <Empty>No documents yet.</Empty>
         ) : (
           <table className="w-full text-left text-xs min-w-[680px]">
@@ -114,59 +208,8 @@ export function DocumentsTab({
                   <td>{day(d.created_at)}</td>
                   <td>{d.customer?.name || "—"}</td>
                   <td className="font-bold">TZS {formatNumber(d.total)}</td>
-                  <td>
-                    {editable ? (
-                      <select
-                        aria-label="Status"
-                        className="bg-transparent font-semibold capitalize"
-                        value={d.status}
-                        onChange={async (e) => {
-                          try {
-                            await DocumentService.setStatus(d.id, e.target.value);
-                            toast.success("Status updated");
-                            refresh();
-                          } catch (er) {
-                            toast.error(errorText(er));
-                          }
-                        }}
-                      >
-                        {STATUSES.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="capitalize">{d.status}</span>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    {onReturn && (d.source_sale_id || d.source_order_id) && (
-                      <button
-                        className={ghostBtn}
-                        onClick={() =>
-                          onReturn({
-                            channel: d.source_sale_id ? "pos" : "wholesale",
-                            id: (d.source_sale_id || d.source_order_id)!,
-                          })
-                        }
-                      >
-                        Sale / returns
-                      </button>
-                    )}
-                    {editable &&
-                      d.status === "draft" &&
-                      !d.source_sale_id &&
-                      !d.source_order_id &&
-                      !d.source_delivery_id &&
-                      d.updated_at && (
-                        <button className={ghostBtn} onClick={() => setEditing(d)}>
-                          <Pencil className="w-3.5 h-3.5" />
-                          Edit
-                        </button>
-                      )}
-                    <button className={ghostBtn} onClick={() => setOpen(d)}>
-                      <Eye className="w-3.5 h-3.5" /> Preview
-                    </button>
-                  </td>
+                  <td>{documentStatus(d)}</td>
+                  <td className="text-right">{documentActions(d)}</td>
                 </tr>
               ))}
             </tbody>
@@ -247,7 +290,8 @@ function DocForm({
   const [payment, setPayment] = useState(initial?.payment_info ?? "");
   const [delivery, setDelivery] = useState(initial?.delivery_info ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
-  const [attempt, setAttempt] = useState<{ request: string; payload: string } | null>(null);
+  const attempt = useRef<{ request: string; payload: string } | null>(null);
+  const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const sub = lines.reduce((a, l) => a + l.quantity * l.unit_price, 0);
   const setLine = (i: number, p: Partial<DocLine>) =>
@@ -268,6 +312,8 @@ function DocForm({
     });
   };
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const payload =
@@ -283,8 +329,9 @@ function DocForm({
               notes,
             };
       const encoded = JSON.stringify(payload),
-        request = attempt?.payload === encoded ? attempt.request : crypto.randomUUID();
-      setAttempt({ request, payload: encoded });
+        request =
+          attempt.current?.payload === encoded ? attempt.current.request : crypto.randomUUID();
+      attempt.current = { request, payload: encoded };
       const id = initial
         ? await DocumentService.edit(pid, initial, payload, request)
         : await DocumentService.createDraft(pid, type, payload, request);
@@ -293,6 +340,7 @@ function DocForm({
     } catch (e) {
       toast.error(errorText(e));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -305,6 +353,11 @@ function DocForm({
       contained
     >
       <div className="overflow-auto p-5 space-y-4">
+        {type === "invoice" && (
+          <p className="text-sm text-slate-500">
+            Invoice number: {initial?.doc_number ?? "generated automatically when saved"}.
+          </p>
+        )}
         {!initial && type !== "proforma" && type !== "label" && (
           <div className="flex gap-2 text-xs font-bold bg-slate-100 rounded-lg p-0.5 w-fit">
             {(["sale", "manual"] as const).map((m) => (
