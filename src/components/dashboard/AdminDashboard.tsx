@@ -361,12 +361,12 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
 
   const handleCreateSupplier = async (row: EntryRow) => {
     const res = await PharmacyService.addSupplier({
-      name: row['name'],
-      contact_name: row['contact_name'],
-      email: row['email'],
-      phone: row['phone'],
-      address: row['address'],
-      tax_id: row['tax_id'],
+      name: row['name'] ?? '',
+      contact_name: row['contact_name'] ?? '',
+      email: row['email'] ?? '',
+      phone: row['phone'] ?? '',
+      address: row['address'] ?? '',
+      tax_id: row['tax_id'] ?? '',
       is_active: row['is_active'] === 'true',
     });
     if (res.data) {
