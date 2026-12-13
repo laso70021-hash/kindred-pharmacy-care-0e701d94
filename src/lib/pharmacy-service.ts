@@ -1220,11 +1220,16 @@ export class EnterpriseService {
 }
 
 export class EntryService {
+  static async categoryChoices(pid: string): Promise<EntryReferences['category_name']> {
+    const { data, error } = await allRows((a,b) => cloudhike.from('categories').select('name,is_active').eq('pharmacy_id',pid).order('id').range(a,b));
+    fail(error);
+    return (data ?? []).filter((c: {is_active?: boolean | null}) => c.is_active !== false).map((c: {name: string}) => ({value:c.name,label:c.name}));
+  }
   static async registerBusiness(row: Record<string,string>) {
     const {data,error}=await cloudhike.rpc('admin_register_business',{_payload:row});fail(error);if(row['email'])try{await sendRecordEmail({data:{kind:'pharmacies',id:String(data),invite:false}});}catch(e){toast.error(e instanceof Error?e.message:'Business saved; confirmation email failed.');}return String(data);
   }
   static workspaceProduct(row:EntryRow):WsProduct {
-    return {id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
+    return {product_type:row['product_type']==='Service'?'Service':'Stockable',id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
   }
   static async staffDetails(pid:string) {
     const {data,error}=await cloudhike.from('pharmacy_memberships').select('*').eq('pharmacy_id',pid);fail(error);return data ?? [];
@@ -1784,6 +1789,7 @@ export class WorkspaceService {
       return {
         id: p.id,
         name: p.name,
+        product_type: p.product_type === 'Service' ? 'Service' as const : 'Stockable' as const,
         generic_name: p.generic_name || '',
         category: p.categories?.name || 'Uncategorised',
         unit_of_measurement: p.unit_of_measurement || '',

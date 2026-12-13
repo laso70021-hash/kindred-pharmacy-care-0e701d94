@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button';
 import { ENTRY_MODELS, blankEntry, afyadawaBarcode, validateEntries, type EntryModule, type EntryRow, type EntryReferences } from '@/lib/entry-model';
 import { Field, Modal, inputCls } from './ws-ui';
 import { SupplierEntryForm } from './SupplierEntryForm';
+import { SupplierProductForm } from './SupplierProductForm';
 
-type EntryFormProps = { module: EntryModule; initial?: EntryRow | undefined; references: EntryReferences; existing?: EntryRow[]; onClose: () => void; onSave: (row: EntryRow) => Promise<void> };
+type EntryFormProps = { module: EntryModule; businessType?: 'pharmacy' | 'supplier'; initial?: EntryRow | undefined; references: EntryReferences; existing?: EntryRow[]; onClose: () => void; onSave: (row: EntryRow) => Promise<void> };
 export function EntryForm(props: EntryFormProps) {
  if (props.module === 'suppliers') return <SupplierEntryForm initial={props.initial} references={props.references} existing={props.existing} onClose={props.onClose} onSave={props.onSave} />;
+ if (props.module === 'products' && props.businessType === 'supplier') return <SupplierProductForm initial={props.initial} references={props.references} existing={props.existing} onClose={props.onClose} onSave={props.onSave} />;
  return <GenericEntryForm {...props} />;
 }
 function GenericEntryForm({ module, initial, references, existing = [], onClose, onSave }: EntryFormProps) {

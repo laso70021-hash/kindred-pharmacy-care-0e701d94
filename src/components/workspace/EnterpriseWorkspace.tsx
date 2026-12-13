@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, Plus, Eye, Check } from "lucide-react";
 import Papa from "papaparse";
 import {
   EnterpriseService,
+  EntryService,
   WorkspaceService,
   type EnterprisePreview,
 } from "@/lib/pharmacy-service";
@@ -23,6 +24,7 @@ import { ImportBranchSetup } from "./ImportBranchSetup";
 import { ImportFeedback } from "./ImportFeedback";
 import { importErrorMessage } from "@/lib/import-error";
 import { Modal, Field, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls } from "./ws-ui";
+import { SupplierProductForm } from "./SupplierProductForm";
 
 function EnterpriseEntryFrame({
   manual,
@@ -121,6 +123,11 @@ function EnterprisePanel({
   const [barcode, setBarcode] = useState("");
   const [category, setCategory] = useState("");
   const [minimum, setMinimum] = useState("0");
+  const categoryChoices = useQuery({
+    queryKey: ["supplier-product-categories", ws.id],
+    queryFn: () => EntryService.categoryChoices(ws.id),
+    enabled: ws.business_type === "supplier" && mode === "manual" && kind === "products",
+  });
   const [product, setProduct] = useState("");
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
@@ -473,9 +480,28 @@ function EnterprisePanel({
           or saving.
         </p>
       )}
+      {ws.business_type === "supplier" &&
+        mode === "manual" &&
+        kind === "products" &&
+        manualOpen && (
+          <SupplierProductForm
+            references={{ category_name: categoryChoices.data ?? [] }}
+            onClose={() => setManualOpen(false)}
+            onSave={async (row) => {
+              if (!serviceAvailable)
+                throw new Error("Product entry is unavailable. Refresh this workspace.");
+              await EntryService.save(ws.id, "products", row);
+              setNoticeTone("success");
+              setNotice("Product added successfully.");
+              await Promise.allSettled([
+                client.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(ws.id) }),
+              ]);
+            }}
+          />
+        )}
       <EnterpriseEntryFrame
         manual={mode === "manual"}
-        open={manualOpen}
+        open={manualOpen && !(ws.business_type === "supplier" && kind === "products")}
         onClose={() => {
           if (!busy) setManualOpen(false);
         }}

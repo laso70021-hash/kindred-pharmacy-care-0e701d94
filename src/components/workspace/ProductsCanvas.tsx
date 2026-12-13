@@ -581,7 +581,7 @@ export function ProductsCanvas({
                                 Edit product
                               </button>
                             )}
-                            {canReceive && (
+                            {canReceive && r.product.product_type !== 'Service' && (
                               <button
                                 className="w-full text-left px-3 py-2 hover:bg-slate-50"
                                 onClick={() => {

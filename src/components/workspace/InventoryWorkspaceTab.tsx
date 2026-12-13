@@ -348,6 +348,7 @@ function InventoryReview({
       {editing && (
         <EntryForm
           module="products"
+          businessType={ws.business_type}
           initial={editing}
           existing={entries.data ?? []}
           references={refs.data ?? {}}

@@ -128,6 +128,7 @@ export function RecordsTab({ ws, module }: { ws: Workspace; module: EntryModule 
       {editing && (
         <EntryForm
           module={module}
+          businessType={ws.business_type}
           initial={editing}
           references={refs}
           existing={rows}

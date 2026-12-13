@@ -362,7 +362,7 @@ export function InventoryTab({
                         </button>
                         <button
                           className={ghostBtn}
-                          disabled={!branches.length}
+                          disabled={!branches.length || p.product_type === 'Service'}
                           onClick={() => setReceiving(p.id)}
                         >
                           + Stock
@@ -503,6 +503,7 @@ export function InventoryTab({
       {editing && (!editing.id || entryProducts.some((p) => p.id === editing.id)) && (
         <EntryForm
           module="products"
+          businessType={ws.business_type}
           initial={editing.id ? editInitial(editing.id) : undefined}
           existing={entryProducts}
           references={refs}

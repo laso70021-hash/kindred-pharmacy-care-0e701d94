@@ -2660,6 +2660,7 @@ export type Database = {
           sales_tax_inclusive: boolean;
           canonical_identity: Json | null;
           source_catalogue_code: string | null;
+          product_type: string;
         };
         Insert: {
           id?: string;
@@ -2694,6 +2695,7 @@ export type Database = {
           sales_tax_inclusive?: boolean;
           canonical_identity?: Json | null;
           source_catalogue_code?: string | null;
+          product_type?: string;
         };
         Update: {
           id?: string;
@@ -2728,6 +2730,7 @@ export type Database = {
           sales_tax_inclusive?: boolean;
           canonical_identity?: Json | null;
           source_catalogue_code?: string | null;
+          product_type?: string;
         };
         Relationships: [];
       };
