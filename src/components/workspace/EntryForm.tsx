@@ -2,8 +2,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ENTRY_MODELS, blankEntry, afyadawaBarcode, validateEntries, type EntryModule, type EntryRow, type EntryReferences } from '@/lib/entry-model';
 import { Field, Modal, inputCls } from './ws-ui';
+import { SupplierEntryForm } from './SupplierEntryForm';
 
-export function EntryForm({ module, initial, references, existing = [], onClose, onSave }: { module: EntryModule; initial?: EntryRow | undefined; references: EntryReferences; existing?: EntryRow[]; onClose: () => void; onSave: (row: EntryRow) => Promise<void> }) {
+type EntryFormProps = { module: EntryModule; initial?: EntryRow | undefined; references: EntryReferences; existing?: EntryRow[]; onClose: () => void; onSave: (row: EntryRow) => Promise<void> };
+export function EntryForm(props: EntryFormProps) {
+ if (props.module === 'suppliers') return <SupplierEntryForm initial={props.initial} references={props.references} existing={props.existing} onClose={props.onClose} onSave={props.onSave} />;
+ return <GenericEntryForm {...props} />;
+}
+function GenericEntryForm({ module, initial, references, existing = [], onClose, onSave }: EntryFormProps) {
  const [row,setRow]=useState<EntryRow>(()=>{const r={...blankEntry(module),...initial};if(module==='products'&&!r['barcode'])r['barcode']=afyadawaBarcode();return r;});
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const set=(key:string,value:string)=>setRow(r=>({...r,[key]:value}));

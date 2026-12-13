@@ -694,7 +694,7 @@ export class PharmacyService {
         phone: supplier.phone,
         address: supplier.address,
         tax_id: supplier.tax_id,
-        is_active: true
+        is_active: supplier.is_active ?? true
       };
       if (supplier.pharmacy_id) {
         payload.pharmacy_id = supplier.pharmacy_id;

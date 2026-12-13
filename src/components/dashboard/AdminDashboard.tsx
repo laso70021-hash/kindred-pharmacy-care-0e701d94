@@ -1,4 +1,6 @@
 import { ModuleSkeleton } from '@/components/common/ModuleSkeleton';
+import { SupplierEntryForm } from '@/components/workspace/SupplierEntryForm';
+import type { EntryRow } from '@/lib/entry-model';
 import { adminListNeeds, shareAdminRead, type AdminList } from '@/lib/admin-list-needs';
 import { AdminSubscriptions } from './AdminSubscriptions';
 import { AdminEnterpriseElite } from './AdminEnterpriseElite';
@@ -357,28 +359,20 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
     }
   };
 
-  const handleCreateSupplier = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formName.trim()) return;
-
+  const handleCreateSupplier = async (row: EntryRow) => {
     const res = await PharmacyService.addSupplier({
-      name: formName,
-      contact_name: formDescription,
-      email: formEmail,
-      phone: formPhone,
-      address: formAddress
+      name: row['name'],
+      contact_name: row['contact_name'],
+      email: row['email'],
+      phone: row['phone'],
+      address: row['address'],
+      tax_id: row['tax_id'],
+      is_active: row['is_active'] === 'true',
     });
-
     if (res.data) {
       setSuppliers((prev) => [res.data!, ...prev]);
-      setShowAddSupplierModal(false);
-      setFormName('');
-      setFormEmail('');
-      setFormPhone('');
-      setFormAddress('');
-      setFormDescription('');
     } else {
-      alert(`Supplier could not be added: ${res.error}`);
+      throw new Error(`Supplier could not be added: ${res.error ?? 'Please try again'}`);
     }
   };
 
@@ -2049,78 +2043,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
           MODAL: ADD SUPPLIER
          ======================================================== */}
       {showAddSupplierModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-extrabold text-slate-900 text-base">Add New Supplier</h3>
-              <button onClick={() => setShowAddSupplierModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
-            </div>
-
-            <form onSubmit={handleCreateSupplier} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Supplier Company Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="e.g. Harleys Pharma Tanzania"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Contact Person</label>
-                <input
-                  type="text"
-                  value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value)}
-                  placeholder="e.g. Joseph Mwalimu"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={formEmail}
-                    onChange={(e) => setFormEmail(e.target.value)}
-                    placeholder="sales@supplier.co.tz"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={formPhone}
-                    onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="+255 7..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddSupplierModal(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm"
-                >
-                  Save Supplier
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <SupplierEntryForm onClose={() => setShowAddSupplierModal(false)} onSave={handleCreateSupplier} />
       )}
 
       {/* ========================================================
