@@ -832,7 +832,7 @@ export default function AdminDashboard({ onBackToLanding, plans }: AdminDashboar
                           </td>
                           <td className="py-3 text-slate-500">{ph.registered_at}</td>
                           <td className="py-3 text-right whitespace-nowrap">
-                            <button type="button" onClick={() => setBusinessTypeEditor(ph)} className="px-2.5 py-1 mr-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px]">Change business type</button>
+                            <button type="button" aria-label={`Change business type for ${ph.name}`} onClick={() => setBusinessTypeEditor(ph)} className="px-2.5 py-1 mr-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px]">Change business type</button>
                             <RecordActions kind="pharmacies" record={{...ph,email:ph.owner_email}} onChanged={()=>void businessRecords.refetch()} />
                             <Link
                               to="/pharmacy"
