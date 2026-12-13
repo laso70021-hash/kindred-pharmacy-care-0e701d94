@@ -15,6 +15,8 @@ export type PrimaryActor = {
   email: string;
   version: string;
   method: "password" | "google";
+  /** Server-only proof used to serialize data requests against logout. */
+  sessionTokenHash?: string;
 };
 export interface PrimarySessionConfig {
   db: postgres.Sql;
@@ -90,23 +92,28 @@ export function createPrimarySessions(config: PrimarySessionConfig) {
     await active();
     const token = randomToken(),
       csrf = csrfFor(token);
-    const expires = new Date(Date.now() + 12 * 3600_000);
-    const issuedEmail = await db.begin(async (tx) => {
+    const issued = await db.begin(async (tx) => {
       const [r] =
         await tx`SELECT user_id,envelope,security_version FROM afyadawa_primary.credentials WHERE user_id=${userId} FOR UPDATE`;
       if (!r || r["security_version"] !== version)
         throw new CloudhikeAuthError(401, "AUTH_REJECTED");
       const credential = validateCredential(r as Credential);
-      await tx`WITH created AS (INSERT INTO afyadawa_primary.sessions(token_hash,user_id,security_version,csrf_hash,method,expires_at)
-        VALUES(${sessionHash(token)},${userId},${version},${sessionHash(csrf)},${method},${expires}) RETURNING user_id)
-        INSERT INTO afyadawa_primary.auth_audit(user_id,action,result) SELECT user_id,${method + "-login"},'allowed' FROM created`;
-      return credential.identity.email;
+      // One database timestamp keeps a fresh login within the twelve-hour
+      // constraint even when the application and database clocks differ.
+      const [created] = await tx`WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS t),
+        created AS (INSERT INTO afyadawa_primary.sessions(token_hash,user_id,security_version,csrf_hash,method,created_at,last_seen_at,expires_at)
+        SELECT ${sessionHash(token)},${userId},${version},${sessionHash(csrf)},${method},t,t,t+interval '12 hours' FROM stamp
+        RETURNING user_id,expires_at),
+        audit AS (INSERT INTO afyadawa_primary.auth_audit(user_id,action,result)
+          SELECT user_id,${method + "-login"},'allowed' FROM created)
+        SELECT expires_at FROM created`;
+      return {email:credential.identity.email,expiresAt:new Date(created!["expires_at"]).toISOString()};
     });
     return {
       token,
       csrf,
-      expiresAt: expires.toISOString(),
-      user: { id: userId, email: issuedEmail },
+      expiresAt: issued.expiresAt,
+      user: { id: userId, email: issued.email },
     };
   }
   return {
@@ -183,15 +190,32 @@ export function createPrimarySessions(config: PrimarySessionConfig) {
         email: c.identity.email,
         version: c.row.security_version,
         method: s["method"],
+        sessionTokenHash: sessionHash(token),
       };
     },
     async logout(token: string, csrf: string, global = false) {
       const actor = await this.authenticate(token, csrf);
-      if (global)
-        await db`UPDATE afyadawa_primary.sessions SET revoked_at=clock_timestamp() WHERE user_id=${actor.id} AND revoked_at IS NULL`;
-      else
-        await db`UPDATE afyadawa_primary.sessions SET revoked_at=clock_timestamp() WHERE token_hash=${sessionHash(token)}`;
-      await audit("logout", "allowed", actor.id);
+      await db.begin(async (tx) => {
+        // Lock sessions before shifts: accepted data requests finish first; queued
+        // requests must recheck revocation before they can resume or sell.
+        const locked = await tx`SELECT token_hash FROM afyadawa_primary.sessions
+          WHERE user_id=${actor.id} AND revoked_at IS NULL
+          AND (${global} OR token_hash=${sessionHash(token)})
+          ORDER BY token_hash FOR UPDATE`;
+        if (!locked.some((s) => s["token_hash"] === sessionHash(token)))
+          throw new CloudhikeAuthError(401, "INVALID_SESSION");
+        // The authenticated identity is the only target; no browser-supplied
+        // business/user IDs or client timestamps are accepted by the helper.
+        await tx`SELECT set_config('request.jwt.claim.sub',${actor.id},true),
+          set_config('request.jwt.claim.role','authenticated',true),
+          set_config('request.jwt.claims',${JSON.stringify({sub:actor.id,role:'authenticated'})},true)`;
+        await tx`SELECT afyadawa_auth_impl.pause_own_shift_for_logout()`;
+        await tx`UPDATE afyadawa_primary.sessions SET revoked_at=clock_timestamp()
+          WHERE user_id=${actor.id} AND revoked_at IS NULL
+          AND (${global} OR token_hash=${sessionHash(token)})`;
+        await tx`INSERT INTO afyadawa_primary.auth_audit(user_id,action,result)
+          VALUES(${actor.id},'logout','allowed')`;
+      });
     },
   };
 }

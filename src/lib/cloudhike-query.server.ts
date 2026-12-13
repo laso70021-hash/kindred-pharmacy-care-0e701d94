@@ -8,6 +8,7 @@ import {
 import type { PrimaryActor } from "./primary-session.server";
 import { createHash } from "node:crypto";
 import { bulkImportStatementTimeout } from "./bulk-import-runtime";
+import { CloudhikeAuthError } from "./cloudhike-auth.server";
 
 type Metadata = Omit<SourceGrantMetadata, "functions"> & {
   functions: (SourceGrantMetadata["functions"][number] & {
@@ -111,6 +112,14 @@ export async function executeCloudQuery(
 ) {
   if (!/^[a-f0-9-]{36}$/i.test(input.requestId)) throw new Error("Request ID required");
   return db.begin(async (tx) => {
+    if (actor.sessionTokenHash && !trustedService) {
+      const [live] = await tx`SELECT token_hash FROM afyadawa_primary.sessions
+        WHERE token_hash=${actor.sessionTokenHash} AND user_id=${actor.id}
+        AND security_version=${actor.version} AND revoked_at IS NULL
+        AND expires_at>clock_timestamp()
+        AND last_seen_at>clock_timestamp()-interval '30 minutes' FOR KEY SHARE`;
+      if (!live) throw new CloudhikeAuthError(401, "INVALID_SESSION");
+    }
     await tx`SELECT set_config('request.jwt.claim.sub',${actor.id},true),set_config('request.jwt.claim.role',${trustedService ? "service_role" : "authenticated"},true),set_config('request.jwt.claims',${JSON.stringify({ sub: actor.id, role: trustedService ? "service_role" : "authenticated", email: actor.email })},true),set_config('afyadawa.rpc_definer',${trustedService ? "on" : "off"},true)`;
     const metadata = await sourceMetadata(db, tx);
     const params: unknown[] = [];

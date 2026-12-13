@@ -14,14 +14,27 @@ export function ShiftHeaderWidget({ ws, userId, onOpen, employeeName = 'Your shi
   const state = useShiftState(ws.id, userId, ws.active_branch_id ?? null);
   const mine = state.mine;
   const [closing, setClosing] = useState(false);
+  const [resuming, setResuming] = useState(false);
+  const resumePending = useRef(false);
   const label = state.isLoading ? 'Loading shift…' : state.isError && !state.snapshot ? 'Shift unavailable — retry' :
     state.stale ? 'Shift status offline / stale' : !mine ? 'Off Shift' : mine.status === 'on_break' ? 'On Break' : 'On Shift';
   const next = state.snapshot?.shifts.filter(s => s.status === 'transferred' && !s.accepted_at);
   const active = state.snapshot?.shifts.filter(s => !s.ended_at) ?? [];
   const anotherBranch = mine?.branch_id && ws.active_branch_id && mine.branch_id !== ws.active_branch_id;
   const known = Boolean(state.snapshot && !state.isLoading && !state.stale && !state.isError && !state.snapshot.scope_warning);
-  return <><div className="inline-flex max-w-sm flex-wrap items-center gap-1.5 text-[10px] text-slate-600"><button onClick={() => { if (known && mine) setClosing(true); else onOpen(); }} title={`My shift · ${employeeName} · ${label}${anotherBranch?' · another branch':''}`} className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-bold ${mine&&known?'border-red-200 bg-red-50 text-red-600':'border-blue-200 bg-blue-50 text-blue-700'}`}>
-    {mine&&known?<Square className="w-3 h-3" />:<Play className="w-3 h-3" />}<span>{employeeName} · {known?mine?'End Shift':'Start Shift':label}</span></button>{anotherBranch&&<span>Another branch</span>}
+  const paused = mine?.status === 'on_break';
+  const resume = async () => {
+    if (resumePending.current) return;
+    resumePending.current = true; setResuming(true);
+    try {
+      await ShiftService.act(ws.id, 'resume');
+      await state.refetch();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not resume your shift. Try again.');
+    } finally { resumePending.current = false; setResuming(false); }
+  };
+  return <><div className="inline-flex max-w-sm flex-wrap items-center gap-1.5 text-[10px] text-slate-600"><button disabled={resuming} onClick={() => { if (known && mine) { if (paused) void resume(); else setClosing(true); } else onOpen(); }} title={`My shift · ${employeeName} · ${label}${anotherBranch?' · another branch':''}`} className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-bold disabled:cursor-wait disabled:opacity-60 ${mine&&known&&!paused?'border-red-200 bg-red-50 text-red-600':'border-blue-200 bg-blue-50 text-blue-700'}`}>
+    {mine&&known&&!paused?<Square aria-hidden="true" className="w-3 h-3" />:<Play aria-hidden="true" className="w-3 h-3" />}<span>{employeeName} · {resuming?'Resuming…':known?mine?paused?'Resume Shift':'End Shift':'Start Shift':label}</span></button>{anotherBranch&&<span>Another branch</span>}
     {mine && state.now !== null && <span className="tabular-nums">{clock(workedSeconds(mine, state.now))}</span>}
     {!compact && hasPermission(ws,'shifts.manage',ws.active_branch_id ?? null) && known && state.snapshot && <span className="w-full text-left text-[10px] font-semibold">{active.length} on shift · Next: {next?.length ? next.map(s => s.handover_name || 'Unresolved employee').join(', ') : 'No pending handover'}</span>}
   </div>{closing&&mine&&known&&<CloseShiftModal ws={ws} userId={userId} shift={mine} mode="end" onClose={()=>setClosing(false)} onClosed={()=>{setClosing(false);void state.refetch();}} />}</>;

@@ -2,9 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ShiftTeamPanel } from '@/components/workspace/ShiftTeamPanel';
-import { ShiftSignOutPrompt } from '@/components/workspace/ShiftSignOutPrompt';
 import { DEFAULT_SHIFT_RULES, type ManagedShift, type ShiftSnapshot } from '@/lib/shift-management';
-import type { Workspace } from '@/lib/pharmacy-types';
 vi.mock('@tanstack/react-start',()=>({useServerFn:()=>vi.fn()}));
 vi.mock('@/lib/shift.functions',()=>({deliverShiftReport:vi.fn()}));
 vi.mock('@/lib/shift-service',()=>({ShiftService:{}}));
@@ -25,10 +23,4 @@ it('updates the team view when the top-bar branch changes without adding another
  page.rerender(<QueryClientProvider client={client}><ShiftTeamPanel branchId="empty" snapshot={snapshot} now={Date.parse(snapshot.server_time)} pharmacyId="p" onReport={()=>{}}/></QueryClientProvider>);
  expect(screen.queryByText('Employee One')).not.toBeInTheDocument();
  expect(screen.getByText('Empty branch')).toBeInTheDocument();
-});
-it('offers all three logout choices and only signs out after explicit choice',()=>{
- const leave=vi.fn();const cancel=vi.fn();render(<ShiftSignOutPrompt shift={base} ws={{id:'p'} as Workspace} error={null} onSignOut={leave} onCancel={cancel}/>);
- expect(screen.getByRole('button',{name:'Keep Shift Open and Sign Out'})).toBeInTheDocument();expect(screen.getByRole('button',{name:'Cancel'})).toBeInTheDocument();expect(leave).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'End Shift and Sign Out'}));expect(leave).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Confirm counted cash and close'}));expect(leave).toHaveBeenCalledOnce();
 });

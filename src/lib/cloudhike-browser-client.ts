@@ -11,6 +11,7 @@ import type { Database } from "@/lib/cloudhike-database.types";
 import type { CloudQuery } from "./cloudhike-query.server";
 let csrf = "",
   session: Session | null = null;
+let authRevision = 0;
 const listeners = new Set<(event: AuthChangeEvent, session: Session | null) => void>();
 async function authCall(action?: Record<string, unknown>) {
   const request = async () => {
@@ -42,7 +43,9 @@ async function authCall(action?: Record<string, unknown>) {
   };
   // Retire a stalled read even if a transport ignores its abort signal. The next
   // attempt gets a new request; uncertain account mutations are never replayed.
-  if (action) return request();
+  if (action) return action['action'] === 'logout'
+    ? authStartupRead(request(), 20000, 'Sign-out timed out. Check your connection and try again.')
+    : request();
   return authStartupRead(request().catch(error => {
     // A transient backend outage may recover on the next connection. Retry the
     // session read once; password submissions and account changes are never replayed.
@@ -59,6 +62,10 @@ function current(): Promise<Session | null> {
   return currentRequest;
 }
 async function loadCurrent() {
+  const revision = authRevision;
+  // A session read started before logout/login must not restore an old identity.
+  const restore = (data: Parameters<typeof applySession>[0]) =>
+    revision === authRevision ? applySession(data) : session;
   if(new URLSearchParams(location.search).get('business_start')==='1'){
     history.replaceState(null,'','/auth');
     const result=await authCall({action:'business_start'});
@@ -73,7 +80,7 @@ async function loadCurrent() {
     history.replaceState(null,'',location.pathname+location.search);
     const result=await authCall({action:'business_login',token:businessLogin,state});
     if(result.error)throw result.error;
-    return applySession(result.data);
+    return restore(result.data);
   }
   const callback = new URL(location.href);
   if (callback.searchParams.has("native_google")) {
@@ -87,21 +94,21 @@ async function loadCurrent() {
       // CloudHike returns provider cancellations/errors in the fragment. Restore
       // the cookie session instead of treating this as a workspace outage.
       const existing = await authCall();
-      return applySession(existing.data);
+      return restore(existing.data);
     }
     const result = await authCall({ action: "cloudhike_google", state, token });
     if (result.error) throw result.error;
-    return applySession(result.data);
+    return restore(result.data);
   }
   const verification = new URLSearchParams(location.hash.slice(1)).get("native_verify");
   if (verification) {
     const result = await authCall({ action: "verify_email", token: verification });
     if (result.error) throw result.error;
     history.replaceState(null, "", location.pathname + location.search);
-    return applySession(result.data);
+    return restore(result.data);
   }
   const r = await authCall();
-  return applySession(r.data);
+  return restore(r.data);
 }
 /** Exchange a CSRF-authenticated session for a one-use, target-bound grant.
  * The raw session cookie never leaves its host or enters a URL. */
@@ -125,6 +132,7 @@ function applySession(
     bootstrap?: Parameters<typeof setNativeBootstrap>[1];
   } | null,
 ) {
+  authRevision++;
   if (data) {
     csrf = data.csrf;
     setNativeBootstrap(data.user.id, data.bootstrap);
@@ -301,7 +309,10 @@ export const nativeAuth = {
   },
   async signOut(options?: { scope?: string }) {
     try {
-      await authCall({ action: "logout", global: options?.scope === "global" });
+      const result = await authCall({ action: "logout", global: options?.scope === "global" });
+      if (result.error && !['INVALID_SESSION','SESSION_REVOKED'].includes(result.error.code))
+        return { error: result.error };
+      authRevision++;
       session = null;
       csrf = "";
       setNativeBootstrap(null);

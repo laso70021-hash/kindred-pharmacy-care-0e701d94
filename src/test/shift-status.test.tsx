@@ -1,11 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { ShiftHeaderWidget, ShiftReminders } from '@/components/workspace/ShiftControl';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { DEFAULT_SHIFT_RULES } from '@/lib/shift-management';
-const mocks=vi.hoisted(()=>({state:vi.fn(),start:vi.fn(),close:vi.fn()}));
+const mocks=vi.hoisted(()=>({state:vi.fn(),start:vi.fn(),close:vi.fn(),act:vi.fn()}));
 vi.mock('@/hooks/useShiftState',()=>({useShiftState:mocks.state}));
-vi.mock('@/lib/shift-service',()=>({ShiftService:{start:mocks.start,close:mocks.close}}));
+vi.mock('@/lib/shift-service',()=>({ShiftService:{start:mocks.start,close:mocks.close,act:mocks.act}}));
 vi.mock('@/lib/shift.functions',()=>({deliverShiftReport:vi.fn()}));
 vi.mock('@/lib/pharmacy-service',()=>({WorkspaceService:{}}));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
@@ -33,5 +33,20 @@ describe('verified shift status and manual start',()=>{
   render(<ShiftHeaderWidget ws={ws} userId="u" onOpen={()=>{}} employeeName="Actual user"/>);
   expect(screen.getByRole('button',{name:/End Shift/})).toBeTruthy();
   expect(mocks.close).not.toHaveBeenCalled();
+ });
+ it('keeps a signed-out shift paused until an explicit Resume click',async()=>{
+  const refetch=vi.fn(async()=>{});
+  mocks.act.mockResolvedValue('actual-shift');
+  const paused={id:'actual-shift',user_id:'u',status:'on_break',started_at:'2026-11-29T09:00:00Z',ended_at:null,break_seconds:0,break_started_at:'2026-11-29T10:00:00Z'};
+  mocks.state.mockReturnValue({...state,now:Date.parse('2026-11-29T11:00:00Z'),mine:paused,refetch});
+  const view=render(<ShiftHeaderWidget ws={ws} userId="u" onOpen={()=>{}} employeeName="Actual user"/>);
+  expect(screen.getByText('01:00:00')).toBeInTheDocument();
+  expect(mocks.act).not.toHaveBeenCalled();expect(mocks.close).not.toHaveBeenCalled();
+  mocks.state.mockReturnValue({...state,now:Date.parse('2026-11-29T12:00:00Z'),mine:paused,refetch});
+  view.rerender(<ShiftHeaderWidget ws={ws} userId="u" onOpen={()=>{}} employeeName="Actual user"/>);
+  expect(screen.getByText('01:00:00')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:/Resume Shift/}));
+  await waitFor(()=>expect(refetch).toHaveBeenCalledOnce());
+  expect(mocks.act).toHaveBeenCalledWith('p','resume');expect(mocks.close).not.toHaveBeenCalled();
  });
 });
