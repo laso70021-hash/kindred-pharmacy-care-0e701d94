@@ -84,6 +84,16 @@ try {
     const [{envelope:beforeVerification}] = await tx`select envelope from afyadawa_primary.credentials where user_id=${signup.user.id}`;
     const repeated=await accounts.signUp({email,password:'Different-private-pass-2026!',fullName:'Repeated signup'});
     assert.equal(repeated.user.id,signup.user.id);checks++;
+    const [businessCount]=await tx`select count(*)::int count from public.pharmacies where owner_id=${signup.user.id}`;
+    assert.equal(businessCount.count,1);checks++;
+    const [registrationFunction]=await tx`select pg_get_functiondef('public.create_registration(uuid,jsonb)'::regprocedure) definition`;
+    assert.match(registrationFunction.definition,/pg_advisory_xact_lock\s*\(\s*hashtextextended\s*\(\s*'afyadawa:create_registration:'/i);checks++;
+    await assert.rejects(nested.begin(async sp=>{
+      await sp`select set_config('request.jwt.claim.sub',${signup.user.id},true)`;
+      await sp`select public.create_registration(${signup.user.id},${sp.json({business_name:'Duplicate rollback business',business_type:'pharmacy',business_category:'Medicine',plan_slug:plan.slug,billing_choice:'trial'})})`;
+    }),/This account already has a registration/);checks++;
+    const [businessCountAfter]=await tx`select count(*)::int count from public.pharmacies where owner_id=${signup.user.id}`;
+    assert.equal(businessCountAfter.count,1);checks++;
     const identity = await accounts.redeem(verify);
     assert.equal(identity.id, signup.user.id);
     checks++;
