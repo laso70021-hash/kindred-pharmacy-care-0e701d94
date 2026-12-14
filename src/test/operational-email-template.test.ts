@@ -7,12 +7,15 @@ describe('operational email templates', () => {
       const email = operationalReportEmail({ ...base, frequency });
       expect(email.html).toContain('&#60;Test Pharmacy&#62;');
       expect(email.html).not.toContain('<script>');
-      expect(email.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo_white.png?v=b04f8089268bba3e"');
+      expect(email.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo.png?v=d4cd1cb320696024"');
       expect(email.html).toContain('pharmacy?id=test-business');
-      expect(email.html).toContain('01. Financial Performance');
-      expect(email.html).toContain('05. Recommended Actions');
+      expect(email.html).toContain('1. Financial Performance');
+      expect(email.html).toContain('5. Recommended Actions');
+      expect(email.html).toContain('3. Business Insights');
+      expect(email.html).toContain('4. Data Reliability');
+      expect(email.html).toContain('Access Your Business Dashboard');
       expect(email.text).toContain('TZS 0.00');
-      expect(email.text).toContain('not confirmation');
+      expect(email.text).toContain('N/A means the information was not included or was unavailable');
     }
   });
   it('distinguishes unavailable figures from recorded zeros and labels tests', () => {

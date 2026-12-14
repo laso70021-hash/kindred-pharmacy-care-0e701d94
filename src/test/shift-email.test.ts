@@ -8,7 +8,7 @@ afterEach(()=>vi.resetAllMocks());
 function setup(){mocks.rpc.mockResolvedValue({data:[delivery],error:null});const query={eq:vi.fn(),then:(resolve:(v:unknown)=>unknown)=>Promise.resolve({error:null}).then(resolve)};query.eq.mockReturnValue(query);mocks.update.mockReturnValue(query);mocks.from.mockImplementation((table:string)=>table==='pharmacies'?{select:()=>({eq:()=>({single:async()=>({data:{settings:{shifts:{timezone:'Africa/Dar_es_Salaam'}}},error:null})})})}:{update:mocks.update});}
 it('uses a stable report delivery idempotency key and never changes shift records',async()=>{
  setup();mocks.send.mockResolvedValue({sent:true});expect(await processShiftReports('s')).toEqual({sent:1,failed:0});
- expect(mocks.send).toHaveBeenCalledWith('fixture@example.test',expect.stringContaining('Shift sales report'),expect.stringContaining('Total shift sales: TZS 90'),'shift-report-delivery',expect.stringContaining('View on Afyadawa'));
+ expect(mocks.send).toHaveBeenCalledWith('fixture@example.test',expect.stringContaining('Shift sales report'),expect.stringContaining('Total shift sales: TZS 90'),'shift-report-delivery',expect.stringContaining('View Shift Details'),{standaloneHtml:true});
  expect(mocks.from).toHaveBeenCalledWith('shift_report_deliveries');expect(mocks.from).not.toHaveBeenCalledWith('employee_shifts');
 });
 it('a failed email preserves closure and schedules a retry with the same key',async()=>{

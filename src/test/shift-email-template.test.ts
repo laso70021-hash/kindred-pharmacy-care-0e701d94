@@ -27,6 +27,9 @@ it("renders escaped report details, local times, payment amounts and an authenti
   expect(report.html).not.toContain("<script>");
   expect(report.html).toContain('src="https://www.afyadawa.co.tz/brand/afyadawa_logo.png?v=d4cd1cb320696024"');
   expect(report.html).toContain("&#60;script&#62;");
+  expect(report.html).toContain("1. Sales Performance");
+  expect(report.html).toContain("2. Shift &amp; Cash Reconciliation");
+  expect(report.html).toContain("Review the Full Shift Record");
   expect(report.text).toContain("08:00");
   expect(report.text).toContain("16:00");
   expect(report.text).toContain("TZS 500,000");

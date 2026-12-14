@@ -52,7 +52,7 @@ async function processAIReportsCore(now:Date){
      const text=content.filter(c=>c.type==='output_text').map(c=>c.text).join('');if(!text.trim()||text.length>30000)throw new Error('AI report output was invalid.');
      const {error:saveError}=await sb.from('ai_report_runs').update({summary:text,status:'generated'}).eq('id',run.id);if(saveError)throw saveError;
      const email=operationalReportEmail({businessId:pref.pharmacy_id,business:business.name,frequency:pref.frequency,period,insights:text,sales:facts['sales'] as OperationalEmailInput['sales'],expenses:facts['expenses'] as OperationalEmailInput['expenses'],orders:facts['orders'] as OperationalEmailInput['orders'],stock:facts['stock'] as OperationalEmailInput['stock']});
-     await sendAppEmail(business.email.trim(),email.subject,email.text,`ai-report:${run.id}`,email.html);
+     await sendAppEmail(business.email.trim(),email.subject,email.text,`ai-report:${run.id}`,email.html,{standaloneHtml:true});
      const {error:sentError}=await sb.from('ai_report_runs').update({status:'sent'}).eq('id',run.id);if(sentError)throw sentError;
      // One business mailbox delivery per preference/period, not one duplicate per authorized recipient.
      break;

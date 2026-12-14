@@ -22,7 +22,7 @@ export async function processShiftReports(shiftId?: string) {
       if (businessError) throw businessError;
       const message = shiftReportEmail({ shift: s, summary, business: delivery.business, employee: delivery.employee, branch: delivery.branch, label,
         timezone: business?.settings?.shifts?.timezone || 'Africa/Dar_es_Salaam', origin: process.env['APP_ORIGIN'] || BRAND.website });
-      await sendAppEmail(delivery.recipient, `${label} · ${delivery.business}`, message.text, `shift-report-${delivery.id}`, message.html);
+      await sendAppEmail(delivery.recipient, `${label} · ${delivery.business}`, message.text, `shift-report-${delivery.id}`, message.html, { standaloneHtml: true });
       const { error: saveError } = await db.from('shift_report_deliveries').update({ status: 'sent', sent_at: new Date().toISOString(), lease_until: null, last_error: null }).eq('id', delivery.id).eq('status', 'sending');
       if (saveError) throw saveError;
       sent++;

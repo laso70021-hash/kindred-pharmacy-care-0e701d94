@@ -8,7 +8,7 @@ export async function sendAppEmail(
   text: string,
   key: string,
   html?: string,
-  options?: { replyTo?: string; recipientName?: string },
+  options?: { replyTo?: string; recipientName?: string; standaloneHtml?: boolean },
 ) {
   const url = process.env["EMAIL_API_URL"];
   const emailKey = process.env["EMAIL_API_KEY"];
@@ -24,6 +24,7 @@ export async function sendAppEmail(
     subject,
     text,
     ...(html ? { html } : {}),
+    ...(options?.standaloneHtml ? { standalone: true } : {}),
   });
   const response = await fetch(url.replace(/\/$/, "") + "/send", {
     method: "POST",

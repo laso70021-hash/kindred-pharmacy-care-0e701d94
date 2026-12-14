@@ -38,6 +38,24 @@ it("routes all shared transactional emails to CloudHike using server-only creden
   });
   expect(options.body).not.toContain("private-test-key");
 });
+it("delivers standalone report HTML without adding the generic email shell", async () => {
+  request.mockResolvedValue(
+    Response.json({ results: [{ to: "owner@example.test", id: "report-delivery", status: "queued" }] }),
+  );
+  const report = "<!doctype html><html><body><header>Report header</header><main>Report body</main></body></html>";
+  await sendAppEmail(
+    "owner@example.test",
+    "Daily Operational Report",
+    "Daily Operational Report\n\nSales: TZS 100",
+    "report-key",
+    report,
+    { standaloneHtml: true },
+  );
+  const body = JSON.parse(request.mock.calls[0]![1].body);
+  expect(body.html).toBe(report);
+  expect(body.html).not.toContain("Your pharmacy and supplier workspace");
+  expect(body.text).toContain("Sales: TZS 100");
+});
 it.each([
   ["previous-project@cloudhike.dev", undefined],
   ["support@pharmacy.example", "support@pharmacy.example"],

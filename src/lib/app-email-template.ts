@@ -16,8 +16,10 @@ export function appEmailTemplate(input: {
   subject: string;
   text: string;
   html?: string;
+  standalone?: boolean;
 }) {
   const name = emailRecipientLabel(input.to, input.name);
+  if (input.standalone && input.html) return { text: input.text, html: input.html };
   const htmlBody = input.html?.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? input.html;
   const action = [...input.text.matchAll(/https?:\/\/[^\s<>]+/g)]
     .map((m) => m[0])

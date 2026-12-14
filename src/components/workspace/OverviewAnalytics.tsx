@@ -15,7 +15,8 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts";
-import { Download, X } from "lucide-react";
+import { CircleDollarSign, Download, Package, Receipt, TrendingUp, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type {
   Workspace,
   WsSale,
@@ -61,13 +62,15 @@ function Box({
   title,
   children,
   onExport,
+  className = "",
 }: {
   title: string;
   children: React.ReactNode;
   onExport?: () => void;
+  className?: string;
 }) {
   return (
-    <div className={`${cardCls} p-5`}>
+    <div className={`${cardCls} p-5 ${className}`}>
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-black text-slate-900 text-sm">{title}</h3>
         {onExport && (
@@ -89,6 +92,33 @@ const NoData = () => (
     No records for these filters.
   </div>
 );
+
+function MetricCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: LucideIcon;
+  tone: string;
+}) {
+  return (
+    <article className={`${cardCls} flex min-w-0 items-center gap-3 p-4`}>
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-xs font-semibold text-slate-500">{label}</p>
+        <p className="mt-1 truncate text-lg font-black tracking-tight text-slate-900 tabular-nums">{value}</p>
+        <p className="mt-0.5 truncate text-[10px] text-slate-400">{hint}</p>
+      </div>
+    </article>
+  );
+}
 
 function download(name: string, rows: Record<string, string | number>[]) {
   const blob = new Blob([toCsv(rows)], { type: "text/csv" });
@@ -161,6 +191,26 @@ export function OverviewAnalytics({
   // Expenses are not tied to products, so they apply only when no product/category slice is chosen.
   const expenses =
     productIds || branchId ? [] : filterByRange(allExpenses, (e) => e.expense_date, reportRange);
+  const totals = useMemo(() => {
+    let revenue = 0;
+    let cost = 0;
+    let units = 0;
+    for (const sale of sales) {
+      const figures = saleFigures(sale, productIds);
+      revenue += figures.revenue;
+      cost += figures.cost;
+      for (const item of sale.items) {
+        if (!productIds || (item.product_id && productIds.has(item.product_id))) units += item.quantity;
+      }
+    }
+    return {
+      revenue,
+      gross: revenue - cost,
+      transactions: sales.length,
+      average: sales.length ? revenue / sales.length : 0,
+      units,
+    };
+  }, [sales, productIds]);
   const points = trend(sales, expenses, g, productIds, timezone).map((p) => ({
     ...p,
     label: g === "month" ? p.key : formatDayKey(p.key).slice(0, 6),
@@ -221,6 +271,13 @@ export function OverviewAnalytics({
 
   return (
     <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Sales revenue" value={tzs(totals.revenue)} hint={`${totals.transactions} transactions`} icon={CircleDollarSign} tone="bg-blue-50 text-blue-600" />
+        <MetricCard label="Transactions" value={formatNumber(totals.transactions)} hint="In the selected period" icon={Receipt} tone="bg-violet-50 text-violet-600" />
+        <MetricCard label="Average sale" value={tzs(totals.average)} hint="Revenue per transaction" icon={TrendingUp} tone="bg-emerald-50 text-emerald-600" />
+        <MetricCard label={showFinance ? "Gross profit" : "Units sold"} value={showFinance ? tzs(totals.gross) : formatNumber(totals.units)} hint={showFinance ? "Sales less recorded product cost" : "Across selected products"} icon={Package} tone="bg-amber-50 text-amber-700" />
+      </div>
+
       <div className={`${cardCls} p-4 flex flex-wrap items-center gap-2`}>
         <span className="text-xs font-black text-slate-900 mr-1">Analytics</span>
         {(["day", "week", "month"] as const).map((x) => (
@@ -280,62 +337,90 @@ export function OverviewAnalytics({
         </span>
       </div>
 
-      <Box
-        title={showFinance ? "Sales, gross & net profit" : "Sales trend"}
-        onExport={() =>
-          download(
-            "sales-trend",
-            points.map((p) => ({
-              period: p.key,
-              sales: p.sales,
-              sales_count: p.count,
-              ...(showFinance
-                ? { gross_profit: p.gross, expenses: p.expenses, net_profit: p.net }
-                : {}),
-            })),
-          )
-        }
-      >
-        {ready && points.length ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={points} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="label" tick={{ fill: "#64748B", fontSize: 10 }} />
-              <YAxis
-                tick={{ fill: "#64748B", fontSize: 10 }}
-                tickFormatter={(v) => formatNumber(v)}
-                width={70}
-              />
-              <Tooltip formatter={tzs} />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="sales" name="Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
-              {showFinance && (
-                <Bar dataKey="expenses" name="Expenses" fill="#F43F5E" radius={[4, 4, 0, 0]} />
-              )}
-              {showFinance && (
-                <Line
-                  dataKey="gross"
-                  name="Gross profit"
-                  stroke="#10B981"
-                  strokeWidth={2}
-                  dot={false}
+      <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
+        <Box
+          title={showFinance ? "Sales, gross & net profit" : "Sales trend"}
+          className="xl:col-span-2"
+          onExport={() =>
+            download(
+              "sales-trend",
+              points.map((p) => ({
+                period: p.key,
+                sales: p.sales,
+                sales_count: p.count,
+                ...(showFinance
+                  ? { gross_profit: p.gross, expenses: p.expenses, net_profit: p.net }
+                  : {}),
+              })),
+            )
+          }
+        >
+          {ready && points.length ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={points} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <XAxis dataKey="label" tick={{ fill: "#64748B", fontSize: 10 }} />
+                <YAxis
+                  tick={{ fill: "#64748B", fontSize: 10 }}
+                  tickFormatter={(v) => formatNumber(v)}
+                  width={70}
                 />
-              )}
-              {showFinance && (
-                <Line
-                  dataKey="net"
-                  name="Net profit"
-                  stroke="#8B5CF6"
-                  strokeWidth={2}
-                  dot={false}
-                />
-              )}
-            </ComposedChart>
-          </ResponsiveContainer>
-        ) : (
-          <NoData />
-        )}
-      </Box>
+                <Tooltip formatter={tzs} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Bar dataKey="sales" name="Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                {showFinance && (
+                  <Bar dataKey="expenses" name="Expenses" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                )}
+                {showFinance && (
+                  <Line
+                    dataKey="gross"
+                    name="Gross profit"
+                    stroke="#10B981"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                )}
+                {showFinance && (
+                  <Line
+                    dataKey="net"
+                    name="Net profit"
+                    stroke="#8B5CF6"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          ) : (
+            <NoData />
+          )}
+        </Box>
+        <Box
+          title="Payment methods"
+          onExport={() =>
+            download(
+              "payment-methods",
+              payments.map((p) => ({ method: p.name, amount: p.value })),
+            )
+          }
+        >
+          {ready && payments.length ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Tooltip formatter={tzs} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Pie data={payments} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85}>
+                  {payments.map((_, i) => (
+                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <NoData />
+          )}
+        </Box>
+      </div>
       {showFinance && productIds && (
         <p className="text-[11px] text-slate-400 -mt-4">
           Expenses are not linked to products, so they are left out while a product or category is
@@ -427,37 +512,6 @@ export function OverviewAnalytics({
                   }
                 />
               </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <NoData />
-          )}
-        </Box>
-        <Box
-          title="Payment methods"
-          onExport={() =>
-            download(
-              "payment-methods",
-              payments.map((p) => ({ method: p.name, amount: p.value })),
-            )
-          }
-        >
-          {ready && payments.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Tooltip formatter={tzs} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Pie
-                  data={payments}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={50}
-                  outerRadius={85}
-                >
-                  {payments.map((_, i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                  ))}
-                </Pie>
-              </PieChart>
             </ResponsiveContainer>
           ) : (
             <NoData />

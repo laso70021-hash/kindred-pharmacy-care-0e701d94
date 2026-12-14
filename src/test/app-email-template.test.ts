@@ -28,3 +28,16 @@ it("keeps report content inside a single branded document and adds the addressee
   expect(m.html).toContain("Sales TZS 100");
   expect(m.text).toContain("Hello Amina,");
 });
+it("preserves complete branded report layouts without wrapping them in a second email shell", () => {
+  const html = '<!doctype html><html><body><header>Report branding</header><main>Daily Operational Report</main></body></html>';
+  const message = appEmailTemplate({
+    to: "manager@example.test",
+    subject: "Daily report",
+    text: "Daily Operational Report",
+    html,
+    standalone: true,
+  });
+  expect(message.html).toBe(html);
+  expect(message.html).not.toContain("Your pharmacy and supplier workspace");
+  expect(message.text).toBe("Daily Operational Report");
+});
