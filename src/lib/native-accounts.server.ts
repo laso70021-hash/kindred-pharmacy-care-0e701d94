@@ -7,7 +7,7 @@ import { NEW_PASSWORD_MIN_LENGTH, NEW_PASSWORD_MAX_LENGTH, newPasswordError } fr
 import type { PrimaryActor } from './primary-session.server';
 export class NativeAccountError extends Error { readonly status = 400; }
 
-export function nativeAccounts(config: { db: postgres.Sql; project: string; identityKey: string; lookupKey: string; origin: string; send: (to: string, subject: string, text: string, key: string) => Promise<unknown> }) {
+export function nativeAccounts(config: { db: postgres.Sql; project: string; identityKey: string; lookupKey: string; origin: string; send: (to: string, subject: string, text: string, key: string, html?: string, options?: { replyTo?: string; recipientName?: string }) => Promise<unknown> }) {
  const { db } = config;
  const digest = (s: string) => createHash('sha256').update(s).digest('hex');
  const lookup = (s: string) => createHmac('sha256', config.lookupKey).update(s.trim().toLowerCase()).digest('hex');
@@ -66,7 +66,10 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
     if (input.registration) { await tx`select set_config('request.jwt.claim.sub',${identity.id},true)`; await tx`select public.create_registration(${identity.id},${tx.json(input.registration as postgres.JSONValue)})`; }
     return { id: identity.id, token: await token(tx,identity.id,'verify') };
    });
-   if (result) await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token));
+   // Signup is unauthenticated until the user verifies their email. Pass the
+   // name collected here so the email renderer doesn't attempt a session-bound
+   // profile read before the account has a session.
+   if (result) await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token), undefined, { recipientName: fullName });
    return { user: result ? {id:result.id,email} : null, session: null };
   },
   async googleSignUp(input: { subject: string; email: string; fullName: string; registration: unknown; managed: boolean; userId?: string }) {
@@ -115,12 +118,13 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
   async requestReset(rawEmail: string) {
    const email=emailSchema.parse(rawEmail); await limit(email,'reset');await limit('deployment','reset-total',100);
    const result=await db.begin(async tx=>{
-    const [r]=await tx`select user_id,envelope from afyadawa_primary.credentials where email_lookup=${lookup(email)}`;
+    const [r]=await tx`select c.user_id,c.envelope,p.full_name from afyadawa_primary.credentials c left join public.profiles p on p.id=c.user_id where c.email_lookup=${lookup(email)}`;
     if(!r)return null;const identity=open(r as Parameters<typeof open>[0]);
     if(!identity.confirmed||identity.deleted||identity.mfa)return null;
-    return await token(tx,identity.id,'reset');
+    const profileName = typeof r['full_name'] === 'string' ? r['full_name'].trim() : '';
+    return { token: await token(tx,identity.id,'reset'), recipientName: profileName || email.split('@')[0]! };
    });
-   if(result)await config.send(email,'Reset your Afyadawa password',`Choose a new password: ${config.origin}/reset-password#native_reset=${result}`,'native-reset:'+digest(result));
+   if(result)await config.send(email,'Reset your Afyadawa password',`Choose a new password: ${config.origin}/reset-password#native_reset=${result.token}`,'native-reset:'+digest(result.token), undefined, { recipientName: result.recipientName });
    return {sent:true}; // Same response for unknown/unconfirmed accounts.
   },
   async redeem(value: string, password?: string) {
