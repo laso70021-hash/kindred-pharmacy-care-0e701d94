@@ -22,18 +22,21 @@ export async function verifyGoogleIdentity(
       maxTokenAge: "10 minutes",
       requiredClaims: ["sub", "iat", "exp", "nonce", "email_verified"],
     });
+    const email = typeof payload["email"] === "string" ? payload["email"].trim().toLowerCase() : "";
     if (
       typeof payload.sub !== "string" ||
       !payload.sub ||
       payload.sub.length > 256 ||
       payload["email_verified"] !== true ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       typeof payload["nonce"] !== "string" ||
       !secretEqual(payload["nonce"], nonce) ||
       (payload["azp"] !== undefined && payload["azp"] !== clientId)
     )
       throw new Error("Rejected Google identity");
-    // Email is deliberately not returned: only the previously imported provider subject links accounts.
-    return { subject: payload.sub };
+    // A verified email is used only to create a new account. Existing accounts
+    // are still linked by the provider subject, never by an email match.
+    return { subject: payload.sub, email };
   } catch {
     throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED");
   }
@@ -58,8 +61,8 @@ export function createPrimaryGoogle(config: {
     throw new CloudhikeAuthError(503, "GOOGLE_NOT_CONFIGURED");
   const redirectUri = config.origin + "/api/cloudhike-auth/google-callback";
   return {
-    async start() {
-      const state = randomToken(),
+    async start(purpose: "signin" | "signup" = "signin") {
+      const state = (purpose === "signup" ? "s" : "i") + randomToken().slice(1),
         binding = randomToken(),
         nonce = randomToken(),
         verifier = randomToken();

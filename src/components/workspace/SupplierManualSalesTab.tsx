@@ -28,6 +28,7 @@ import { Field, SectionHeader, cardCls, errorText, ghostBtn, inputCls, primaryBt
 import "./supplier-sales.css";
 import { SupplierSaleProductSettings } from "./SupplierSaleProductSettings";
 import { SupplierQuantityControl } from "./SupplierQuantityControl";
+import { SupplierShiftExtensionNotice } from "./SupplierShiftExtensionNotice";
 
 const emptySale = (kind: "cash" | "credit"): SupplierSalePayload => ({
   customer_id: "",
@@ -1009,9 +1010,10 @@ function SupplierSaleWorkstation({
             </fieldset>
             <div className="pos-checkout-footer !block space-y-2">
               {error && (
-                <p role="alert" className="text-red-700 text-xs max-h-20 overflow-auto">
-                  {error}
-                </p>
+                <div className="space-y-2">
+                  <p role="alert" className="text-red-700 text-xs max-h-20 overflow-auto">{error}</p>
+                  <SupplierShiftExtensionNotice key={error} ws={ws} branch={branch || null} error={error} />
+                </div>
               )}
               <div className="flex justify-between font-bold text-lg">
                 <span>Total</span>

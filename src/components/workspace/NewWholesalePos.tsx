@@ -22,6 +22,7 @@ import { PosProductPhoto } from "./PosProductPhoto";
 import { CartQuantityInput } from "./CartQuantityInput";
 import { VirtualProductGrid } from "./VirtualProductGrid";
 import { Empty, Field, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
+import { SupplierShiftExtensionNotice } from "./SupplierShiftExtensionNotice";
 export function NewWholesalePos({
   ws,
   onOrder,
@@ -304,9 +305,10 @@ export function NewWholesalePos({
               </p>
             </fieldset>
             {error && (
-              <p role="alert" className="text-red-700">
-                {error}
-              </p>
+              <div className="space-y-2">
+                <p role="alert" className="text-red-700">{error}</p>
+                <SupplierShiftExtensionNotice key={error} ws={ws} branch={scope.branch || null} error={error} />
+              </div>
             )}
             {saved && (
               <div role="status">

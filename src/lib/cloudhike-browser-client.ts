@@ -4,6 +4,7 @@ import { createCloudhikeDataClient } from "./cloudhike-query-client";
 import { authStartupRead } from "./auth-startup";
 import { startLoginTiming, loginTiming } from "./local-login-timing";
 import { setNativeBootstrap } from "./native-auth-bootstrap";
+import type { RegistrationInput } from "./pharmacy-types";
 // CloudHike native backend client.
 // Every operation uses an HTTP-only application session.
 import type { CloudHikeClient, Session, User, AuthChangeEvent } from "@/lib/cloudhike-client.types";
@@ -63,6 +64,28 @@ async function authCall(action?: Record<string, unknown>) {
   }
 }
 let currentRequest: Promise<Session | null> | null = null;
+const pendingGoogleSignupKey = "afyadawa_pending_google_signup";
+type PendingGoogleSignup = { state: string; registration: RegistrationInput; createdAt: number };
+function pendingGoogleSignup(state: string): PendingGoogleSignup | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(pendingGoogleSignupKey) ?? "null") as PendingGoogleSignup | null;
+    if (!value || value.state !== state || Date.now() - value.createdAt > 10 * 60_000 || !value.registration || typeof value.registration !== "object") return null;
+    return value;
+  } catch { return null; }
+}
+export async function beginGoogleSignup(registration: RegistrationInput) {
+  const result = await authCall({ action: "google", purpose: "signup" });
+  if (result.error) throw result.error;
+  const target = new URL(String(result.data.url));
+  const managedCallback = target.searchParams.get("to");
+  const state = managedCallback
+    ? new URL(managedCallback).searchParams.get("native_google")
+    : target.searchParams.get("state");
+  if (!state || !/^[A-Za-z0-9_-]{43}$/.test(state) || !state.startsWith("s"))
+    throw new Error("Google registration could not be started. Please try again.");
+  sessionStorage.setItem(pendingGoogleSignupKey, JSON.stringify({ state, registration, createdAt: Date.now() } satisfies PendingGoogleSignup));
+  location.assign(target.href);
+}
 function current(): Promise<Session | null> {
   if (!currentRequest)
     currentRequest = loadCurrent().finally(() => {
@@ -96,16 +119,23 @@ async function loadCurrent() {
     const state = callback.searchParams.get("native_google");
     const fragment = new URLSearchParams(callback.hash.slice(1));
     const token = fragment.get("token");
+    const pending = state ? pendingGoogleSignup(state) : null;
     callback.searchParams.delete("native_google");
     callback.hash = "";
     history.replaceState(null, "", callback.pathname + callback.search);
-    if (!token || fragment.has("error")) {
+    if (fragment.has("error") || (!token && !state?.startsWith("s"))) {
+      if (state && pending) sessionStorage.removeItem(pendingGoogleSignupKey);
       // CloudHike returns provider cancellations/errors in the fragment. Restore
       // the cookie session instead of treating this as a workspace outage.
       const existing = await authCall();
       return restore(existing.data);
     }
-    const result = await authCall({ action: "cloudhike_google", state, token });
+    if (state?.startsWith("s") && !pending)
+      throw new Error("Google registration expired. Please restart the registration.");
+    if (state?.startsWith("s")) sessionStorage.removeItem(pendingGoogleSignupKey);
+    const result = await authCall(token
+      ? { action: "cloudhike_google", state, token, ...(pending ? { registration: pending.registration } : {}) }
+      : { action: "primary_google_complete", state, registration: pending?.registration });
     if (result.error) throw result.error;
     return restore(result.data);
   }

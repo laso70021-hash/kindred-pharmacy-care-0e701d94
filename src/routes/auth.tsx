@@ -2,7 +2,7 @@ import { isShiftReportPath } from '@/lib/shift-report-link';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { cloudhike } from "@/lib/cloudhike-browser-client";
+import { beginGoogleSignup, cloudhike } from "@/lib/cloudhike-browser-client";
 import { useAuth } from "@/hooks/useAuth";
 import { RegistrationWizard, type AccountFields } from "@/components/registration/RegistrationWizard";
 import { businessHostSlug } from '@/lib/business-domain';
@@ -29,6 +29,7 @@ export const Route = createFileRoute("/auth")({
     ...(typeof search["invite"] === "string" ? { invite: search["invite"] } : {}),
     ...(typeof search['workspace']==='string'&&/^[a-z0-9-]{1,63}$/.test(search['workspace'])?{workspace:search['workspace']} : {}),
     ...(typeof search['business_state']==='string'&&/^[A-Za-z0-9_-]{43}$/.test(search['business_state'])?{business_state:search['business_state']} : {}),
+    ...(search["google"] === "failed" ? { google: "failed" as const } : {}),
   }),
   component: AuthPage,
 });
@@ -39,6 +40,7 @@ interface AuthSearch {
   mode?: "signup";
   plan?: string;
   invite?: string;
+  google?: "failed";
 }
 
 type Mode = "signin" | "signup" | "forgot" | "staff";
@@ -97,11 +99,16 @@ export function AuthPage() {
     }
   }, [isLoading, user, isSuperAdmin, navigate,search.workspace,search.business_state]);
   useEffect(()=>{if(search.workspace){sessionStorage.setItem('afyadawa-business-return',search.workspace);if(search.business_state)sessionStorage.setItem('afyadawa-business-state:'+search.workspace,search.business_state)}},[search.workspace,search.business_state]);
+  useEffect(() => { if (search.google === "failed") setNotice("Google sign-up did not finish. Please try again or choose email and password."); }, [search.google]);
 
   const handleRegister = async ({ registration, account }: { registration: RegistrationInput; account: AccountFields }) => {
     setBusy(true);
     setNotice(null);
     try {
+      if (account.provider === "google") {
+        await beginGoogleSignup(registration);
+        return;
+      }
       const { data, error } = await cloudhike.auth.signUp({
         email: account.email,
         password: account.password,

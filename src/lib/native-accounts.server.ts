@@ -69,6 +69,49 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
    if (result) await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token));
    return { user: result ? {id:result.id,email} : null, session: null };
   },
+  async googleSignUp(input: { subject: string; email: string; fullName: string; registration: unknown; managed: boolean; userId?: string }) {
+   const email = emailSchema.parse(input.email),
+    subject = z.string().min(1).max(256).parse(input.subject),
+    fullName = z.string().trim().min(1).max(120).parse(input.fullName),
+    registration = z.record(z.string(), z.unknown()).parse(input.registration);
+   const userId = input.managed
+    ? z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i).parse(input.userId)
+    : randomUUID();
+   await limit(email, 'google-signup');
+   await limit('deployment', 'google-signup-total', 100);
+   await db.begin(async tx => {
+    await claim(tx);
+    await tx`select pg_advisory_xact_lock(hashtextextended(${lookup(email)},0))`;
+    const [linked] = await tx`select user_id from afyadawa_primary.google_identities where subject=${subject} for update`;
+    const [existingId] = await tx`select user_id from afyadawa_primary.credentials where user_id=${userId} for update`;
+    const [existingEmail] = await tx`select user_id from afyadawa_primary.credentials where email_lookup=${lookup(email)} for update`;
+    if (linked || existingId || existingEmail)
+      throw new NativeAccountError('This Google account or email already has an Afyadawa account. Sign in with that account or use Forgot password; accounts are never joined by matching email alone.');
+    if (input.managed) {
+      const [providerUser] = await tx`select id from auth.users where id=${userId} and lower(email)=${email} and email_confirmed_at is not null`;
+      if (!providerUser) throw new NativeAccountError('Google could not verify this account. Please try again.');
+    } else {
+      const [providerUser] = await tx`select id from auth.users where lower(email)=${email} for update`;
+      if (providerUser) throw new NativeAccountError('This email already has an account. Sign in with that account or use Forgot password.');
+      await tx`insert into auth.users(id,email,email_confirmed_at,created_at,updated_at) values(${userId},${email},now(),now(),now())`;
+    }
+    const identity: ContinuityIdentity = {
+      id: userId, email, passwordHash: await hash(randomBytes(32).toString('base64url'), 12),
+      confirmed: true, bannedUntil: null, deleted: false, anonymous: false, sso: true,
+      mfa: false, passwordRequired: false, updatedAt: new Date().toISOString(),
+    };
+    await tx`insert into public.profiles(id,email,full_name) values(${userId},${email},${fullName})
+      on conflict(id) do update set email=excluded.email,full_name=excluded.full_name`;
+    await tx`insert into afyadawa_primary.credentials(user_id,email_lookup,envelope,security_version)
+      values(${userId},${lookup(email)},${tx.json(envelope(identity))},${identityVersion(identity)})`;
+    await tx`insert into afyadawa_primary.google_identities(subject,user_id) values(${subject},${userId})`;
+    await tx`select set_config('request.jwt.claim.sub',${userId},true)`;
+    await tx`select public.create_registration(${userId},${tx.json(registration as postgres.JSONValue)})`;
+    await verified(tx, identity);
+    await tx`insert into afyadawa_primary.auth_audit(user_id,action,result) values(${userId},'google-signup','allowed')`;
+   });
+   return { user: { id: userId, email } };
+  },
   async requestReset(rawEmail: string) {
    const email=emailSchema.parse(rawEmail); await limit(email,'reset');await limit('deployment','reset-total',100);
    const result=await db.begin(async tx=>{

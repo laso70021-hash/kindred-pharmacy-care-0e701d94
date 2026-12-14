@@ -28,13 +28,16 @@ export function createCloudhikeGoogle(config: {
     throw new CloudhikeAuthError(503, "GOOGLE_NOT_CONFIGURED");
   const endpoint = (path: string) => config.url.replace(/\/$/, "") + path;
   return {
-    async start() {
-      const state = randomBytes(32).toString("base64url");
+    async start(purpose: "signin" | "signup" = "signin") {
+      const state = (purpose === "signup" ? "s" : "i") + randomBytes(32).toString("base64url").slice(1);
       const binding = randomBytes(32).toString("base64url");
       await config.db`INSERT INTO afyadawa_primary.oauth_requests(state_hash,binding_hash,nonce,verifier,expires_at)
         VALUES(${sessionHash(state)},${sessionHash(binding)},'cloudhike-google',${randomBytes(32).toString("base64url")},clock_timestamp()+interval '10 minutes')`;
       const target = new URL(endpoint("/social/google"));
-      target.searchParams.set("to", config.origin + "/auth?native_google=" + state);
+      const callback = new URL("/auth", config.origin);
+      if (purpose === "signup") callback.searchParams.set("mode", "signup");
+      callback.searchParams.set("native_google", state);
+      target.searchParams.set("to", callback.href);
       return { url: target.toString(), binding };
     },
     async complete(state: string, binding: string | null, token: string) {
@@ -72,10 +75,12 @@ export function createCloudhikeGoogle(config: {
       }
       const user = result?.user,
         session = result?.session;
+      const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
       if (
         !user ||
         typeof user.id !== "string" ||
-        user.id.length > 256 ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user.id) ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         user.emailVerified !== true ||
         !session ||
         session.userId !== user.id ||
@@ -88,7 +93,7 @@ export function createCloudhikeGoogle(config: {
       const subject = identities[0]?.["subject"];
       if (identities.length !== 1 || typeof subject !== "string" || !subject)
         throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED");
-      return { subject };
+      return { subject, userId: user.id, email };
     },
   };
 }

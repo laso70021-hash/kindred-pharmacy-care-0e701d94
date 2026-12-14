@@ -22,6 +22,7 @@ export interface AccountFields {
   fullName: string;
   email: string;
   password: string;
+  provider: "email" | "google";
 }
 
 interface Props {
@@ -62,6 +63,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [accountProvider, setAccountProvider] = useState<"email" | "google">("email");
 
   const plan = useMemo(() => plans.find((p) => p.slug === planSlug) || plans[0], [plans, planSlug]);
   const billingChoice = resolveBillingChoice(plan?.slug || planSlug, billing);
@@ -76,7 +78,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   const back = () => setStep((s) => Math.max(s - 1, 0));
   const advanceDetails = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (mode === 'signup') {
+    if (mode === 'signup' && accountProvider === 'email') {
       // Read the displayed values, including password-manager autofill, before
       // the review step unmounts these inputs. Never trim a password.
       const fields = new FormData(e.currentTarget);
@@ -94,7 +96,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!plan) return;
-    if (mode === 'signup') {
+    if (mode === 'signup' && accountProvider === 'email') {
       const error = newPasswordError(password, confirmPassword);
       if (error) { setPasswordError(error);setStep(2);return; }
     }
@@ -111,7 +113,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
       registration_number: regNumber.trim(),
       tax_number: tin.trim(),
     };
-    await onSubmit({ registration, account: { fullName: ownerName.trim(), email, password }, receipt: null });
+    await onSubmit({ registration, account: { fullName: ownerName.trim(), email: accountProvider === "email" ? email : "", password: accountProvider === "email" ? password : "", provider: accountProvider }, receipt: null });
   };
 
   return (
@@ -303,21 +305,36 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
             </div>
           </div>
           {mode === "signup" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+            <div className="space-y-3 pt-3 border-t border-slate-100">
               <div>
-                <label className={labelClass} htmlFor="email">Email address *</label>
-                <input id="email" name="account-email" autoComplete="username" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
+                <div className={labelClass}>How would you like to sign in?</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={accountProvider === "email"} onClick={() => setAccountProvider("email")} className={`rounded-xl border-2 p-3 text-left text-sm font-bold ${accountProvider === "email" ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
+                    Email and password
+                    <span className="block text-xs font-normal text-slate-500 mt-1">Confirm your email before signing in.</span>
+                  </button>
+                  <button type="button" aria-pressed={accountProvider === "google"} onClick={() => {setAccountProvider("google");setPasswordError(null);}} className={`rounded-xl border-2 p-3 text-left text-sm font-bold ${accountProvider === "google" ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
+                    Continue with Google
+                    <span className="block text-xs font-normal text-slate-500 mt-1">Use a verified Google account. No separate password needed.</span>
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className={labelClass} htmlFor="password">Password *</label>
-                <input id="password" name="new-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-describedby="registration-password-help" className={inputClass} value={password} onChange={(e) => {setPassword(e.target.value);setPasswordError(null);}} />
-                <p id="registration-password-help" className="mt-1 text-xs text-slate-500">Use at least 8 characters.</p>
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="confirmPassword">Confirm password *</label>
-                <input id="confirmPassword" name="confirm-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-invalid={Boolean(passwordError)} aria-describedby={passwordError?'registration-password-error':undefined} className={inputClass} value={confirmPassword} onChange={(e) => {setConfirmPassword(e.target.value);setPasswordError(null);}} />
-              </div>
-              {passwordError&&<p id="registration-password-error" role="alert" className="text-xs text-red-600 sm:col-span-2">{passwordError}</p>}
+              {accountProvider === "email" && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass} htmlFor="email">Email address *</label>
+                  <input id="email" name="account-email" autoComplete="username" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@pharmacy.com" />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="password">Password *</label>
+                  <input id="password" name="new-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-describedby="registration-password-help" className={inputClass} value={password} onChange={(e) => {setPassword(e.target.value);setPasswordError(null);}} />
+                  <p id="registration-password-help" className="mt-1 text-xs text-slate-500">Use at least 8 characters.</p>
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="confirmPassword">Confirm password *</label>
+                  <input id="confirmPassword" name="confirm-password" autoComplete="new-password" type="password" required minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} aria-invalid={Boolean(passwordError)} aria-describedby={passwordError?'registration-password-error':undefined} className={inputClass} value={confirmPassword} onChange={(e) => {setConfirmPassword(e.target.value);setPasswordError(null);}} />
+                </div>
+                {passwordError&&<p id="registration-password-error" role="alert" className="text-xs text-red-600 sm:col-span-2">{passwordError}</p>}
+              </div>}
             </div>
           )}
           <div className="flex gap-2 pt-1">
@@ -337,6 +354,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
             <Row label="Business" value={`${businessName} (${ACCOUNT_TYPE_LABELS[businessType]})`} />
             <Row label="Product category" value={PRODUCT_CATEGORY_LABELS[businessCategory]} />
             <Row label="Contact" value={`${ownerName} · ${phone}`} />
+            {mode === "signup" && <Row label="Sign in with" value={accountProvider === "google" ? "Google" : email} />}
             <Row label="Location" value={[address, city].filter(Boolean).join(", ")} />
             <Row label="Plan" value={plan.name} />
             <Row
@@ -369,7 +387,7 @@ export function RegistrationWizard({ mode, initialPlan, defaultName, busy, onSub
               <ArrowLeft className="w-4 h-4" /> Back
             </button>
             <button type="submit" disabled={busy} className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm">
-              {busy ? "Submitting…" : "Submit registration"}
+              {busy ? "Submitting…" : accountProvider === "google" ? "Continue with Google" : "Submit registration"}
             </button>
           </div>
         </form>

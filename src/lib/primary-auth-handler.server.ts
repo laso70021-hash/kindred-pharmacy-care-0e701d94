@@ -5,7 +5,7 @@ import { ZodError } from "zod";
 import { primaryAuthMessage } from "./primary-auth-messages";
 import { AuthOriginError } from "./auth-origin.server";
 import {randomBytes} from 'node:crypto';
-import {secretEqual} from './primary-session.server';
+import {secretEqual, sessionHash} from './primary-session.server';
 import type { PrimaryActor } from './primary-session.server';
 
 const SESSION = "afyadawa_primary_session",
@@ -81,13 +81,19 @@ export async function handlePrimaryAuth(request: Request) {
       if (!(await runtime.isActive())) throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
       const params = new URL(request.url).searchParams;
       try {
-        const identity = await runtime
-          .google()
-          .complete(
-            params.get("state") ?? "",
-            cookieValue(request, OAUTH),
-            params.get("code") ?? "",
-          );
+        const state = params.get("state") ?? "";
+        const binding = cookieValue(request, OAUTH);
+        const identity = await runtime.google().complete(state, binding, params.get("code") ?? "");
+        if (state.startsWith("s")) {
+          const [handoff] = await runtime.db`UPDATE afyadawa_primary.oauth_requests
+            SET nonce='native-google-signup-ready', verifier=${JSON.stringify(identity)}
+            WHERE state_hash=${sessionHash(state)} AND binding_hash=${sessionHash(binding!)}
+              AND consumed_at IS NOT NULL AND expires_at>clock_timestamp()
+            RETURNING state_hash`;
+          if (!handoff) throw new CloudhikeAuthError(401, "GOOGLE_STATE_REJECTED");
+          headers.set("Location", "/auth?mode=signup&native_google=" + encodeURIComponent(state));
+          return new Response(null, { status: 303, headers });
+        }
         const result = await runtime.sessions.google(identity.subject);
         headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
         headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));
@@ -101,7 +107,7 @@ export async function handlePrimaryAuth(request: Request) {
           error instanceof CloudhikeAuthError ? error.code : "GOOGLE_FAILED",
         );
         headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));
-        headers.set("Location", "/auth?google=failed");
+        headers.set("Location", params?.get("state")?.startsWith("s") ? "/auth?mode=signup&google=failed" : "/auth?google=failed");
         return new Response(null, { status: 303, headers });
       }
     }
@@ -212,20 +218,28 @@ export async function handlePrimaryAuth(request: Request) {
     }
     if (body["action"] === "google") {
       if (!(await runtime.isActive())) throw new CloudhikeAuthError(503, "MIGRATION_NOT_ACTIVATED");
+      const purpose = body["purpose"] === "signup" ? "signup" : "signin";
       const start = await (
         runtime.usesManagedGoogle ? runtime.managedGoogle() : runtime.google()
-      ).start();
+      ).start(purpose);
       headers.append("Set-Cookie", cookie(OAUTH, start.binding, request, 600));
       return Response.json({ url: start.url }, { headers });
     }
     if (body["action"] === "cloudhike_google") {
+      const state = String(body["state"] ?? "");
+      const registration = body["registration"];
       const identity = await runtime
         .managedGoogle()
         .complete(
-          String(body["state"] ?? ""),
+          state,
           cookieValue(request, OAUTH),
           String(body["token"] ?? ""),
         );
+      if (state.startsWith("s")) {
+        if (!registration || typeof registration !== "object" || Array.isArray(registration))
+          throw new CloudhikeAuthError(400, "INVALID_GOOGLE_REGISTRATION");
+        await runtime.accounts.googleSignUp({ ...identity, fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""), registration, managed: true });
+      }
       const result = await runtime.sessions.google(identity.subject);
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
       headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));
@@ -242,6 +256,27 @@ export async function handlePrimaryAuth(request: Request) {
         },
         { headers },
       );
+    }
+    if (body["action"] === "primary_google_complete") {
+      const state = String(body["state"] ?? ""), binding = cookieValue(request, OAUTH);
+      const registration = body["registration"];
+      if (!state.startsWith("s") || !binding || !registration || typeof registration !== "object" || Array.isArray(registration))
+        throw new CloudhikeAuthError(401, "GOOGLE_STATE_REJECTED");
+      const [handoff] = await runtime.db`UPDATE afyadawa_primary.oauth_requests
+        SET nonce='native-google-signup-finished'
+        WHERE state_hash=${sessionHash(state)} AND binding_hash=${sessionHash(binding)}
+          AND nonce='native-google-signup-ready' AND consumed_at IS NOT NULL
+          AND expires_at>clock_timestamp()
+        RETURNING verifier`;
+      if (!handoff) throw new CloudhikeAuthError(401, "GOOGLE_STATE_REJECTED");
+      let identity: { subject: string; email: string };
+      try { identity = JSON.parse(String(handoff["verifier"])) as typeof identity; }
+      catch { throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED"); }
+      await runtime.accounts.googleSignUp({ ...identity, fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""), registration, managed: false });
+      const result = await runtime.sessions.google(identity.subject);
+      headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
+      headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));
+      return Response.json({ user: result.user, csrf: result.csrf, method: "google", bootstrap: await optionalBootstrap(runtime, { ...result.user, version: "", method: "google" }) }, { headers });
     }
     const csrf = request.headers.get("x-afyadawa-csrf") ?? "";
     const actor = await runtime.sessions.authenticate(token, csrf);
