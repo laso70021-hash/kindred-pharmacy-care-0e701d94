@@ -6,6 +6,7 @@ import { primaryAuthMessage } from "./primary-auth-messages";
 import { AuthOriginError } from "./auth-origin.server";
 import {randomBytes} from 'node:crypto';
 import {secretEqual} from './primary-session.server';
+import type { PrimaryActor } from './primary-session.server';
 
 const SESSION = "afyadawa_primary_session",
   OAUTH = "afyadawa_google_binding";
@@ -18,6 +19,20 @@ function cookieValue(request: Request, name: string) {
   return values.length === 1 ? values[0]!.slice(name.length + 1) : null;
 }
 export const primarySessionToken = (request: Request) => cookieValue(request, SESSION);
+async function optionalBootstrap(runtime: ReturnType<typeof primaryRuntime>, actor: PrimaryActor) {
+  try {
+    return await runtime.permissions.bootstrap(actor);
+  } catch (error) {
+    // The session is already authenticated. A failed acceleration snapshot must
+    // not turn a successful login into a 503; the browser loads profile and roles
+    // through the usual authenticated, RLS-protected reads instead.
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "unknown";
+    console.warn("Auth bootstrap snapshot unavailable; using authenticated profile reads.", code);
+    return undefined;
+  }
+}
 function cookie(name: string, token: string, request: Request, age: number) {
   return `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${new URL(request.url).protocol === "https:" ? "; Secure" : ""}`;
 }
@@ -98,7 +113,7 @@ export async function handlePrimaryAuth(request: Request) {
           method: actor.method,
           preview: runtime.preview,
           csrf: runtime.sessions.csrfFor(token!),
-          bootstrap: await runtime.permissions.bootstrap(actor),
+          bootstrap: await optionalBootstrap(runtime, actor),
           ...(new URL(request.url).searchParams.get("include") === "scopes"
             ? await runtime.permissions.overview(actor)
             : {}),
@@ -118,7 +133,7 @@ export async function handlePrimaryAuth(request: Request) {
           user: result.user,
           csrf: result.csrf,
           method: "password",
-          bootstrap: await runtime.permissions.bootstrap({
+          bootstrap: await optionalBootstrap(runtime, {
             ...result.user,
             version: identity.version,
             method: "password",
@@ -185,7 +200,7 @@ export async function handlePrimaryAuth(request: Request) {
           user: result.user,
           csrf: result.csrf,
           preview: runtime.preview,
-          bootstrap: await runtime.permissions.bootstrap({
+          bootstrap: await optionalBootstrap(runtime, {
             id: result.user.id,
             email: result.user.email,
             version: "",
@@ -219,7 +234,7 @@ export async function handlePrimaryAuth(request: Request) {
           user: result.user,
           csrf: result.csrf,
           method: "google",
-          bootstrap: await runtime.permissions.bootstrap({
+          bootstrap: await optionalBootstrap(runtime, {
             ...result.user,
             version: "",
             method: "google",
