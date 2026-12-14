@@ -252,6 +252,13 @@
   max-height: 215px;
   flex: none;
 }
+.af-till .till-card .till-photo {
+  aspect-ratio: 4 / 3;
+  max-height: 150px;
+}
+.af-till .till-card .till-photo img {
+  opacity: 0.45;
+}
 .till-photo img {
   height: 100%;
   width: 100%;
@@ -271,6 +278,20 @@
   flex-direction: column;
   gap: 6px;
   overflow-wrap: anywhere;
+}
+.af-till .till-card-details {
+  padding: 8px 9px 10px;
+  gap: 4px;
+}
+.af-till .till-card-details strong,
+.af-till .till-card-details b {
+  font-size: 12px;
+}
+.af-till .till-card-details small {
+  font-size: 10px;
+}
+.af-till .till-card-details > span {
+  font-size: 11px;
 }
 .till-card-details strong,
 .till-lines strong {

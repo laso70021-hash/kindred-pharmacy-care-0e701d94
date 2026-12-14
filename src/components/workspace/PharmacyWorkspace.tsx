@@ -64,7 +64,7 @@ import { useUnreadBusinessMessages } from "@/hooks/useUnreadBusinessMessages";
 const CustomerStatementsTab = lazy(() =>
   import("./CustomerStatementsTab").then((m) => ({ default: m.CustomerStatementsTab })),
 );
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -245,6 +245,12 @@ export function PharmacyWorkspace({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState<"desktop" | "mobile" | false>(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [restockSupplierSelected, setRestockSupplierSelected] = useState(false);
+  const [orderFocused, setOrderFocused] = useState(false);
+  const handleOrderSelectionChange = useCallback((selected: boolean) => {
+    setOrderFocused(selected);
+    if (selected) setSidebarCollapsed(true);
+  }, []);
   const [viewAs, setViewAs] = useState<WorkspaceRole | null>(null);
   const [tab, setTabRaw] = useState(workspaceStartTab);
   const posMode = usePosMode(tab);
@@ -340,8 +346,13 @@ export function PharmacyWorkspace({
     return () => window.removeEventListener("hashchange", open);
   }, []);
   const [alertView, setAlertView] = useState<"restock" | "expiry">("restock");
+  useEffect(() => {
+    if (tab !== "restock") setRestockSupplierSelected(false);
+    if (tab !== "orders") setOrderFocused(false);
+  }, [tab]);
   const setTab = (t: string) => {
     if (t !== tab && !canLeavePage()) return;
+    if (t !== "restock") setRestockSupplierSelected(false);
     if (t !== "orders" && window.location.hash === "#orders") {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
@@ -1201,7 +1212,7 @@ export function PharmacyWorkspace({
   return (
     <div
       style={{ "--workspace-sidebar": sidebarCollapsed ? "72px" : "240px" } as React.CSSProperties}
-      className={`af-workspace ${tab === "pos" ? "af-till-page" : ""} min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased ${posMode.focused ? "af-pos-focused" : ""}`}
+      className={`af-workspace ${tab === "pos" ? "af-till-page" : ""} ${tab === "restock" && restockSupplierSelected ? "af-restock-focused" : ""} ${tab === "orders" && orderFocused ? "af-order-focused" : ""} min-h-screen bg-[#F4F6FA] text-slate-900 flex font-sans antialiased ${posMode.focused ? "af-pos-focused" : ""}`}
     >
       <div
         className={`af-workspace-sidebar hidden xl:flex fixed inset-y-0 left-0 z-40 h-[100dvh] ${sidebarCollapsed ? "w-[72px]" : "w-60"}`}
@@ -1272,7 +1283,7 @@ export function PharmacyWorkspace({
           </div>
         </header>
 
-        <main className="p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto">
+        <main className={`p-3 sm:p-4 space-y-4 max-w-[1500px] w-full mx-auto ${tab === "restock" && restockSupplierSelected ? "af-restock-focused-main" : ""} ${tab === "orders" && orderFocused ? "af-order-focused-main" : ""}`}>
           {posMode.focused && (
             <div className="af-pos-mode-controls flex items-center justify-end gap-3">
               <span className="mr-auto min-w-0 truncate text-sm font-bold">
@@ -1678,6 +1689,10 @@ export function PharmacyWorkspace({
                       userId={userId}
                       prefill={prefill}
                       onClearPrefill={() => setPrefill(null)}
+                      onSupplierSelectionChange={(selected) => {
+                        setRestockSupplierSelected(selected);
+                        if (selected) setSidebarCollapsed(true);
+                      }}
                       onOrdered={() => {
                         setPrefill(null);
                         setTab("orders");
@@ -1691,6 +1706,7 @@ export function PharmacyWorkspace({
                       initialOrderId={selectedCustomerOrder}
                       lockSide={ws.business_type === "supplier"}
                       onReturn={openReturn}
+                      onOrderSelectionChange={handleOrderSelectionChange}
                       {...(ordersSide ? { initialSide: ordersSide } : {})}
                     />
                   )}

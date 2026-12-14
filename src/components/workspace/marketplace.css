@@ -1,0 +1,122 @@
+.af-restock-focused {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused > .af-workspace-content {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.af-restock-focused-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  max-width: none !important;
+  overflow: hidden;
+}
+
+.af-restock-focused-main > fieldset {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused .supplier-restock-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused .supplier-restock-screen > :not([hidden]) ~ :not([hidden]) {
+  margin-block-start: 0;
+}
+
+.af-restock-focused .supplier-restock-supplier-header {
+  flex: none;
+}
+
+.af-restock-focused .supplier-restock-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused .supplier-restock-products {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused .supplier-restock-products > .relative {
+  flex: none;
+}
+
+.af-restock-focused .supplier-restock-product-grid {
+  flex: 1;
+  align-content: start;
+  grid-auto-rows: max-content;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 4px 8px 1px;
+  scrollbar-gutter: stable;
+}
+
+.af-restock-focused .supplier-restock-bucket {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.af-restock-focused .supplier-restock-bucket-title,
+.af-restock-focused .supplier-restock-bucket-footer {
+  flex: none;
+}
+
+.af-restock-focused .supplier-restock-bucket-items {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.af-restock-focused .supplier-restock-bucket-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+@media (max-width: 1023px) {
+  .af-restock-focused .supplier-restock-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(190px, 42%);
+  }
+
+  .af-restock-focused .supplier-restock-bucket-items {
+    min-height: 0;
+  }
+}

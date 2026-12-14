@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { ORDER_FLOW, ORDER_STATUS_LABEL, supplierNextStep, canReceive } from '@/lib/supplier-portal';
 import { formatNumber, formatDateDeterministic } from '@/lib/utils';
 import { Empty, SectionHeader, primaryBtn, ghostBtn, cardCls, errorText, inputCls } from './ws-ui';
+import './orders-focused.css';
 
 const STATUS: Record<WholesaleOrder['status'], { l: string; c: string }> = {
   quote_requested: { l: 'Quote requested', c: 'bg-violet-50 text-violet-700' },
@@ -43,7 +44,7 @@ const STATUS: Record<WholesaleOrder['status'], { l: string; c: string }> = {
 
 const orderStatusLabel = (order: WholesaleOrder, side: 'supplier' | 'buyer') => side === 'supplier' && order.status === 'quoted' ? 'Quote sent · awaiting customer' : side === 'supplier' && order.status === 'payment_submitted' ? 'Payment proof received' : order.order_origin === 'supplier' && order.status === 'quoted' ? 'Awaiting customer approval' : STATUS[order.status].l;
 
-export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=false }: { ws: Workspace; onReturn?:((source:import("@/lib/sales-returns").ReturnSourceLink)=>void)|undefined; initialSide?: 'supplier' | 'buyer'; initialOrderId?:string|undefined; lockSide?:boolean }) {
+export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=false, onOrderSelectionChange }: { ws: Workspace; onReturn?:((source:import("@/lib/sales-returns").ReturnSourceLink)=>void)|undefined; initialSide?: 'supplier' | 'buyer'; initialOrderId?:string|undefined; lockSide?:boolean; onOrderSelectionChange?: (selected: boolean) => void }) {
   const [side, setSide] = useState<'supplier' | 'buyer'>(initialSide ?? (ws.business_type === 'supplier' ? 'supplier' : 'buyer'));
   const qc = useQueryClient();
   const { data: orders = [], isLoading,error:ordersError } = useWorkspaceOrders(ws, side);
@@ -77,6 +78,9 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
     }).catch(error=>{if(active)toast.error(errorText(error));});
     return ()=>{active=false;};
   },[ws.id,side,selectedOrder?.id,selectedOrder?.revision,selectedOrder?.status,qc]);
+  useEffect(() => {
+    onOrderSelectionChange?.(!!selectedOrder);
+  }, [selectedOrder?.id, onOrderSelectionChange]);
   const ids = visibleOrders.map((o) => o.id);
   const { data: events = [], error: timelineError } = useQuery({ queryKey: ['wholesale', 'timeline', ws.id, side, ws.access?.revision, ws.active_branch_id, visibleOrders.map(o => [o.id, o.revision])], queryFn: () => WholesaleService.timeline(ids), enabled: ids.length > 0, refetchInterval:15000 });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['wholesale'] }); void qc.invalidateQueries({ queryKey: ['ws', ws.id] }); };
@@ -99,9 +103,9 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
   };
 
   return (
-    <div className="space-y-4">
-      {ws.business_type === 'supplier' && !selectedOrder && !lockSide && <div className="flex gap-2"><button className={side === 'supplier' ? primaryBtn : ghostBtn} onClick={() => {setSide('supplier');setSelection(null);setFulfillment(false);}}>Customer orders</button><button className={side === 'buyer' ? primaryBtn : ghostBtn} onClick={() => {setSide('buyer');setSelection(null);setFulfillment(false);}}>My purchases</button></div>}
-      {selectedOrder&&<button className={ghostBtn} onClick={()=>{setSelection(null);setFulfillment(false);setDispatchOrder(undefined);}}>‹ Back to {side==='supplier'?'customer orders':'supplier orders'}</button>}
+    <div className={`space-y-4 ${selectedOrder ? 'orders-focused-screen' : ''}`}>
+      {ws.business_type === 'supplier' && !selectedOrder && !lockSide && <div className="flex gap-2"><button className={side === 'supplier' ? primaryBtn : ghostBtn} onClick={() => {setSide('supplier');setSelection(null);setFulfillment(false);onOrderSelectionChange?.(false);}}>Customer orders</button><button className={side === 'buyer' ? primaryBtn : ghostBtn} onClick={() => {setSide('buyer');setSelection(null);setFulfillment(false);onOrderSelectionChange?.(false);}}>My purchases</button></div>}
+      {selectedOrder&&<button className={`${ghostBtn} orders-focused-back`} onClick={()=>{setSelection(null);setFulfillment(false);setDispatchOrder(undefined);onOrderSelectionChange?.(false);}}>‹ Back to {side==='supplier'?'customer orders':'supplier orders'}</button>}
       {selectedOrder ? (
         <SectionHeader
           title={`Order ${selectedOrder.order_number}`}
@@ -115,7 +119,7 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
         />
       )}
       {(ordersError||amendmentsError||timelineError)&&<p role="alert">{errorText(ordersError??amendmentsError??timelineError)} <button className={ghostBtn} onClick={refresh}>Reload orders</button></p>}
-      {!isLoading && (!ordersError || orders.length > 0) && <CustomerOrdersList side={side} key={selectionScope} orders={orders} hidden={!!selectedOrder} onView={id=>{setSelection({id,scope:selectionScope});setFulfillment(false);setDispatchOrder(undefined);}} statusLabel={order=>orderStatusLabel(order,side)}/>}
+      {!isLoading && (!ordersError || orders.length > 0) && <CustomerOrdersList side={side} key={selectionScope} orders={orders} hidden={!!selectedOrder} onView={id=>{setSelection({id,scope:selectionScope});setFulfillment(false);setDispatchOrder(undefined);onOrderSelectionChange?.(true);}} statusLabel={order=>orderStatusLabel(order,side)}/>}
       {isLoading ? <Empty>Loading orders…</Empty> : visibleOrders.map((o) => {
         const supplier = {
           name: o.supplier_name,
@@ -134,7 +138,7 @@ export function OrdersTab({ ws, initialSide, initialOrderId, onReturn, lockSide=
         const from = side === 'supplier' ? supplier : customer;
         const to = side === 'supplier' ? customer : supplier;
         return (
-        <div key={o.id} className={`${cardCls} p-4 space-y-3`}>
+        <div key={o.id} className={`${cardCls} p-4 space-y-3 orders-focused-detail`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               {onReturn&&['delivered','completed'].includes(o.status)&&<button className={ghostBtn} onClick={()=>onReturn({channel:'wholesale',id:o.id})}>Sales return / return history</button>}

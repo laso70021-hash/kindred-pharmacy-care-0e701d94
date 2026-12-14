@@ -778,6 +778,7 @@ export function PosTab({
                 key={`${branch}:${category}:${filteredQuery}:${inStock}`}
                 items={shown}
                 scrollElement={productBrowser}
+                compact
                 renderItem={(p) => {
                   const stock = stockHere(p);
                   const expiring =

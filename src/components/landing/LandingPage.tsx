@@ -92,7 +92,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
     },
     {
       title: 'Supplier',
-      desc: 'Receive orders, confirm supply and manage deliveries.',
+      desc: 'See new pharmacy orders, update fulfillment and keep customers informed with live status.',
       img: supplierImg
     },
     {
@@ -121,7 +121,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
     },
     {
       title: 'Purchases & Supplier Orders',
-      desc: 'Create orders, get supplier alerts, track deliveries and import bulk medicine with AI data mapping.',
+      desc: 'Track supplier orders live from confirmation through delivery. When an order is received, its products and quantities are added to the selected branch inventory automatically—no manual product entry.',
       icon: ShoppingCart,
       color: 'bg-indigo-50 text-indigo-600'
     },
@@ -250,6 +250,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
               <p className="text-lg text-slate-600 max-w-xl leading-relaxed">
                 A complete pharmacy management system for pharmacies, chains and suppliers.
                 Manage stock, sales, prescriptions, expiry, orders and deliveries — online and offline.
+                Received supplier products flow into the selected branch inventory automatically, with no manual product entry.
               </p>
 
               {/* CTAs */}

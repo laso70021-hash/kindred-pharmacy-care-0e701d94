@@ -5,12 +5,14 @@ export function VirtualProductGrid<T>({
   items,
   scrollElement,
   renderItem,
+  compact = false,
 }: {
   items: T[];
   scrollElement: RefObject<HTMLElement | null>;
   renderItem: (item: T) => ReactNode;
+  compact?: boolean;
 }) {
-  const [cols, setCols] = useState(3);
+  const [cols, setCols] = useState(compact ? 5 : 3);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (scrollElement.current) scrollElement.current.scrollTop = 0;
@@ -21,13 +23,22 @@ export function VirtualProductGrid<T>({
     if (!el) return;
     const resize = () => {
       const width = el.clientWidth;
-      if (width) setCols(width >= 660 ? 4 : width >= 480 ? 3 : 2);
+      if (!width) return;
+      setCols(
+        compact
+          ? Math.max(2, Math.min(6, Math.floor(width / 150)))
+          : width >= 660
+            ? 4
+            : width >= 480
+              ? 3
+              : 2,
+      );
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [scrollElement]);
+  }, [compact, scrollElement]);
   const gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
   const virtual = useVirtualizer({
     enabled: ready && items.length > 80,

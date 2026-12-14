@@ -13,13 +13,14 @@ import { formatNumber } from '@/lib/utils';
 import { matchCatalog, type RestockPrefill } from '@/lib/supplier-match';
 import { PurchaseListPanel, type PurchasePlan } from './PurchaseListPanel';
 import { Modal, Field, Empty, SectionHeader, inputCls, primaryBtn, ghostBtn, cardCls, errorText } from './ws-ui';
+import './marketplace.css';
 
 const METHODS = [
   { v: 'mpesa', l: 'M-Pesa' }, { v: 'tigopesa', l: 'Tigo Pesa' }, { v: 'airtel', l: 'Airtel Money' }, { v: 'bank', l: 'Bank transfer' },
 ];
 
 export { METHODS };
-export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearPrefill }: { ws: Workspace; userId: string; onOrdered: () => void; prefill?: RestockPrefill | null; onClearPrefill?: () => void }) {
+export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearPrefill, onSupplierSelectionChange }: { ws: Workspace; userId: string; onOrdered: () => void; prefill?: RestockPrefill | null; onClearPrefill?: () => void; onSupplierSelectionChange?: (selected: boolean) => void }) {
   const qc = useQueryClient();
   const { data: catalog = [], isLoading } = useQuery({ queryKey: ['wholesale', 'catalog'], queryFn: () => WholesaleService.catalog(),refetchInterval:15000 });
   const { data: directory = [] } = useQuery({ queryKey: ['wholesale', 'suppliers'], queryFn: () => WholesaleService.suppliers() });
@@ -31,8 +32,13 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
   const [chat, setChat] = useState(false);
   const [plan, setPlan] = useState<PurchasePlan | null>(null);
   const [ordered, setOrdered] = useState<Set<string>>(new Set());
+  const selectSupplier = (id: string) => {
+    setSupplier(id);
+    setQ('');
+    onSupplierSelectionChange?.(true);
+  };
   const orderSupplier = (id: string, picks: { item: CatalogItem; quantity: number }[]) => {
-    setSupplier(id); setQ('');
+    selectSupplier(id);
     setCart(picks.reduce<CartLine[]>((acc, p) => addToCart(acc, { product_id: p.item.product_id, supplier_id: p.item.supplier_id, unit_price: p.item.unit_price, stock: p.item.stock }, p.quantity), []));
   };
   const readOnly = isReadOnly(ws.status, ws.role);
@@ -65,17 +71,17 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
     const cur = cart.find((l) => l.product_id === c.product_id)?.quantity ?? 0;
     add(c, Math.max(0, Math.min(c.stock, Math.floor(v || 0))) - cur);
   };
-  const pick = (id: string) => { setSupplier(id); setQ(''); };
+  const pick = (id: string) => selectSupplier(id);
   const matches = prefill ? matchCatalog(prefill, catalog) : [];
   const takeMatch = (c: CatalogItem) => {
     const want = Math.max(1, Math.min(c.stock, prefill?.quantity ?? 1));
-    setSupplier(c.supplier_id); setQ('');
+    selectSupplier(c.supplier_id);
     setCart((prev) => addToCart(prev.filter((l) => l.supplier_id === c.supplier_id), { product_id: c.product_id, supplier_id: c.supplier_id, unit_price: c.unit_price, stock: c.stock }, want - (prev.find((l) => l.product_id === c.product_id)?.quantity ?? 0)));
     if (want < (prefill?.quantity ?? 0)) toast.info(`${c.supplier_name} has only ${c.stock} — added ${want}. Order the rest from another supplier.`);
   };
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${current ? 'supplier-restock-screen' : ''}`}>
       <SectionHeader title="Restock from suppliers" subtitle="Order wholesale, attach your payment proof — stock lands in your branch once the supplier confirms." />
 
       {prefill && !current && (
@@ -120,8 +126,8 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
         </div>
       ) : (
         <>
-          <div className={`${cardCls} p-4 flex flex-wrap items-center gap-3`}>
-            <button className={ghostBtn} onClick={() => { setSupplier(''); setQ(''); }}><ArrowLeft className="w-3.5 h-3.5" /> Suppliers</button>
+          <div className={`${cardCls} p-4 flex flex-wrap items-center gap-3 supplier-restock-supplier-header`}>
+            <button className={ghostBtn} onClick={() => { setSupplier(''); setQ(''); onSupplierSelectionChange?.(false); }}><ArrowLeft className="w-3.5 h-3.5" /> Suppliers</button>
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Truck className="w-5 h-5" /></div>
             <div className="flex-1 min-w-[180px]">
               <div className="font-black text-sm flex items-center gap-2">{current.name} <OnlineBadge online={online} /></div>
@@ -134,12 +140,12 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
             <button className={primaryBtn} onClick={() => setChat(true)}><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
           </div>
 
-          <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-start">
-            <div className="space-y-3">
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start supplier-restock-layout">
+            <div className="space-y-3 supplier-restock-products">
               <div className="relative"><Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                 <input autoFocus className={`${inputCls} pl-9`} placeholder={`Search ${current.name}'s products`} value={q} onChange={(e) => setQ(e.target.value)} /></div>
               {shown.length === 0 ? <Empty>No products found for this supplier.</Empty> : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 supplier-restock-product-grid">
                   {shown.map((c) => {
                     const inCart = cart.find((l) => l.product_id === c.product_id)?.quantity ?? 0;
                     return (
@@ -171,26 +177,30 @@ export function MarketplaceTab({ ws, userId, onOrdered, prefill = null, onClearP
                 </div>)}
             </div>
 
-            <div className={`${cardCls} p-4 space-y-3 lg:sticky lg:top-4`}>
-              <div className="font-black text-sm flex items-center gap-2"><ShoppingCart className="w-4 h-4" /> Bucket {items > 0 && <span className="text-[11px] text-slate-500">({items} items)</span>}</div>
-              {cart.length === 0 ? <p className="text-xs text-slate-400">Tap products to add them to your bucket.</p> : (
+            <div className={`${cardCls} p-4 supplier-restock-bucket`}>
+              <div className="font-black text-sm flex items-center gap-2 supplier-restock-bucket-title"><ShoppingCart className="w-4 h-4" /> Bucket {items > 0 && <span className="text-[11px] text-slate-500">({items} items)</span>}</div>
+              {cart.length === 0 ? <p className="text-xs text-slate-400 supplier-restock-bucket-empty">Tap products to add them to your bucket.</p> : (
                 <>
-                  <div className="text-[11px] font-bold text-slate-500">{byId.get(cart[0]!.product_id)?.supplier_name}</div>
-                  <ul className="space-y-2">{cart.map((l) => { const c = byId.get(l.product_id); if (!c) return null; return (
-                    <li key={l.product_id} className="flex items-center gap-2 text-xs">
-                      <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">{<ProductImage product={c} src={c.image_src}/>}</div>
-                      <span className="min-w-0 flex-1 break-words font-semibold leading-tight">{c.name}<div className="text-[10px] text-slate-400">@ {formatNumber(l.unit_price)}</div></span>
-                      <button aria-label="Less" onClick={() => add(c, -1)}><Minus className="w-3.5 h-3.5" /></button>
-                      <CartQuantityInput label={`Bucket quantity ${c.name}`} value={l.quantity} available={c.stock} disabled={readOnly} onChange={(qty) => setQty(c, qty)} />
-                      <button aria-label="More" disabled={l.quantity>=c.stock} onClick={() => add(c, 1)}><Plus className="w-3.5 h-3.5" /></button>
-                      <span className="w-16 text-right font-bold">{formatNumber(l.unit_price * l.quantity)}</span>
-                      <button aria-label="Remove" onClick={() => add(c, -l.quantity)}><Trash2 className="w-3.5 h-3.5 text-slate-400" /></button>
-                    </li>); })}</ul>
-                  <div className="flex justify-between border-t pt-2 text-base font-black"><span>Total</span><span>TZS {formatNumber(cartTotal(cart))}</span></div>
-                  {invalidCart&&<p role="alert" className="text-xs text-red-700">Supplier stock changed. Reduce or remove quantities above current availability before ordering.</p>}
-                  <button className={`${primaryBtn} w-full justify-center`} disabled={readOnly||invalidCart} onClick={() => setCheckout('pay')}>Continue — delivery & payment</button>
-                  <button className={`${ghostBtn} w-full justify-center`} disabled={readOnly||invalidCart} onClick={() => setCheckout('quote')}>Request a quote first (no payment yet)</button>
-                  <button className={`${ghostBtn} w-full justify-center`} onClick={() => setCart([])}>Empty bucket</button>
+                  <div className="supplier-restock-bucket-items">
+                    <div className="text-[11px] font-bold text-slate-500">{byId.get(cart[0]!.product_id)?.supplier_name}</div>
+                    <ul className="space-y-2">{cart.map((l) => { const c = byId.get(l.product_id); if (!c) return null; return (
+                      <li key={l.product_id} className="flex items-center gap-2 text-xs">
+                        <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">{<ProductImage product={c} src={c.image_src}/>}</div>
+                        <span className="min-w-0 flex-1 break-words font-semibold leading-tight">{c.name}<div className="text-[10px] text-slate-400">@ {formatNumber(l.unit_price)}</div></span>
+                        <button aria-label="Less" onClick={() => add(c, -1)}><Minus className="w-3.5 h-3.5" /></button>
+                        <CartQuantityInput label={`Bucket quantity ${c.name}`} value={l.quantity} available={c.stock} disabled={readOnly} onChange={(qty) => setQty(c, qty)} />
+                        <button aria-label="More" disabled={l.quantity>=c.stock} onClick={() => add(c, 1)}><Plus className="w-3.5 h-3.5" /></button>
+                        <span className="w-16 text-right font-bold">{formatNumber(l.unit_price * l.quantity)}</span>
+                        <button aria-label="Remove" onClick={() => add(c, -l.quantity)}><Trash2 className="w-3.5 h-3.5 text-slate-400" /></button>
+                      </li>); })}</ul>
+                  </div>
+                  <div className="supplier-restock-bucket-footer">
+                    <div className="flex justify-between border-t pt-2 text-base font-black"><span>Total</span><span>TZS {formatNumber(cartTotal(cart))}</span></div>
+                    {invalidCart&&<p role="alert" className="text-xs text-red-700">Supplier stock changed. Reduce or remove quantities above current availability before ordering.</p>}
+                    <button className={`${primaryBtn} w-full justify-center`} disabled={readOnly||invalidCart} onClick={() => setCheckout('pay')}>Continue — delivery & payment</button>
+                    <button className={`${ghostBtn} w-full justify-center`} disabled={readOnly||invalidCart} onClick={() => setCheckout('quote')}>Request a quote first (no payment yet)</button>
+                    <button className={`${ghostBtn} w-full justify-center`} onClick={() => setCart([])}>Empty bucket</button>
+                  </div>
                 </>)}
             </div>
           </div>
