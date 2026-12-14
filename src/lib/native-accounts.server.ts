@@ -69,7 +69,13 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
    // Signup is unauthenticated until the user verifies their email. Pass the
    // name collected here so the email renderer doesn't attempt a session-bound
    // profile read before the account has a session.
-   if (result) await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token), undefined, { recipientName: fullName });
+   if (result) {
+    try {
+     await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token), undefined, { recipientName: fullName });
+    } catch {
+     throw new NativeAccountError('Your account was saved, but the verification email could not be sent. Submit again to retry delivery.');
+    }
+   }
    return { user: result ? {id:result.id,email} : null, session: null };
   },
   async googleSignUp(input: { subject: string; email: string; fullName: string; registration: unknown; managed: boolean; userId?: string }) {
