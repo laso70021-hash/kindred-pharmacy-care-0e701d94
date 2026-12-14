@@ -120,7 +120,9 @@ export function AuthPage() {
       if (error) throw error;
       if (!data.session) {
         setEmail(account.email);
-        setNotice("Check your email to confirm your address, then sign in. If you registered before, use your original password or choose Forgot password to change it.");
+        setNotice(data.user
+          ? "Verify your email using the link we sent. Your business will then stay on hold for Afyadawa admin review; workspace access starts after approval. Sign in after verifying to follow its status."
+          : "This email already has an Afyadawa account, so no new account or registration was submitted. Sign in, then submit your business registration from My Account. If you already have a pending application, it will remain there for admin review; you do not need to register again.");
         setMode("signin");
       }
     } catch (err) {

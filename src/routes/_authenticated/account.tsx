@@ -230,10 +230,10 @@ function BusinessStatus({
     case "pending":
       message =
         business.billing_choice === "trial"
-          ? `Your registration is with our team. Once approved, your ${TRIAL_DAYS}-day free trial starts.`
+          ? `Your email is verified and your registration is waiting for Afyadawa admin review. You do not need to register again. Once approved, your ${TRIAL_DAYS}-day free trial starts.`
           : pendingPayment
-            ? "Your registration and payment are being checked. You'll be activated once the payment is confirmed."
-            : "Your registration is with our team. Send your yearly payment below so we can approve it.";
+            ? "Your registration and payment are waiting for admin review. You do not need to register again. Access starts after the payment is confirmed and the business is approved."
+            : "Your registration is waiting for admin review. Send your yearly payment below so the team can verify it; you do not need to submit another registration.";
       break;
     case "trial":
       message = `Free trial: ${daysLeft(business.trial_ends_at)} day(s) left (ends ${formatDateDeterministic(business.trial_ends_at || "")}). Pay yearly before it ends to keep your account.`;

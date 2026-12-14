@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         "User",
       ...(row?.phone ? { phone: row.phone } : {}),
       ...(row?.avatar_url ? { avatar_url: row.avatar_url } : {}),
-      system_role: admin ? "super_admin" : roles[0] || "pharmacy_owner",
+      system_role: admin ? "super_admin" : roles[0] || null,
       is_super_admin: admin,
       created_at: row?.created_at || currentUser.created_at,
     };
@@ -219,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if(current?.id===user.id){
             const selected=new URLSearchParams(window.location.search).get('id');
             const membership=next.memberships.find(m=>m.business===selected&&m.active&&m.employment!=='inactive') ?? next.memberships.find(m=>m.active&&m.employment!=='inactive');
-            const updated={...current,is_super_admin:admin,system_role:(admin?'super_admin':next.roles.find(r=>r!=='super_admin') ?? membership?.role ?? 'pharmacist') as UserRole};
+            const updated={...current,is_super_admin:admin,system_role:(admin?'super_admin':next.roles.find(r=>r!=='super_admin') ?? membership?.role ?? null) as UserRole | null};
             setProfile(updated);
             // A blocked offline database must not keep revoked online privileges on screen.
             void clearOfflineIdentity(user.id).then(()=>stopped?undefined:saveOfflineIdentity(user,updated,admin)).catch(()=>{});

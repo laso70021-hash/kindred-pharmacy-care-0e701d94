@@ -46,6 +46,7 @@ import {
   BusinessRegistration,
   SubscriptionPayment,
   RegistrationInput,
+  UserRole,
   Workspace,
   WsBranch,
   WsStaff,
@@ -817,7 +818,7 @@ export class PharmacyService {
             full_name: u.full_name || 'Platform User',
             phone: u.phone || '—',
             avatar_url: u.avatar_url,
-            system_role: (isAdmin ? 'super_admin' : roles[0] || 'pharmacist') as UserProfile['system_role'],
+            system_role: (isAdmin ? 'super_admin' : roles[0] || null) as UserProfile['system_role'],
             business_assignments: [
               ...(businessRows??[]).filter(b=>b.owner_id===u.id).map(b=>({business_id:b.id,business_name:b.name,role:'owner',label:b.business_type==='supplier'?'Supplier Owner':'Business Owner',active:true})),
               ...(membershipRows??[]).filter(m=>m.user_id===u.id && !(businessRows??[]).some(b=>b.id===m.pharmacy_id&&b.owner_id===u.id)).map((m:any)=>({business_id:m.pharmacy_id,business_name:(businessRows??[]).find(b=>b.id===m.pharmacy_id)?.name??'Business unavailable',role:m.role,label:m.pharmacy_access_roles?.name??m.role,active:m.is_active!==false&&m.employment_status!=='inactive'})),
@@ -833,7 +834,7 @@ export class PharmacyService {
     return [];
   }
 
-  static async setUserRole(userId: string, role: UserProfile['system_role']): Promise<void> {
+  static async setUserRole(userId: string, role: UserRole): Promise<void> {
     const { error } = await cloudhike.rpc('admin_set_user_role', { _user_id: userId, _role: role as any });
     if (error) throw new Error(error.message);
     notifyRoleChange();

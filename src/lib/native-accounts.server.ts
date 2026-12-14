@@ -35,6 +35,16 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
   await tx`insert into afyadawa_primary.credentials(user_id,email_lookup,envelope,security_version) values(${id},${lookup(input.email)},${tx.json(envelope(identity))},${identityVersion(identity)})`;
   return identity;
  };
+ const ensureRegistration = async (tx: postgres.TransactionSql, userId: string, registration?: unknown) => {
+  if (!registration || typeof registration !== 'object' || Array.isArray(registration)) return;
+  const [saved] = await tx`select id,status::text status from public.pharmacies where owner_id=${userId} order by created_at desc limit 1 for update`;
+  // A previous attempt may have created an unverified account but failed before
+  // its application was stored. Retrying signup should finish that same account.
+  if (!saved || saved['status'] === 'rejected') {
+   await tx`select set_config('request.jwt.claim.sub',${userId},true)`;
+   await tx`select public.create_registration(${userId},${tx.json(registration as postgres.JSONValue)})`;
+  }
+ };
  const verified = async (tx: postgres.TransactionSql, identity: ContinuityIdentity) => {
   identity.confirmed = true; identity.updatedAt = new Date().toISOString();
   await tx`update auth.users set email_confirmed_at=coalesce(email_confirmed_at,now()),updated_at=now() where id=${identity.id}`;
@@ -60,10 +70,11 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
     if (existing) {
       const identity=open(existing as Parameters<typeof open>[0]);
       if(identity.confirmed||identity.deleted||identity.passwordRequired||identity.mfa)return null;
+      await ensureRegistration(tx, existing['user_id'], input.registration);
       return {id:identity.id,token:await token(tx,identity.id,'verify')};
     }
     const identity = await create(tx,{email,password,fullName,setup:false});
-    if (input.registration) { await tx`select set_config('request.jwt.claim.sub',${identity.id},true)`; await tx`select public.create_registration(${identity.id},${tx.json(input.registration as postgres.JSONValue)})`; }
+    await ensureRegistration(tx, identity.id, input.registration);
     return { id: identity.id, token: await token(tx,identity.id,'verify') };
    });
    // Signup is unauthenticated until the user verifies their email. Pass the

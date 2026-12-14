@@ -184,7 +184,8 @@ export interface UserProfile {
   full_name?: string;
   phone?: string;
   avatar_url?: string;
-  system_role: UserRole;
+  /** Derived only from user_roles; pending accounts have no provider role yet. */
+  system_role: UserRole | null;
   /** Admin display only, derived from businesses/memberships; never stored on profiles. */
   business_assignments?: { business_id: string; business_name: string; role: string; label: string; active: boolean }[];
   is_super_admin: boolean;
