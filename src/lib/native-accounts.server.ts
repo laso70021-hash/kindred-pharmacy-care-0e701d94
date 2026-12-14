@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { identityVersion, openIdentity, sealIdentity, type ContinuityIdentity } from './continuity-identity.server';
 import { NEW_PASSWORD_MIN_LENGTH, NEW_PASSWORD_MAX_LENGTH, newPasswordError } from './password-policy';
 import type { PrimaryActor } from './primary-session.server';
+import { notifyAdminsOfRegistration } from './registration-notice.server';
 export class NativeAccountError extends Error { readonly status = 400; }
 
 export function nativeAccounts(config: { db: postgres.Sql; project: string; identityKey: string; lookupKey: string; origin: string; send: (to: string, subject: string, text: string, key: string, html?: string, options?: { replyTo?: string; recipientName?: string }) => Promise<unknown> }) {
@@ -36,14 +37,16 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
   return identity;
  };
  const ensureRegistration = async (tx: postgres.TransactionSql, userId: string, registration?: unknown) => {
-  if (!registration || typeof registration !== 'object' || Array.isArray(registration)) return;
+  if (!registration || typeof registration !== 'object' || Array.isArray(registration)) return false;
   const [saved] = await tx`select id,status::text status from public.pharmacies where owner_id=${userId} order by created_at desc limit 1 for update`;
   // A previous attempt may have created an unverified account but failed before
   // its application was stored. Retrying signup should finish that same account.
   if (!saved || saved['status'] === 'rejected') {
    await tx`select set_config('request.jwt.claim.sub',${userId},true)`;
    await tx`select public.create_registration(${userId},${tx.json(registration as postgres.JSONValue)})`;
+   return true;
   }
+  return false;
  };
  const verified = async (tx: postgres.TransactionSql, identity: ContinuityIdentity) => {
   identity.confirmed = true; identity.updatedAt = new Date().toISOString();
@@ -70,17 +73,19 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
     if (existing) {
       const identity=open(existing as Parameters<typeof open>[0]);
       if(identity.confirmed||identity.deleted||identity.passwordRequired||identity.mfa)return null;
-      await ensureRegistration(tx, existing['user_id'], input.registration);
-      return {id:identity.id,token:await token(tx,identity.id,'verify')};
+      const submitted = await ensureRegistration(tx, existing['user_id'], input.registration);
+      return {id:identity.id,token:await token(tx,identity.id,'verify'),submitted};
     }
     const identity = await create(tx,{email,password,fullName,setup:false});
-    await ensureRegistration(tx, identity.id, input.registration);
-    return { id: identity.id, token: await token(tx,identity.id,'verify') };
+    const submitted = await ensureRegistration(tx, identity.id, input.registration);
+    return { id: identity.id, token: await token(tx,identity.id,'verify'), submitted };
    });
    // Signup is unauthenticated until the user verifies their email. Pass the
    // name collected here so the email renderer doesn't attempt a session-bound
    // profile read before the account has a session.
    if (result) {
+    // Before the verification send, so a failure there cannot hide the application from admins.
+    if (result.submitted) await notifyAdminsOfRegistration(db, config.send, config.origin, result.id);
     try {
      await config.send(email,'Verify your Afyadawa account',`Verify your email: ${config.origin}/auth#native_verify=${result.token}`,'native-verify:'+digest(result.token), undefined, { recipientName: fullName });
     } catch {
@@ -130,6 +135,7 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
     await verified(tx, identity);
     await tx`insert into afyadawa_primary.auth_audit(user_id,action,result) values(${userId},'google-signup','allowed')`;
    });
+   await notifyAdminsOfRegistration(db, config.send, config.origin, userId);
    return { user: { id: userId, email } };
   },
   async requestReset(rawEmail: string) {

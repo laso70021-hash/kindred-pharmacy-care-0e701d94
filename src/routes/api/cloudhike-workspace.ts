@@ -99,7 +99,16 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
               { headers },
             );
           }
-          return Response.json(await executeCloudQuery(runtime.db, actor, input), { headers });
+          const result = await executeCloudQuery(runtime.db, actor, input);
+          // Registrations sent from My Account do not pass through signup.
+          if (input.kind === "rpc" && input.name === "submit_registration" && !result.error) {
+            const [{ notifyAdminsOfRegistration }, { sendAppEmail }] = await Promise.all([
+              import("@/lib/registration-notice.server"),
+              import("@/lib/cloudhike-email.server"),
+            ]);
+            await notifyAdminsOfRegistration(runtime.db, sendAppEmail, runtime.origin, actor.id);
+          }
+          return Response.json(result, { headers });
         } catch (error) {
           const e = error as { code?: string; status?: number; message?: string; routine?: string; table_name?: string; column_name?: string; constraint_name?: string };
           const reference = requestId || crypto.randomUUID();
