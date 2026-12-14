@@ -29,7 +29,8 @@ export function createCloudhikeGoogle(config: {
   const endpoint = (path: string) => config.url.replace(/\/$/, "") + path;
   return {
     async start(purpose: "signin" | "signup" = "signin") {
-      const state = (purpose === "signup" ? "s" : "i") + randomBytes(32).toString("base64url").slice(1);
+      const state =
+        (purpose === "signup" ? "s" : "i") + randomBytes(32).toString("base64url").slice(1);
       const binding = randomBytes(32).toString("base64url");
       await config.db`INSERT INTO afyadawa_primary.oauth_requests(state_hash,binding_hash,nonce,verifier,expires_at)
         VALUES(${sessionHash(state)},${sessionHash(binding)},'cloudhike-google',${randomBytes(32).toString("base64url")},clock_timestamp()+interval '10 minutes')`;
@@ -79,7 +80,9 @@ export function createCloudhikeGoogle(config: {
       if (
         !user ||
         typeof user.id !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user.id) ||
+        // CloudHike user IDs reference auth.account."userId" (opaque text).
+        !/^\S{1,256}$/.test(user.id) ||
+        user.id.includes("\0") ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         user.emailVerified !== true ||
         !session ||
@@ -91,9 +94,14 @@ export function createCloudhikeGoogle(config: {
       const identities =
         await config.db`SELECT "accountId" subject FROM auth.account WHERE "userId"=${user.id} AND "providerId"='google'`;
       const subject = identities[0]?.["subject"];
-      if (identities.length !== 1 || typeof subject !== "string" || !subject)
+      if (
+        identities.length !== 1 ||
+        typeof subject !== "string" ||
+        !subject.trim() ||
+        subject.length > 256
+      )
         throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED");
-      return { subject, userId: user.id, email };
+      return { subject, email };
     },
   };
 }

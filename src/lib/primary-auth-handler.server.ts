@@ -238,7 +238,11 @@ export async function handlePrimaryAuth(request: Request) {
       if (state.startsWith("s")) {
         if (!registration || typeof registration !== "object" || Array.isArray(registration))
           throw new CloudhikeAuthError(400, "INVALID_GOOGLE_REGISTRATION");
-        await runtime.accounts.googleSignUp({ ...identity, fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""), registration, managed: true });
+        await runtime.accounts.googleSignUp({
+          ...identity,
+          fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""),
+          registration,
+        });
       }
       const result = await runtime.sessions.google(identity.subject);
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
@@ -272,7 +276,11 @@ export async function handlePrimaryAuth(request: Request) {
       let identity: { subject: string; email: string };
       try { identity = JSON.parse(String(handoff["verifier"])) as typeof identity; }
       catch { throw new CloudhikeAuthError(401, "GOOGLE_IDENTITY_REJECTED"); }
-      await runtime.accounts.googleSignUp({ ...identity, fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""), registration, managed: false });
+      await runtime.accounts.googleSignUp({
+        ...identity,
+        fullName: String((registration as Record<string, unknown>)["owner_name"] ?? ""),
+        registration,
+      });
       const result = await runtime.sessions.google(identity.subject);
       headers.append("Set-Cookie", cookie(SESSION, result.token, request, 12 * 3600));
       headers.append("Set-Cookie", cookie(OAUTH, "", request, 0));

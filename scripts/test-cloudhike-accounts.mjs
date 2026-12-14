@@ -54,7 +54,9 @@ try {
       identityKey: process.env.CLOUDHIKE_PRIMARY_IDENTITY_KEY,
       lookupKey: process.env.CLOUDHIKE_PRIMARY_LOOKUP_KEY,
       origin: "http://127.0.0.1:8080",
-      send: async (...args) => messages.push(args),
+      send: async (...args) => {
+        if (!args[3].startsWith("registration-notice:")) messages.push(args);
+      },
     });
     const email = "native-rollback-test@example.invalid",
       password = "Test-private-pass-2026!";
@@ -145,6 +147,32 @@ try {
     await sessions.logout(login.token, login.csrf);
     await assert.rejects(sessions.authenticate(login.token));
     checks++;
+    const googleAccount = {
+      subject: "rollback-" + randomUUID(),
+      email: "google-" + randomUUID() + "@example.invalid",
+      fullName: "Google rollback",
+      registration: {
+        business_name: "Google rollback business",
+        business_type: "pharmacy",
+        plan_slug: plan.slug,
+        billing_choice: "trial",
+      },
+    };
+    const registered = await accounts.googleSignUp(googleAccount);
+    const googleLogin = await sessions.google(googleAccount.subject);
+    assert.equal(googleLogin.user.id, registered.user.id);
+    assert.equal((await sessions.authenticate(googleLogin.token)).method, "google");
+    const [pending] =
+      await tx`select status from public.pharmacies where owner_id=${registered.user.id}`;
+    assert.equal(pending.status, "pending");
+    const otherSubject = "rollback-" + randomUUID();
+    await assert.rejects(
+      accounts.googleSignUp({ ...googleAccount, subject: otherSubject }),
+      /already has/,
+    );
+    await assert.rejects(sessions.google(otherSubject), { code: "GOOGLE_ACCOUNT_NOT_MIGRATED" });
+    await sessions.logout(googleLogin.token, googleLogin.csrf);
+    checks += 5;
     if (production && process.argv.includes("--http")) {
       const origin = "https://kindred-pharmacy-care-0e701d94.vercel.app";
       Object.assign(process.env, {
@@ -211,9 +239,10 @@ try {
       const provider = parseEnv(await readFile(".env.cloudhike.production.source", "utf8"));
       process.env.CLOUDHIKE_AUTH_URL = provider.AUTH_URL;
       process.env.CLOUDHIKE_AUTH_PUBLISHABLE_KEY = provider.AUTH_PUBLISHABLE_KEY;
-      const providerUser = randomUUID(),
+      const providerUser = randomUUID().replaceAll("-", ""),
+        providerEmail = "google-" + randomUUID() + "@example.invalid",
         subject = "rollback-google-" + randomUUID();
-      await tx`insert into auth."user"(id,name,email,"emailVerified","createdAt","updatedAt") values(${providerUser},'Rollback Google',${"google-" + randomUUID() + "@example.invalid"},true,clock_timestamp(),clock_timestamp())`;
+      await tx`insert into auth."user"(id,name,email,"emailVerified","createdAt","updatedAt") values(${providerUser},'Rollback Google',${providerEmail},true,clock_timestamp(),clock_timestamp())`;
       await tx`insert into auth.account(id,"accountId","providerId","userId","createdAt","updatedAt") values(${randomUUID()},${subject},'google',${providerUser},clock_timestamp(),clock_timestamp())`;
       await tx`insert into afyadawa_primary.google_identities(subject,user_id) values(${subject},${identity.id})`;
       const flow = await post({ action: "google" });
@@ -231,7 +260,7 @@ try {
         globalThis.fetch = async (url) => {
           assert.equal(String(url), provider.AUTH_URL.replace(/\/$/, "") + "/get-session");
           return Response.json({
-            user: { id: providerUser, emailVerified: true },
+            user: { id: providerUser, email: providerEmail, emailVerified: true },
             session: {
               userId: providerUser,
               expiresAt: new Date(Date.now() + 60000).toISOString(),

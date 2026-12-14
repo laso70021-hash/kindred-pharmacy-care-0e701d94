@@ -94,32 +94,25 @@ export function nativeAccounts(config: { db: postgres.Sql; project: string; iden
    }
    return { user: result ? {id:result.id,email} : null, session: null };
   },
-  async googleSignUp(input: { subject: string; email: string; fullName: string; registration: unknown; managed: boolean; userId?: string }) {
+  async googleSignUp(input: { subject: string; email: string; fullName: string; registration: unknown }) {
    const email = emailSchema.parse(input.email),
     subject = z.string().min(1).max(256).parse(input.subject),
     fullName = z.string().trim().min(1).max(120).parse(input.fullName),
     registration = z.record(z.string(), z.unknown()).parse(input.registration);
-   const userId = input.managed
-    ? z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i).parse(input.userId)
-    : randomUUID();
+   // Both Google flows link the verified subject to a new native UUID.
+   const userId = randomUUID();
    await limit(email, 'google-signup');
    await limit('deployment', 'google-signup-total', 100);
    await db.begin(async tx => {
     await claim(tx);
     await tx`select pg_advisory_xact_lock(hashtextextended(${lookup(email)},0))`;
     const [linked] = await tx`select user_id from afyadawa_primary.google_identities where subject=${subject} for update`;
-    const [existingId] = await tx`select user_id from afyadawa_primary.credentials where user_id=${userId} for update`;
     const [existingEmail] = await tx`select user_id from afyadawa_primary.credentials where email_lookup=${lookup(email)} for update`;
-    if (linked || existingId || existingEmail)
+    if (linked || existingEmail)
       throw new NativeAccountError('This Google account or email already has an Afyadawa account. Sign in with that account or use Forgot password; accounts are never joined by matching email alone.');
-    if (input.managed) {
-      const [providerUser] = await tx`select id from auth.users where id=${userId} and lower(email)=${email} and email_confirmed_at is not null`;
-      if (!providerUser) throw new NativeAccountError('Google could not verify this account. Please try again.');
-    } else {
-      const [providerUser] = await tx`select id from auth.users where lower(email)=${email} for update`;
-      if (providerUser) throw new NativeAccountError('This email already has an account. Sign in with that account or use Forgot password.');
-      await tx`insert into auth.users(id,email,email_confirmed_at,created_at,updated_at) values(${userId},${email},now(),now(),now())`;
-    }
+    const [existingUser] = await tx`select id from auth.users where lower(email)=${email} for update`;
+    if (existingUser) throw new NativeAccountError('This email already has an account. Sign in with that account or use Forgot password.');
+    await tx`insert into auth.users(id,email,email_confirmed_at,created_at,updated_at) values(${userId},${email},now(),now(),now())`;
     const identity: ContinuityIdentity = {
       id: userId, email, passwordHash: await hash(randomBytes(32).toString('base64url'), 12),
       confirmed: true, bannedUntil: null, deleted: false, anonymous: false, sso: true,

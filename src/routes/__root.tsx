@@ -88,6 +88,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "description", content: "AI-powered pharmacy management for pharmacies, chains and suppliers." },
       { name: "author", content: "Afyadawa" },
       {name:"theme-color",content:"#0f172a"},
+      { name: "mobile-web-app-capable", content: "yes" },
       {name:"apple-mobile-web-app-capable",content:"yes"},
       {name:"apple-mobile-web-app-title",content:"AfyaDawa"},
       { property: "og:title", content: "Afyadawa" },

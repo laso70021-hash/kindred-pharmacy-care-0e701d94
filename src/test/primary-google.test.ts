@@ -27,7 +27,7 @@ describe("Google identity verification", () => {
   it("returns the signed provider subject, never an email-based identity", async () => {
     expect(
       await verifyGoogleIdentity(await token(), "configured-client", "flow-nonce", keys),
-    ).toEqual({ subject: "google-subject" });
+    ).toEqual({ subject: "google-subject", email: "same-email@example.test" });
   });
   it("rejects another OAuth client's token", async () => {
     await expect(

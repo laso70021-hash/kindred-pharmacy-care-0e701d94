@@ -1,8 +1,11 @@
 import { expect, it, vi } from "vitest";
 import type postgres from "postgres";
 import { createCloudhikeGoogle } from "@/lib/cloudhike-google.server";
+const providerId = "abc123XY".repeat(4);
 function fixture(
   options: {
+    id?: string;
+    sessionUserId?: string;
     flow?: boolean;
     subject?: string | null;
     verified?: boolean;
@@ -11,7 +14,7 @@ function fixture(
   } = {},
 ) {
   let consumed = false;
-  const query = vi.fn(async (parts: TemplateStringsArray) => {
+  const query = vi.fn(async (parts: TemplateStringsArray, ..._values: unknown[]) => {
     const sql = parts.join("?");
     if (sql.startsWith("INSERT")) return [];
     if (sql.startsWith("UPDATE")) {
@@ -27,12 +30,12 @@ function fixture(
     Response.json(
       {
         user: {
-          id: "provider-user",
-          email: "same@example.invalid",
+          id: options.id ?? providerId,
+          email: "Same@example.invalid",
           emailVerified: options.verified !== false,
         },
         session: {
-          userId: "provider-user",
+          userId: options.sessionUserId ?? options.id ?? providerId,
           expiresAt: new Date(Date.now() + (options.expired ? -60000 : 60000)).toISOString(),
         },
       },
@@ -48,7 +51,7 @@ function fixture(
   });
   return { google, query, transport };
 }
-const state = "s".repeat(43),
+const state = "i".repeat(43),
   binding = "b".repeat(43),
   token = "t".repeat(32);
 it("uses CloudHike's configured provider with a separate private application binding", async () => {
@@ -67,6 +70,7 @@ it("verifies the provider session and subject without matching email and rejects
   const { google, query, transport } = fixture();
   expect(await google.complete(state, binding, token)).toEqual({
     subject: "verified-google-subject",
+    email: "same@example.invalid",
   });
   expect(transport.mock.calls[0]).toMatchObject([
     "https://auth.example.invalid/get-session",
@@ -77,6 +81,7 @@ it("verifies the provider session and subject without matching email and rejects
   ]);
   expect(query.mock.calls.at(-1)?.[0].join("?")).toContain("\"providerId\"='google'");
   expect(query.mock.calls.at(-1)?.[0].join("?")).not.toContain("email");
+  expect(query.mock.calls.at(-1)?.slice(1)).toEqual([providerId]);
   await expect(google.complete(state, binding, token)).rejects.toMatchObject({
     code: "GOOGLE_STATE_REJECTED",
   });
@@ -92,14 +97,20 @@ it("rejects missing, expired, consumed or unbound state before contacting CloudH
   });
   expect(transport).not.toHaveBeenCalled();
 });
-it.each([{ verified: false }, { expired: true }, { status: 401 }, { subject: null }])(
-  "rejects invalid sessions and missing provider subjects: %j",
-  async (options) => {
-    await expect(fixture(options).google.complete(state, binding, token)).rejects.toMatchObject({
-      code: "GOOGLE_IDENTITY_REJECTED",
-    });
-  },
-);
+it.each([
+  { verified: false },
+  { expired: true },
+  { status: 401 },
+  { subject: null },
+  { id: "" },
+  { id: " " },
+  { id: "x".repeat(257) },
+  { sessionUserId: "another-user" },
+])("rejects invalid sessions and missing provider subjects: %j", async (options) => {
+  await expect(fixture(options).google.complete(state, binding, token)).rejects.toMatchObject({
+    code: "GOOGLE_IDENTITY_REJECTED",
+  });
+});
 it.each([
   { status: 503, code: "GOOGLE_UNAVAILABLE", expected: 503 },
   { status: 429, code: "GOOGLE_RATE_LIMITED", expected: 429 },

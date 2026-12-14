@@ -110,14 +110,18 @@ it('does not replay a password submission when the backend reports a transient f
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 it("exchanges a managed Google callback once and clears the provider token before the request", async () => {
-  history.replaceState(null, "", "/auth?native_google=flow-state#token=provider-secret");
+  history.replaceState(
+    null,
+    "",
+    "/auth?native_google=flow-state#token=provider-secret.sig%2B%2F%3D",
+  );
   const fetch = vi.fn(async (_input: RequestInfo | URL, options?: RequestInit) => {
     expect(location.hash).toBe("");
     expect(location.search).toBe("");
     expect(JSON.parse(String(options?.body))).toEqual({
       action: "cloudhike_google",
       state: "flow-state",
-      token: "provider-secret",
+      token: "provider-secret.sig+/=",
     });
     return Response.json({
       user: { id: "existing-user", email: "owner@example.invalid" },
