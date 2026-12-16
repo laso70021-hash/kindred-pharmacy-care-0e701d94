@@ -3,6 +3,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { canonicalWebsiteRequest } from "./lib/website-request.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -50,6 +51,9 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const canonical = canonicalWebsiteRequest(request);
+    if (canonical instanceof Response) return canonical;
+    request = canonical;
     return observeRequest(request, async () => {
     try {
       const handler = await getServerEntry();
