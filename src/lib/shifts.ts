@@ -1,4 +1,11 @@
+export interface ClosingExtension {
+  id: string;
+  receipts: string[];
+  deadline: string;
+  approved: boolean;
+}
 export interface Shift {
+  closing_extension?: ClosingExtension;
   id: string; pharmacy_id: string; branch_id: string | null; user_id: string; status: 'active' | 'on_break' | 'ended' | 'transferred';
   started_at: string; ended_at: string | null; scheduled_minutes: number; extended_minutes: number; break_seconds: number;
   break_started_at: string | null; handover_to: string | null; handover_from_shift: string | null; accepted_at: string | null; note: string | null;

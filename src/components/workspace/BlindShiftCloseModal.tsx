@@ -1,5 +1,5 @@
 import { useOffline } from "@/components/pwa/OfflineProvider";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -8,7 +8,7 @@ import { ShiftService } from "@/lib/shift-service";
 import { declarationAmount } from "@/lib/blind-reconciliation";
 import { Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 import { pendingShiftSales } from "@/lib/shift-pending-sales";
-import { canCorrectOperation, saleSyncMessage } from "@/lib/offline-review";
+import { canCorrectOperation, saleSyncMessage, shiftTimeExceeded } from "@/lib/offline-review";
 import { offlineOperations, type OfflineOperation } from "@/lib/offline-store";
 import { useOnline } from "@/hooks/useOnline";
 import { OfflineCorrectionDialog } from "@/components/pwa/OfflineCorrectionDialog";
@@ -43,17 +43,54 @@ export function BlindShiftCloseModal({
     [handover, setHandover] = useState("");
   const [request] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
-  const syncSales = async (id?: string) => {
-    if (syncing || busy || !online) return;
-    setSyncing(true);
+  const syncSales = useCallback(
+    async (id?: string, approvedIds?: string[]) => {
+      if (syncing || busy || !online) return;
+      setSyncing(true);
+      try {
+        if (id) await offline.retry(id);
+        else await offline.sync(approvedIds ?? pendingSales.map((sale) => sale.id));
+        setCheckedOperations(await offlineOperations(userId));
+      } catch (error) {
+        toast.error(errorText(error));
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [busy, offline, online, pendingSales, syncing, userId],
+  );
+  const expiredIds = pendingSales
+    .filter((sale) => sale.status === "review" && shiftTimeExceeded(sale.error))
+    .map((sale) => sale.id);
+  const [requested, setRequested] = useState<Shift["closing_extension"]>();
+  const extension =
+    requested && shift.closing_extension?.id !== requested.id ? requested : shift.closing_extension;
+  const listed = expiredIds.filter((id) => extension?.receipts.includes(id));
+  const tried = useRef("");
+  useEffect(() => {
+    if (
+      !extension?.approved ||
+      !listed.length ||
+      busy ||
+      syncing ||
+      !online ||
+      tried.current === extension.id
+    )
+      return;
+    tried.current = extension.id;
+    void syncSales(undefined, listed);
+  }, [busy, extension, listed, online, syncSales, syncing]);
+  const requestClosingTime = async () => {
+    if (!online || busy || syncing || !expiredIds.length) return;
+    setBusy(true);
     try {
-      if (id) await offline.retry(id);
-      else await offline.sync(pendingSales.map((sale) => sale.id));
-      setCheckedOperations(await offlineOperations(userId));
+      const result = await ShiftService.requestClosingTime(shift.id, expiredIds);
+      setRequested(result);
+      await qc.invalidateQueries({ queryKey: ["shift", ws.id] });
     } catch (error) {
       toast.error(errorText(error));
     } finally {
-      setSyncing(false);
+      setBusy(false);
     }
   };
   const staff = useQuery({
@@ -170,16 +207,45 @@ export function BlindShiftCloseModal({
                         </button>
                       </div>
                     )}
-                    {operation.error && operation.status !== "syncing" && (
-                      <p role="status" className="w-full text-xs text-rose-800 break-words">
-                        {saleSyncMessage(operation)}
-                      </p>
-                    )}
+                    {operation.error &&
+                      operation.status !== "syncing" &&
+                      !(extension?.approved && listed.includes(operation.id)) && (
+                        <p role="status" className="w-full text-xs text-rose-800 break-words">
+                          {saleSyncMessage(operation)}
+                        </p>
+                      )}
                   </li>
                 ))}
               </ul>
+              {expiredIds.length > 0 && (
+                <div className="space-y-2 rounded-lg border border-amber-200 bg-white p-3 text-xs">
+                  {listed.length !== expiredIds.length ? (
+                    <>
+                      <p>
+                        Ask your manager to approve these saved receipts in Shifts. The system
+                        calculates the extra time when you end the shift.
+                      </p>
+                      <button
+                        type="button"
+                        className={primaryBtn}
+                        disabled={!online || busy || syncing}
+                        onClick={() => void requestClosingTime()}
+                      >
+                        Request closing extension
+                      </button>
+                    </>
+                  ) : (
+                    <p role="status">
+                      {extension?.approved
+                        ? "Closing extension approved. Retry sync if the receipt is still pending."
+                        : "Waiting for manager approval. Keep this screen open to sync automatically."}
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="text-xs text-amber-900">
-                Retry the saved receipt on this device. Do not enter the sale again or clear site data.
+                Retry the saved receipt on this device. Do not enter the sale again or clear site
+                data.
               </p>
               {offline.error && (
                 <p className="text-xs text-rose-700" role="status">

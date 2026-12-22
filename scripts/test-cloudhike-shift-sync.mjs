@@ -1,5 +1,6 @@
 // node --env-file=.env.local --import tsx scripts/test-cloudhike-shift-sync.mjs
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { executeCloudQuery } from "../src/lib/cloudhike-query.server.ts";
 
@@ -13,23 +14,40 @@ try {
       await tx`SELECT runtime_environment FROM afyadawa_primary.workspace_state WHERE singleton`;
     assert.equal(env?.runtime_environment, "development");
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
-    const [p] = await tx`SELECT p.pharmacy_id, h.owner_id, b.branch_id, p.id, p.selling_price
+    if (process.argv.includes("--rehearse")) {
+      await tx.unsafe(
+        await readFile("cloudhike/migrations/0150_receipt_shift_close_extension.sql", "utf8"),
+      );
+    }
+    const [p] =
+      await tx`SELECT p.pharmacy_id, h.owner_id, b.branch_id, p.id, p.selling_price, m.user_id AS cashier
       FROM public.products p JOIN public.pharmacies h ON h.id=p.pharmacy_id
       JOIN public.inventory_batches b ON b.product_id=p.id
+      JOIN public.pharmacy_memberships m ON m.pharmacy_id=h.id AND m.is_active
+      JOIN public.pharmacy_access_roles r ON r.id=m.access_role_id
       WHERE h.business_type='pharmacy' AND public.pharmacy_is_current(h.id)
+        AND 'sales.create'=ANY(r.permissions) AND 'shifts.view'=ANY(r.permissions)
+        AND NOT ('shifts.manage'=ANY(r.permissions))
+        AND CASE WHEN cardinality(m.branch_ids)>0 THEN b.branch_id=ANY(m.branch_ids)
+           ELSE m.branch_id IS NULL OR b.branch_id=m.branch_id END
         AND p.is_active AND p.selling_price>0 AND b.quantity>1
-        AND b.expiry_date>=current_date AND b.quality_status='released' ORDER BY b.id LIMIT 1`;
+        AND b.expiry_date>=current_date AND b.quality_status='released'
+        ORDER BY (m.role='cashier') DESC, b.id LIMIT 1`;
     assert.ok(p, "Need a stocked development pharmacy");
     const actor = {
-      id: p.owner_id,
+      id: p.cashier,
       email: "test@example.invalid",
       version: "1",
       method: "password",
     };
-    await tx`SELECT set_config('request.jwt.claim.sub',${actor.id},true),set_config('request.jwt.claim.role','authenticated',true)`;
+    const manager = { ...actor, id: p.owner_id };
+    const asActor = (user) =>
+      tx`SELECT set_config('request.jwt.claim.sub',${user.id},true),set_config('request.jwt.claim.role','authenticated',true)`;
+    await asActor(actor);
     const [policy] = await tx`SELECT coalesce((afyadawa_private.operation_policy(
       ${p.pharmacy_id},${actor.id},${p.branch_id})->>'maximum_hours')::int,24) AS hours`;
-    let [shift] = await tx`UPDATE public.employee_shifts SET started_at=now()-make_interval(hours=>${policy.hours},mins=>5),
+    let [shift] =
+      await tx`UPDATE public.employee_shifts SET started_at=now()-make_interval(hours=>${policy.hours},mins=>5),
       extended_minutes=0,status='active',branch_id=${p.branch_id}
       WHERE pharmacy_id=${p.pharmacy_id} AND user_id=${actor.id} AND ended_at IS NULL RETURNING id`;
     if (!shift)
@@ -68,10 +86,56 @@ try {
         offline: { userId, shiftId },
       });
     await assert.rejects(send(shift.id, crypto.randomUUID()), /Sign-in could not be verified/);
-    await assert.rejects(send(), /Maximum shift duration reached/);
+    await assert.rejects(send(), /tell manager to extend time/);
     assert.equal(await stock(), before);
     await tx`SET LOCAL afyadawa.rpc_definer='off'`;
-    await tx`SELECT public.approve_shift_extension(${shift.id},30,'Rollback test for delayed receipt')`;
+    const extend = async (request = null, user = actor, target = shift.id) =>
+      (
+        await executeCloudQuery(scoped, user, {
+          kind: "rpc",
+          name: "resolve_shift_close_extension",
+          requestId: crypto.randomUUID(),
+          args: {
+            _shift: target,
+            _receipts: request ? null : [args._id],
+            _request: request,
+            _note: request ? "Verify saved receipt" : null,
+          },
+        })
+      ).data;
+    const stranger = { ...actor, id: crypto.randomUUID() };
+    await assert.rejects(extend(null, stranger));
+    await assert.rejects(extend(null, actor, crypto.randomUUID()));
+    const request = await extend();
+    assert.equal(request.approved, false);
+    assert.deepEqual(request.receipts, [args._id]);
+    assert.deepEqual(await extend(), request);
+    await assert.rejects(send(), /tell manager to extend time/);
+    await assert.rejects(extend(request.id, stranger));
+    await assert.rejects(extend(request.id), /Access denied/);
+    await assert.rejects(extend(crypto.randomUUID(), manager), /request changed/);
+    const snapshot = async () =>
+      (await tx`SELECT public.shift_snapshot(${p.pharmacy_id},${p.branch_id}) AS state`)[0].state;
+    const pending = await snapshot();
+    assert.equal(pending.mine.closing_extension.id, request.id);
+    await asActor(manager);
+    const team = await snapshot();
+    assert.equal(team.shifts.find((s) => s.id === shift.id).closing_extension.approved, false);
+    assert.equal((await extend(request.id, manager)).approved, true);
+    assert.equal((await extend(request.id, manager)).approved, true);
+    await asActor(actor);
+    assert.equal((await snapshot()).mine.closing_extension.approved, true);
+    await assert.rejects(
+      tx.savepoint(
+        (t) => t`SELECT public.submit_blind_shift_close(${shift.id},0,0,0,0,
+      'Premature close',${crypto.randomUUID()})`,
+      ),
+      /Sync the approved receipts/,
+    );
+    const original = args._id;
+    args._id = crypto.randomUUID();
+    await assert.rejects(send(), /tell manager to extend time/);
+    args._id = original;
     await assert.rejects(send(crypto.randomUUID()), /original shift is no longer active/);
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
     assert.equal(await stock(), before);
@@ -79,14 +143,28 @@ try {
     assert.ok(saved.data.id);
     assert.equal(saved.data.kind, "sale");
     assert.equal(Date.parse(saved.data.captured_at), Date.parse(args._captured_at));
-    await tx`SELECT public.submit_blind_shift_close(${shift.id},${p.selling_price},0,0,0,
-      'Rollback receipt sync test',${crypto.randomUUID()})`;
+    const closeId = crypto.randomUUID();
+    const close =
+      () => tx`SELECT public.submit_blind_shift_close(${shift.id},${p.selling_price},0,0,0,
+      'Rollback receipt sync test',${closeId})`;
+    await close();
+    await close();
     const [current] = await tx`SELECT public.my_open_shift() AS active`;
-    assert.equal(current.active,null);
+    assert.equal(current.active, null);
     const replay = await send();
     assert.deepEqual(replay.data, saved.data);
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
     assert.equal(await stock(), before - 1);
+    const [timing] = await tx`SELECT extended_minutes,
+      ceil(extract(epoch FROM ended_at-started_at)/60)::int - ${policy.hours}::int*60 AS expected
+      FROM public.employee_shifts WHERE id=${shift.id}`;
+    assert.equal(timing.extended_minutes, timing.expected);
+    const events = await tx`SELECT action FROM public.shift_events WHERE shift_id=${shift.id}
+      AND action LIKE 'close_extension_%' ORDER BY created_at`;
+    assert.deepEqual(
+      events.map((e) => e.action),
+      ["close_extension_requested", "close_extension_authorized", "close_extension_used"],
+    );
     const [row] =
       await tx`SELECT count(*) AS n FROM public.sales s JOIN public.sale_payments sp ON sp.sale_id=s.id
       WHERE s.id=${saved.data.id} AND s.shift_id=${shift.id} AND s.cashier_id=${actor.id}
@@ -96,7 +174,12 @@ try {
   });
 } catch (error) {
   if (error !== rollback) {
-    console.error(error.code, error.message);
+    console.error(
+      error.code,
+      error.message,
+      error.where?.slice(0, 350),
+      error.stack?.split("\n")[1],
+    );
     process.exitCode = 1;
   } else
     console.log(

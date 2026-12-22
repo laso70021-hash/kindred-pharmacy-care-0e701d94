@@ -30,6 +30,7 @@ export function ShiftTeamPanel({
   const [condition, setCondition] = useState("all");
   const [review, setReview] = useState<ManagedShift | null>(null);
   const [extension, setExtension] = useState<ManagedShift | null>(null);
+  const [throughClose, setThroughClose] = useState(false);
   const [minutes, setMinutes] = useState(30);
   const [reason, setReason] = useState("");
   const [end, setEnd] = useState("");
@@ -65,8 +66,16 @@ export function ShiftTeamPanel({
         } catch {
           toast.warning("Shift closed; email remains queued.");
         }
+      } else if (extension && throughClose && extension.closing_extension) {
+        await ShiftService.approveClosingTime(extension.id, extension.closing_extension.id, reason);
       } else if (extension) await ShiftService.extension(extension.id, minutes, reason, true);
-      toast.success(review ? "Verified closure saved with audit history" : "Extension approved");
+      toast.success(
+        review
+          ? "Verified closure saved with audit history"
+          : throughClose
+            ? "Closing extension approved. The cashier can sync the saved receipts."
+            : "Extension approved",
+      );
       setReview(null);
       setExtension(null);
       setReason("");
@@ -206,6 +215,25 @@ export function ShiftTeamPanel({
                         supporting evidence, not proof of worked hours.
                       </p>
                       <div className="flex flex-wrap gap-2">
+                        {snapshot.can_manage &&
+                          s.closing_extension &&
+                          (s.closing_extension.approved ? (
+                            <p className="w-full font-semibold text-emerald-800">
+                              Closing extension approved
+                            </p>
+                          ) : (
+                            <button
+                              type="button"
+                              className={primaryBtn}
+                              onClick={() => {
+                                setExtension(s);
+                                setThroughClose(true);
+                                setReason("Reconcile pending receipts at shift close");
+                              }}
+                            >
+                              Approve closing extension
+                            </button>
+                          ))}
                         <button className={ghostBtn} onClick={() => onReport(s.id)}>
                           Report
                         </button>
@@ -214,6 +242,7 @@ export function ShiftTeamPanel({
                             className={ghostBtn}
                             onClick={() => {
                               setExtension(s);
+                              setThroughClose(false);
                               setReason("");
                             }}
                           >
@@ -243,7 +272,11 @@ export function ShiftTeamPanel({
       {(review || extension) && (
         <Modal
           title={
-            review ? "Owner review — verified administrative closure" : "Approve shift extension"
+            review
+              ? "Owner review — verified administrative closure"
+              : throughClose
+                ? "Approve closing extension"
+                : "Approve shift extension"
           }
           onClose={() => {
             setReview(null);
@@ -290,7 +323,25 @@ export function ShiftTeamPanel({
                 </p>
               </>
             )}
-            {extension && (
+            {extension && throughClose && extension.closing_extension && (
+              <div className="space-y-2 text-sm">
+                <strong>
+                  {extension.employee_name || extension.user_id} · {extension.branch_name}
+                </strong>
+                <p>
+                  Time limit reached at {date(extension.closing_extension.deadline, timezone)} (
+                  {timezone}).
+                </p>
+                <p>
+                  Extra time will cover the gap through the cashier’s actual shift end. Only these
+                  saved receipts can sync. New sales stay blocked.
+                </p>
+                <p className="break-words font-mono">
+                  {extension.closing_extension.receipts.map((id) => id.slice(0, 8)).join(", ")}
+                </p>
+              </div>
+            )}
+            {extension && !throughClose && (
               <Field label="Approved extra minutes">
                 <input
                   type="number"
@@ -317,11 +368,22 @@ export function ShiftTeamPanel({
                 busy ||
                 !reason.trim() ||
                 Boolean(review && !end) ||
-                Boolean(extension && (!Number.isInteger(minutes) || minutes < 1 || minutes > 720))
+                Boolean(
+                  extension &&
+                  (throughClose
+                    ? !extension.closing_extension || reason.length > 500
+                    : !Number.isInteger(minutes) || minutes < 1 || minutes > 720),
+                )
               }
               onClick={() => void submit()}
             >
-              {busy ? "Saving…" : review ? "Save verified closure" : "Approve extension"}
+              {busy
+                ? "Saving…"
+                : review
+                  ? "Save verified closure"
+                  : throughClose
+                    ? "Extend to shift end"
+                    : "Approve extension"}
             </button>
           </div>
         </Modal>

@@ -14,10 +14,13 @@ export function canCorrectOperation(operation: OfflineOperation) {
   );
 }
 
+export const shiftTimeMessage = "tell manager to extend time";
+export const shiftTimeExceeded = (message?: string) =>
+  /maximum shift duration reached|tell manager to extend time/i.test(message ?? "");
+
 export function saleSyncMessage(operation: OfflineOperation) {
   const message = operation.error ?? "";
-  if (/maximum shift duration reached/i.test(message))
-    return "Maximum shift duration reached. In Shifts, select Extend shift. After a manager approves enough time, retry this receipt.";
+  if (shiftTimeExceeded(message)) return shiftTimeMessage;
   if (/previous-day shift|start your assigned shift|active assigned shift required/i.test(message))
     return "The original shift is unavailable for sales. Ask a manager to check this shift before retrying.";
   if (/identity mismatch/i.test(message))

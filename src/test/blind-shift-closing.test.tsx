@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const mocks = vi.hoisted(() => ({
   close: vi.fn(),
+  requestClosingTime: vi.fn(),
   summary: vi.fn(),
   activity: vi.fn(),
   operations: [] as import("@/lib/offline-store").OfflineOperation[],
@@ -12,7 +13,12 @@ const mocks = vi.hoisted(() => ({
   correct: vi.fn(),
 }));
 vi.mock("@/lib/shift-service", () => ({
-  ShiftService: { blindClose: mocks.close, summary: mocks.summary, activity: mocks.activity },
+  ShiftService: {
+    blindClose: mocks.close,
+    summary: mocks.summary,
+    activity: mocks.activity,
+    requestClosingTime: mocks.requestClosingTime,
+  },
 }));
 vi.mock("@/lib/pharmacy-service", () => ({ WorkspaceService: { getStaff: async () => [] } }));
 vi.mock("@/components/pwa/OfflineProvider", () => ({
@@ -31,7 +37,7 @@ import { BlindShiftCloseModal } from "@/components/workspace/BlindShiftCloseModa
 import { declarationAmount } from "@/lib/blind-reconciliation";
 import type { Workspace } from "@/lib/pharmacy-types";
 import type { Shift } from "@/lib/shifts";
-const mount = () =>
+const mount = (closingExtension?: Shift["closing_extension"]) =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -46,6 +52,7 @@ const mount = () =>
             branch_id: "b",
             started_at: "2026-12-01T05:00:00Z",
             ended_at: null,
+            closing_extension: closingExtension,
           } as Shift
         }
         mode="end"
@@ -162,7 +169,16 @@ it("shows the shift rejection and retries just this shift before allowing closur
   const unrelated = sale({ id: "other", shiftId: "other-shift", status: "review" });
   mocks.operations = [blocked, unrelated];
   mount();
-  expect(screen.getByText(/Maximum shift duration reached/)).toHaveTextContent("Extend shift");
+  expect(screen.getByText("tell manager to extend time")).toBeInTheDocument();
+  mocks.requestClosingTime.mockResolvedValueOnce({
+    id: "request",
+    receipts: [blocked.id],
+    approved: false,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Request closing extension" }));
+  await screen.findByText(/Waiting for manager approval/);
+  expect(mocks.requestClosingTime).toHaveBeenCalledWith("s", [blocked.id]);
+  expect(mocks.sync).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Review sale" })).toBeNull();
   for (const label of [
     "Physical cash counted (TZS)",
@@ -180,4 +196,20 @@ it("shows the shift rejection and retries just this shift before allowing closur
   expect(mocks.correct).not.toHaveBeenCalled();
   fireEvent.click(submit);
   await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+});
+
+it("automatically retries only listed receipts when closing time is approved, without submitting cash counts", async () => {
+  const blocked = sale({ id: "saved", status: "review", error: "Maximum shift duration reached" });
+  mocks.operations = [blocked, sale({ id: "price", status: "review", error: "Price changed" })];
+  mount({
+    id: "approval",
+    receipts: [blocked.id],
+    deadline: "2026-12-01T05:30:00Z",
+    approved: true,
+  });
+  await waitFor(() => expect(mocks.sync).toHaveBeenCalledWith(["saved"]));
+  expect(mocks.sync).toHaveBeenCalledOnce();
+  expect(mocks.close).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Submit & End Shift" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Request closing extension" })).toBeNull();
 });

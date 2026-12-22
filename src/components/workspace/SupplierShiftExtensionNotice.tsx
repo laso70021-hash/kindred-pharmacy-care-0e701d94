@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useShiftState } from "@/hooks/useShiftState";
 import { hasPermission } from "@/lib/access";
 import { ShiftService } from "@/lib/shift-service";
+import { shiftTimeExceeded, shiftTimeMessage } from "@/lib/offline-review";
 import type { Workspace } from "@/lib/pharmacy-types";
 import { errorText, ghostBtn, primaryBtn } from "./ws-ui";
 
@@ -22,7 +23,7 @@ export function SupplierShiftExtensionNotice({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState(false);
-  if (!/Maximum shift duration reached/i.test(error)) return null;
+  if (!shiftTimeExceeded(error)) return null;
   const shift = state.mine;
   const active = Boolean(shift && !shift.ended_at && shift.branch_id === branch);
   const manager = hasPermission(ws, "shifts.manage", branch, true);
@@ -55,8 +56,8 @@ export function SupplierShiftExtensionNotice({
   return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 space-y-2">
       <p>
-        <strong>The sale was not posted.</strong> Your basket is still here. The business shift
-        reached its 24-hour limit, so the system requires an extension before another sale.
+        <strong>The sale was not posted.</strong> Your basket is still here.
+        {!manager && <span className="block font-semibold">{shiftTimeMessage}</span>}
       </p>
       {active ? (
         <>

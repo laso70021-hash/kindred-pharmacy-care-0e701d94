@@ -42,6 +42,16 @@ export const ShiftService = {
   async extension(shift: string, minutes: number, note: string, approved: boolean) {
     ok(await db.rpc(approved ? 'approve_shift_extension' : 'request_shift_extension', { _shift: shift, _minutes: minutes, _note: note }));
   },
+  async requestClosingTime(shift: string, receipts: string[]) {
+    return ok(await db.rpc('resolve_shift_close_extension', {
+      _shift: shift, _receipts: receipts, _request: null, _note: null,
+    })) as import('./shifts').ClosingExtension;
+  },
+  async approveClosingTime(shift: string, request: string, reason: string) {
+    return ok(await db.rpc('resolve_shift_close_extension', {
+      _shift: shift, _receipts: null, _request: request, _note: reason,
+    })) as import('./shifts').ClosingExtension;
+  },
   async administrativeClose(shift: string, end: string, reason: string) {
     ok(await db.rpc('administratively_close_shift', { _shift: shift, _end: end, _reason: reason }));
   },

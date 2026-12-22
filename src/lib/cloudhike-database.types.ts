@@ -5664,6 +5664,10 @@ export type Database = {
         Args: { _order: string; _note: string };
         Returns: undefined;
       };
+      resolve_shift_close_extension: {
+        Args: { _shift: string; _receipts: Json; _request: string; _note: string };
+        Returns: Json;
+      };
       resolve_stock_receipt_discrepancy: {
         Args: { _transfer: string; _items: Json; _note: string };
         Returns: string;
