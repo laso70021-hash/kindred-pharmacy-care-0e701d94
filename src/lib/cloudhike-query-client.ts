@@ -1,7 +1,7 @@
 import type { CloudQuery } from "./cloudhike-query.server";
 export function createCloudhikeDataClient(send: (input: CloudQuery) => Promise<any>) {
   const pending = new Map<string, string>();
-  async function rpc(name: string, args: Record<string, unknown> = {}) {
+  async function rpc(name: string, args: Record<string, unknown> = {}, offline?: CloudQuery["offline"]) {
     const mutates =
       /^(save_|create_|import_|submit_|sync_|receive_|confirm_|review_|advance_|report_|resolve_|update_|delete_|record_|start_|close_|end_|set_|assign_|accept_)/.test(
         name,
@@ -11,7 +11,7 @@ export function createCloudhikeDataClient(send: (input: CloudQuery) => Promise<a
     if (mutates) {
       const bytes = await crypto.subtle.digest(
         "SHA-256",
-        new TextEncoder().encode(JSON.stringify({ name, args })),
+        new TextEncoder().encode(JSON.stringify({ name, args, offline })),
       );
       key =
         "afyadawa:native-operation:" +
@@ -24,7 +24,7 @@ export function createCloudhikeDataClient(send: (input: CloudQuery) => Promise<a
       }
       pending.set(key, requestId);
     }
-    const result = await send({ kind: "rpc", name, args, requestId });
+    const result = await send({ kind: "rpc", name, args, requestId, ...(offline ? { offline } : {}) });
     if (mutates && !result.error) {
       if (pending.get(key) === requestId) pending.delete(key);
       try {

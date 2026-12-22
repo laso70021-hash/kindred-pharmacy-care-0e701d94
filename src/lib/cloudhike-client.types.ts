@@ -102,6 +102,7 @@ export interface CloudHikeClient<D = any> {
   rpc<N extends string>(
     name: N,
     args?: Record<string, unknown>,
+    offline?: { userId: string; shiftId?: string | null },
   ): Promise<QueryResult<FunctionResult<D, N>>>;
   auth: CloudHikeAuth & {
     admin: {

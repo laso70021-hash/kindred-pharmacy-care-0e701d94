@@ -8,6 +8,7 @@ import { ShiftService } from "@/lib/shift-service";
 import { declarationAmount } from "@/lib/blind-reconciliation";
 import { Field, Modal, errorText, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 import { pendingShiftSales } from "@/lib/shift-pending-sales";
+import { canCorrectOperation, saleSyncMessage } from "@/lib/offline-review";
 import { offlineOperations, type OfflineOperation } from "@/lib/offline-store";
 import { useOnline } from "@/hooks/useOnline";
 import { OfflineCorrectionDialog } from "@/components/pwa/OfflineCorrectionDialog";
@@ -42,6 +43,19 @@ export function BlindShiftCloseModal({
     [handover, setHandover] = useState("");
   const [request] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
+  const syncSales = async (id?: string) => {
+    if (syncing || busy || !online) return;
+    setSyncing(true);
+    try {
+      if (id) await offline.retry(id);
+      else await offline.sync(pendingSales.map((sale) => sale.id));
+      setCheckedOperations(await offlineOperations(userId));
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setSyncing(false);
+    }
+  };
   const staff = useQuery({
     queryKey: ["shift", ws.id, "handover-staff", shift.id],
     queryFn: () => ShiftService.handoverCandidates(shift.id),
@@ -116,16 +130,7 @@ export function BlindShiftCloseModal({
                 type="button"
                 className={ghostBtn}
                 disabled={!online || syncing || busy}
-                onClick={async () => {
-                  setSyncing(true);
-                  try {
-                    await offline.sync();
-                  } catch (error) {
-                    toast.error(errorText(error));
-                  } finally {
-                    setSyncing(false);
-                  }
-                }}
+                onClick={() => void syncSales()}
               >
                 {syncing ? "Synchronizing…" : "Sync sales now"}
               </button>
@@ -145,7 +150,7 @@ export function BlindShiftCloseModal({
                     </span>
                     {operation.status === "review" && (
                       <div className="flex gap-2">
-                        {operation.rejectionCode && (
+                        {canCorrectOperation(operation) && (
                           <button
                             type="button"
                             className={ghostBtn}
@@ -159,27 +164,22 @@ export function BlindShiftCloseModal({
                           type="button"
                           className={ghostBtn}
                           disabled={!online || busy || syncing}
-                          onClick={async () => {
-                            setSyncing(true);
-                            try {
-                              await offline.retry(operation.id);
-                            } catch (error) {
-                              toast.error(errorText(error));
-                            } finally {
-                              setSyncing(false);
-                            }
-                          }}
+                          onClick={() => void syncSales(operation.id)}
                         >
                           Retry sync
                         </button>
                       </div>
                     )}
+                    {operation.error && operation.status !== "syncing" && (
+                      <p role="status" className="w-full text-xs text-rose-800 break-words">
+                        {saleSyncMessage(operation)}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-amber-900">
-                Only sales belonging to this shift block closing. Queued records are retained until
-                confirmed by the server.
+                Retry the saved receipt on this device. Do not enter the sale again or clear site data.
               </p>
               {offline.error && (
                 <p className="text-xs text-rose-700" role="status">

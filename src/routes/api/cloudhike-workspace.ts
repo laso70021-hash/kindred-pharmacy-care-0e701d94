@@ -115,7 +115,7 @@ export const Route = createFileRoute("/api/cloudhike-workspace")({
           console.error(JSON.stringify({ type: "workspace-query-failed", operation, reference,
             code: e.code ?? "NATIVE_QUERY_FAILED", routine: e.routine,
             table: e.table_name, column: e.column_name, constraint: e.constraint_name }));
-          const known = ["42501", "23505", "23503", "23514", "P0001", "22P02"].includes(
+          const known = ["42501", "23505", "23503", "23514", "P0001", "PST01", "22P02"].includes(
             e.code ?? "",
           );
           return Response.json(

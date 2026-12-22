@@ -4,6 +4,7 @@ import { PosWorkstation } from "./PosWorkstation";
 import { PosCategories } from "./PosCategories";
 import { productCategoryLabel } from "@/lib/product-categories";
 import { useOffline } from "@/components/pwa/OfflineProvider";
+import { saleSyncMessage } from "@/lib/offline-review";
 import { useOnline } from "@/hooks/useOnline";
 import { usePosSound } from "@/hooks/usePosSound";
 import { hasPermission } from "@/lib/access";
@@ -386,13 +387,13 @@ export function PosTab({
         setDeliver(false);
         setDl({ address: "", name: "", phone: "", note: "" });
       }
-      toast.success(
-        queued
-          ? "Sale saved on this device — pending database sync/review"
-          : change
-            ? `Sale saved. Change: TZS ${formatNumber(change)}`
-            : "Sale saved",
-      );
+      if (queued) {
+        toast.warning(`Receipt ${saved.id.slice(0, 8)} saved on this device. Do not charge again.`, {
+          description: saleSyncMessage(saved) || "Waiting for the server to confirm this sale.",
+        });
+      } else {
+        toast.success(change ? `Sale saved. Change: TZS ${formatNumber(change)}` : "Sale saved");
+      }
       setReceipt({
         pending: queued,
         invoice: queued

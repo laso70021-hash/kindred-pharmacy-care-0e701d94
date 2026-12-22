@@ -19,7 +19,14 @@ const operation = (overrides: Partial<OfflineOperation> = {}): OfflineOperation 
   attempts: 0,
   ...overrides,
 });
+const receipt = (item: OfflineOperation, id = crypto.randomUUID()) => ({
+  id,
+  kind: item.kind,
+  captured_at: item.capturedAt,
+  synced_at: new Date().toISOString(),
+});
 beforeEach(async () => {
+  vi.clearAllMocks();
   vi.resetModules();
   vi.stubGlobal("indexedDB", new IDBFactory());
   store = await import("@/lib/offline-store");
@@ -42,19 +49,19 @@ describe("durable offline outbox", () => {
     await store.addOfflineOperation(item);
     let serverWrites = 0;
     let first = true;
-    const accepted = new Map<string, string>();
+    const accepted = new Map<string, ReturnType<typeof crypto.randomUUID>>();
     const transport = {
       currentUser: async () => item.userId,
       send: vi.fn(async (o: OfflineOperation) => {
         if (!accepted.has(o.id)) {
           serverWrites++;
-          accepted.set(o.id, "confirmed-sale");
+          accepted.set(o.id, crypto.randomUUID());
         }
         if (first) {
           first = false;
           throw new TypeError("Failed to fetch");
         }
-        return { id: accepted.get(o.id)!, synced_at: new Date().toISOString() };
+        return receipt(o, accepted.get(o.id)!);
       }),
     };
     await sync.replayOfflineOperations(item.userId, transport);
@@ -63,7 +70,7 @@ describe("durable offline outbox", () => {
     expect(serverWrites).toBe(1);
     expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
       status: "synced",
-      serverId: "confirmed-sale",
+      serverId: accepted.get(item.id),
       attempts: 2,
     });
     expect(transport.send.mock.calls.map(([o]) => o.id)).toEqual([item.id, item.id]);
@@ -91,7 +98,7 @@ describe("durable offline outbox", () => {
     await sync.replayOfflineOperations("user-a", { currentUser: async () => "user-a", send });
     expect(send).toHaveBeenCalledOnce();
   });
-  it("cannot replace an uncertain transaction, but atomically replaces a rejected one with a new identity", async () => {
+  it("only permits explicit sale corrections under the original identity and retains the original lines", async () => {
     const item = operation();
     await store.addOfflineOperation(item);
     await expect(
@@ -100,6 +107,7 @@ describe("durable offline outbox", () => {
     await store.patchOfflineOperation(item.id, item.userId, {
       status: "review",
       rejectionCode: "P0001",
+      error: "Price or product changed. Review this offline sale before syncing.",
     });
     await store.replaceRejectedOperation(
       item.id,
@@ -108,9 +116,11 @@ describe("durable offline outbox", () => {
       "Payment reconciled",
     );
     const rows = await store.offlineOperations(item.userId);
-    expect(rows.find((o) => o.id === item.id)?.status).toBe("cancelled");
-    const replacement = rows.find((o) => o.id !== item.id)!;
+    expect(rows).toHaveLength(1);
+    const replacement = rows[0]!;
     expect(replacement).toMatchObject({
+      id: item.id,
+      corrections: [{ payload: item.payload, reason: "Payment reconciled" }],
       userId: item.userId,
       pharmacyId: item.pharmacyId,
       branchId: item.branchId,
@@ -136,24 +146,130 @@ describe("durable offline outbox", () => {
 });
 
 it("removes retired financial snapshots and acknowledged sale payloads without dropping pending work", async () => {
- const pending=operation(),synced=operation({status:'synced'});
- await store.addOfflineOperation(pending);await store.addOfflineOperation(synced);
- await store.writeOfflineCache('queries:user-a',{recordedSales:999});
- await store.writeOfflineCache('queries:blind-v1:user-a',{products:['allowed']});
- await store.purgeBlindFinancialCache();
- expect(await store.readOfflineCache('queries:user-a')).toBeUndefined();
- expect(await store.readOfflineCache('queries:blind-v1:user-a')).toEqual({products:['allowed']});
- const rows=await store.offlineOperations('user-a');
- expect(rows.find(row=>row.id===pending.id)?.payload).toEqual(pending.payload);
- expect(rows.find(row=>row.id===synced.id)?.payload).toEqual({});
+  const pending = operation(),
+    synced = operation({ status: "synced" });
+  await store.addOfflineOperation(pending);
+  await store.addOfflineOperation(synced);
+  await store.writeOfflineCache("queries:user-a", { recordedSales: 999 });
+  await store.writeOfflineCache("queries:blind-v1:user-a", { products: ["allowed"] });
+  await store.purgeBlindFinancialCache();
+  expect(await store.readOfflineCache("queries:user-a")).toBeUndefined();
+  expect(await store.readOfflineCache("queries:blind-v1:user-a")).toEqual({
+    products: ["allowed"],
+  });
+  const rows = await store.offlineOperations("user-a");
+  expect(rows.find((row) => row.id === pending.id)?.payload).toEqual(pending.payload);
+  expect(rows.find((row) => row.id === synced.id)?.payload).toEqual({});
 });
 
-it("confirms checkout using the native promise-based RPC adapter",async()=>{
- const item=operation();await store.addOfflineOperation(item);
- const {cloudhike}=await import('@/lib/cloudhike-browser-client');
- vi.mocked(cloudhike.auth.getSession).mockResolvedValue({data:{session:{user:{id:item.userId}}},error:null} as any);
- vi.mocked(cloudhike.rpc).mockResolvedValue({data:{id:'native-confirmed-sale',synced_at:new Date().toISOString()},error:null} as any);
- await sync.syncOfflineOperations(item.userId);
- expect((await store.offlineOperations(item.userId))[0]).toMatchObject({status:'synced',serverId:'native-confirmed-sale'});
- expect(cloudhike.rpc).toHaveBeenCalledWith('sync_offline_operation',expect.objectContaining({_id:item.id,_pharmacy:item.pharmacyId,_branch:item.branchId,_payload:item.payload}));
+it("confirms checkout using the native promise-based RPC adapter", async () => {
+  const item = operation();
+  await store.addOfflineOperation(item);
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  vi.mocked(cloudhike.auth.getSession).mockResolvedValue({
+    data: { session: { user: { id: item.userId } } },
+    error: null,
+  } as any);
+  const confirmation = receipt(item);
+  vi.mocked(cloudhike.rpc).mockResolvedValue({ data: confirmation, error: null } as any);
+  await sync.syncOfflineOperations(item.userId);
+  expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
+    status: "synced",
+    serverId: confirmation.id,
+  });
+  expect(cloudhike.rpc).toHaveBeenCalledWith(
+    "sync_offline_operation",
+    expect.objectContaining({
+      _id: item.id,
+      _pharmacy: item.pharmacyId,
+      _branch: item.branchId,
+      _payload: item.payload,
+    }),
+    { userId: item.userId, shiftId: null },
+  );
+});
+
+it.each(["NATIVE_CONNECTION_FAILED", "INVALID_SESSION", "57014", "NATIVE_QUERY_FAILED"])(
+  "keeps %s retryable and blocks editing the sale",
+  async (code) => {
+    const item = operation();
+    await store.addOfflineOperation(item);
+    await sync.replayOfflineOperations(item.userId, {
+      currentUser: async () => item.userId,
+      send: async () => {
+        throw { code, message: "Unexpected response" };
+      },
+    });
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
+      status: "pending",
+      payload: item.payload,
+      rejectionCode: "",
+    });
+    await expect(
+      store.replaceRejectedOperation(item.id, item.userId, {}, "edit"),
+    ).rejects.toThrow();
+  },
+);
+
+it("retains every incomplete, mismatched or rejected result until a positive confirmation", async () => {
+  const item = operation();
+  await store.addOfflineOperation(item);
+  const success = receipt(item);
+  for (const invalid of [
+    null,
+    {},
+    { ...success, id: "" },
+    { ...success, kind: "receive" },
+    { ...success, captured_at: "2000-01-01" },
+    { ...success, synced_at: "" },
+    { ...success, status: "rejected", code: "PST01", message: "Stock changed" },
+  ]) {
+    await sync.replayOfflineOperations(item.userId, {
+      currentUser: async () => item.userId,
+      send: async () => invalid,
+    });
+    expect((await store.offlineOperations(item.userId))[0]).toMatchObject({
+      status:
+        invalid && "status" in invalid && invalid.status === "rejected" ? "review" : "pending",
+      payload: item.payload,
+    });
+  }
+});
+
+it("waits for background work then retries only the requested receipt, even if clicked twice", async () => {
+  const item = operation({
+    shiftId: "shift-a",
+    status: "review",
+    rejectionCode: "P0001",
+    error: "Maximum shift duration reached",
+  });
+  const other = operation({ status: "review", shiftId: "shift-b" });
+  const cancelled = operation({ status: "cancelled" });
+  for (const row of [item, other, cancelled]) await store.addOfflineOperation(row);
+  await expect(store.replaceRejectedOperation(item.id, item.userId, {}, "edit")).rejects.toThrow();
+  const { cloudhike } = await import("@/lib/cloudhike-browser-client");
+  vi.mocked(cloudhike.auth.getSession).mockResolvedValue({
+    data: { session: { user: { id: item.userId } } },
+    error: null,
+  } as any);
+  vi.mocked(cloudhike.rpc).mockResolvedValue({ data: receipt(item), error: null } as any);
+  await Promise.all([
+    sync.syncOfflineOperations(item.userId),
+    sync.syncOfflineOperations(item.userId, [item.id, cancelled.id]),
+    sync.syncOfflineOperations(item.userId, [item.id]),
+  ]);
+  expect(cloudhike.rpc).toHaveBeenCalledOnce();
+  expect(cloudhike.rpc).toHaveBeenCalledWith(
+    "sync_offline_operation",
+    expect.objectContaining({
+      _id: item.id,
+      _captured_at: item.capturedAt,
+      _payload: item.payload,
+    }),
+    { userId: item.userId, shiftId: item.shiftId },
+  );
+  const rows = await store.offlineOperations(item.userId);
+  expect(rows).toContainEqual(other);
+  expect(rows).toContainEqual(cancelled);
+  expect(rows.find((o) => o.id === item.id)).toMatchObject({ status: "synced", payload: {} });
 });

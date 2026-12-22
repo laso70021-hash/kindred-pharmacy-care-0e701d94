@@ -1,4 +1,5 @@
 import { OfflineCorrectionDialog } from "./OfflineCorrectionDialog";
+import { canCorrectOperation, saleSyncMessage } from "@/lib/offline-review";
 import type { OfflineOperation } from "@/lib/offline-store";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocation } from "@tanstack/react-router";
@@ -123,7 +124,7 @@ export function PwaStatus() {
                     Recorded {new Date(o.capturedAt).toLocaleString()} ·{" "}
                     {o.serverId ? `Confirmed ${o.serverId}` : `Device receipt ${o.id.slice(0, 8)}`}
                   </div>
-                  {o.error && <p className="text-rose-700">{o.error}</p>}
+                  {o.error && <p className="text-rose-700">{o.kind === "sale" ? saleSyncMessage(o) : o.error}</p>}
                   {o.status === "review" && (
                     <details>
                       <summary className="cursor-pointer">Review transaction</summary>
@@ -152,7 +153,7 @@ export function PwaStatus() {
                       </p>
                     </details>
                   )}
-                  {o.status === "review" && o.rejectionCode && (
+                  {canCorrectOperation(o) && (
                     <button
                       className="font-semibold text-blue-700 mr-3"
                       onClick={() => setCorrecting(o)}

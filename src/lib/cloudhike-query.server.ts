@@ -36,6 +36,7 @@ export type CloudQuery = {
   table?: string;
   name?: string;
   args?: Record<string, unknown>;
+  offline?: { userId: string; shiftId?: string | null };
   operation?: "SELECT" | "INSERT" | "UPDATE" | "DELETE";
   onConflict?: string[];
   ignoreDuplicates?: boolean;
@@ -111,6 +112,8 @@ export async function executeCloudQuery(
   trustedService = false,
 ) {
   if (!/^[a-f0-9-]{36}$/i.test(input.requestId)) throw new Error("Request ID required");
+  if (input.offline && input.offline.userId !== actor.id)
+    throw new CloudhikeAuthError(401, "INVALID_SESSION");
   return db.begin(async (tx) => {
     if (actor.sessionTokenHash && !trustedService) {
       const [live] = await tx`SELECT token_hash FROM afyadawa_primary.sessions
@@ -426,7 +429,22 @@ export async function executeCloudQuery(
         throw new Error("Request key already used for different data");
       if (prior?.["result"] !== null) return prior?.["result"];
     }
+    // Keep device attribution outside the hashed RPC payload. A committed receipt
+    // must remain replayable after its shift ends, even when the response was lost.
+    const expectedShift = input.kind === "rpc" && input.name === "sync_offline_operation" &&
+      input.args?.["_kind"] === "sale" ? input.offline?.shiftId : null;
+    const recorded = expectedShift && (await tx`SELECT 1 FROM public.offline_operations
+      WHERE id=${String(input.args?.["_id"])}::uuid AND user_id=${actor.id} LIMIT 1`).length > 0;
     const rows = await performanceSpan('db.execute', () => tx.unsafe(query, params as postgres.ParameterOrJSON<never>[]));
+    if (expectedShift && !recorded) {
+      // create_sale locks the assigned shift until this transaction ends. A
+      // mismatch rolls back the sale, stock, payment and both receipt records.
+      const [current] = await tx`SELECT public.my_open_shift()->'shift' AS shift`;
+      const shift = current?.["shift"];
+      if (shift?.id !== expectedShift || shift?.user_id !== actor.id ||
+          shift?.pharmacy_id !== input.args?.["_pharmacy"] || shift?.branch_id !== input.args?.["_branch"])
+        throw Object.assign(new Error("The original shift is no longer active. Ask a manager to reconcile this receipt."), { code: "P0001" });
+    }
     let data: unknown =
       input.kind === "table"
         ? rows.map((r) => r["record"])

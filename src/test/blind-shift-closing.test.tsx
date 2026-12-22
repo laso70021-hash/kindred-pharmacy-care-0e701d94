@@ -151,3 +151,33 @@ it("rechecks durable queued sales before submitting a previously clear form", as
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("pending"));
   expect(mocks.close).not.toHaveBeenCalled();
 });
+it("shows the shift rejection and retries just this shift before allowing closure", async () => {
+  const blocked = sale({
+    id: "cf2137f4-test",
+    shiftId: "s",
+    status: "review",
+    rejectionCode: "P0001",
+    error: "Maximum shift duration reached; end the shift or request an approved extension",
+  });
+  const unrelated = sale({ id: "other", shiftId: "other-shift", status: "review" });
+  mocks.operations = [blocked, unrelated];
+  mount();
+  expect(screen.getByText(/Maximum shift duration reached/)).toHaveTextContent("Extend shift");
+  expect(screen.queryByRole("button", { name: "Review sale" })).toBeNull();
+  for (const label of [
+    "Physical cash counted (TZS)",
+    "Mobile money received (TZS)",
+    "Card payments (TZS)",
+    "Bank transfers (TZS)",
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "0" } });
+  const submit = screen.getByRole("button", { name: "Submit & End Shift" });
+  expect(submit).toBeDisabled();
+  mocks.durable = [{ ...blocked, status: "synced" }, unrelated];
+  fireEvent.click(screen.getByRole("button", { name: "Sync sales now" }));
+  await waitFor(() => expect(submit).toBeEnabled());
+  expect(mocks.sync).toHaveBeenCalledWith([blocked.id]);
+  expect(mocks.correct).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+});

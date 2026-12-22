@@ -8,7 +8,6 @@ import {
   addOfflineOperation,
   purgeBlindFinancialCache,
   offlineOperations,
-  patchOfflineOperation,
   replaceRejectedOperation,
   readOfflineCache,
   writeOfflineCache,
@@ -21,7 +20,7 @@ type Capture = Pick<OfflineOperation, "pharmacyId" | "branchId" | "kind" | "payl
 interface OfflineContextValue {
   operations: OfflineOperation[];
   capture: (input: Capture) => Promise<OfflineOperation>;
-  sync: () => Promise<void>;
+  sync: (retryIds?: readonly string[]) => Promise<void>;
   retry: (id: string) => Promise<void>;
   correct: (id: string, payload: Record<string, unknown>, reason: string) => Promise<void>;
   error: string;
@@ -128,10 +127,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     window.addEventListener("afyadawa-outbox", refresh);
     return () => window.removeEventListener("afyadawa-outbox", refresh);
   }, [reload]);
-  const sync = useCallback(async () => {
+  const sync = useCallback(async (retryIds?: readonly string[]) => {
     if (!uid || !navigator.onLine) return;
     try {
-      await syncOfflineOperations(uid);
+      if (retryIds) await syncOfflineOperations(uid, retryIds);
+      else await syncOfflineOperations(uid);
       setError("");
       await reload();
       void qc.invalidateQueries({ predicate: (q) => persistableQuery(q.queryKey) });
@@ -170,17 +170,16 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       };
       await addOfflineOperation(operation);
       await reload();
-      if (navigator.onLine) await sync();
+      if (navigator.onLine) await sync([operation.id]);
       return (await offlineOperations(uid)).find((o) => o.id === operation.id) ?? operation;
     },
     [uid, restored, reload, sync],
   );
   const retry = useCallback(
     async (id: string) => {
-      await patchOfflineOperation(id, uid, { status: "pending", error: "" });
-      await sync();
+      await sync([id]);
     },
-    [uid, sync],
+    [sync],
   );
   const correct = useCallback(
     async (id: string, payload: Record<string, unknown>, reason: string) => {

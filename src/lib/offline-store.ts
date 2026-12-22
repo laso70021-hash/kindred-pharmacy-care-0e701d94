@@ -1,10 +1,11 @@
+import { canCorrectOperation } from "./offline-review";
 export type OfflineKind = "sale" | "receive" | "expense";
 export interface OfflineOperation {
   id: string;
   userId: string;
   pharmacyId: string | null;
   branchId: string | null;
-  /** Device-only attendance attribution; not a client authority for server sale writes. */
+  /** Only a consistency check. The server still assigns the shift. */
   shiftId?: string | null;
   kind: OfflineKind;
   payload: Record<string, unknown>;
@@ -17,6 +18,7 @@ export interface OfflineOperation {
   syncedAt?: string;
   confirmedAt?: number;
   rejectionCode?: string;
+  corrections?: { payload: Record<string, unknown>; reason: string }[];
 }
 // Keep the deployed device database name: a provider cleanup must never orphan
 // pending receipts, sales or expenses already saved on this device.
@@ -104,7 +106,7 @@ export async function purgeBlindFinancialCache() {
       if (c) {
         const row = c.value as OfflineOperation;
         if (row.kind === "sale" && row.status === "synced")
-          c.update({ ...row, payload: {}, summary: "Sale synchronized" });
+          c.update({ ...row, payload: {}, corrections: undefined, summary: "Sale synchronized" });
         c.continue();
       }
     };
@@ -150,8 +152,10 @@ export async function patchOfflineOperation(
       "status" | "error" | "serverId" | "syncedAt" | "confirmedAt" | "attempts" | "rejectionCode"
     >
   >,
+  expected?: Pick<OfflineOperation, "attempts" | "status">,
 ) {
   const db = await openDatabase();
+  let updated = false;
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("outbox", "readwrite"),
       store = tx.objectStore("outbox"),
@@ -162,12 +166,14 @@ export async function patchOfflineOperation(
         tx.abort();
         return;
       }
-      if (current.status === "synced" && changes.status !== "synced") return;
+      if (current.status === "synced" || current.status === "cancelled") return;
+      if (expected && (expected.status !== current.status || expected.attempts !== current.attempts)) return;
+      updated = true;
       store.put({
         ...current,
         ...changes,
         ...(current.kind === "sale" && changes.status === "synced"
-          ? { payload: {}, summary: "Sale synchronized" }
+          ? { payload: {}, corrections: undefined, summary: "Sale synchronized" }
           : {}),
       });
     };
@@ -175,7 +181,8 @@ export async function patchOfflineOperation(
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(new Error("Offline transaction is not available to this account"));
   });
-  announce();
+  if (updated) announce();
+  return updated;
 }
 export async function replaceRejectedOperation(
   id: string,
@@ -193,11 +200,20 @@ export async function replaceRejectedOperation(
       if (
         !old ||
         old.userId !== userId ||
-        old.status !== "review" ||
-        !old.rejectionCode ||
+        !canCorrectOperation(old) ||
         !reason.trim()
       ) {
         tx.abort();
+        return;
+      }
+      if (old.kind === "sale") {
+        // Reuse the server idempotency key even after an explicit correction.
+        // A concurrent commit of the original must cause a mismatch, never a second charge.
+        store.put({
+          ...old, payload, status: "pending", error: "", rejectionCode: "",
+          summary: "Corrected sale",
+          corrections: [...(old.corrections ?? []), { payload: old.payload, reason: reason.trim().slice(0, 500) }],
+        });
         return;
       }
       const replacement: OfflineOperation = {
