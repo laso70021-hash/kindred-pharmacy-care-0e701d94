@@ -1,5 +1,5 @@
 import type { Shift } from './shifts';
-import { workedSeconds } from './shifts';
+import { STANDARD_SHIFT_MINUTES, workedSeconds } from './shifts';
 import { presetRange, type DateRange } from './date-range';
 import { operatingStatus, type DayHours } from './business-hours';
 
@@ -8,14 +8,21 @@ export interface ShiftRules extends OperatingHours {
   hours_enabled?: boolean; centralized_hours?: boolean;
   operating_configured?: boolean; turnover_time?: string;
   default_shift_minutes?: number; employee_minutes?: Record<string, number>;
+  branch_shift_minutes?: Record<string, number>;
   timezone: string; overtime_minutes: number; manager_review_minutes: number; forgotten_hours: number;
   inactivity_minutes: number; closing_reminder_minutes: number; branches: Record<string, OperatingHours>;
 }
 export const DEFAULT_SHIFT_RULES: ShiftRules = {
+  default_shift_minutes: STANDARD_SHIFT_MINUTES,
   timezone: 'Africa/Dar_es_Salaam', open: '08:00', close: '20:00', always_open: false,
   days: [0, 1, 2, 3, 4, 5, 6], overtime_minutes: 60, manager_review_minutes: 120,
   forgotten_hours: 24, inactivity_minutes: 30, closing_reminder_minutes: 30, branches: {},
 };
+export function shiftDuration(rules: ShiftRules, branch: string | null, employee?: string) {
+  return (employee ? rules.employee_minutes?.[employee] : undefined)
+    ?? (branch ? rules.branch_shift_minutes?.[branch] : undefined)
+    ?? rules.default_shift_minutes ?? STANDARD_SHIFT_MINUTES;
+}
 export interface ManagedShift extends Shift {
   employee_name: string | null; avatar_url: string | null; employee_role: string | null;
   branch_name: string | null; handover_name: string | null; first_transaction: string | null;

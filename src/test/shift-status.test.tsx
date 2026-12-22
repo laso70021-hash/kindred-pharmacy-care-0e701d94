@@ -10,10 +10,22 @@ vi.mock('@/lib/shift-service',()=>({ShiftService:{start:mocks.start,close:mocks.
 vi.mock('@/lib/shift.functions',()=>({deliverShiftReport:vi.fn()}));
 vi.mock('@/lib/pharmacy-service',()=>({WorkspaceService:{}}));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
-const ws={id:'p',role:'owner'} as Workspace;
+const ws={id:'p',role:'owner',status:'active'} as Workspace;
 const state={mine:null,snapshot:{shifts:[],rules:DEFAULT_SHIFT_RULES},now:0,stale:false,isLoading:false,isError:false};
 afterEach(()=>{cleanup();vi.clearAllMocks();vi.useRealTimers();});
 describe('verified shift status and manual start',()=>{
+ it('allows early end but denies self-extension for a cashier on a custom plan',()=>{
+   const mine={id:'s',user_id:'u',branch_id:'b',status:'active',started_at:'2026-11-29T00:00:00Z',ended_at:null,scheduled_minutes:600,break_seconds:300,extended_minutes:0} as import('@/lib/shifts').Shift;
+   const now=Date.parse(mine.started_at)+570*60_000;
+   expect(shiftWindow(mine,now).warning).toBe(true);
+   expect(shiftWindow(mine,now+1800000).expired).toBe(true);
+   const changeShift=vi.fn();
+   mocks.state.mockReturnValue({...state,mine,now,window:shiftWindow(mine,now),changeShift});
+   render(<ShiftReminders ws={{...ws,role:'cashier'}} userId="u"/>);
+   expect(screen.queryByRole('button',{name:'Extend 30 minutes'})).toBeNull();
+   fireEvent.click(screen.getByRole('button',{name:'End shift now'}));
+   expect(changeShift).toHaveBeenCalledWith('end');
+ });
  it('offers a choice at 12 elapsed hours, including breaks, and expires at 12:30',()=>{
    const mine={id:'s',user_id:'u',status:'active',started_at:'2026-11-29T00:00:00Z',ended_at:null,break_seconds:600,extended_minutes:0} as import('@/lib/shifts').Shift;
    const start=Date.parse(mine.started_at);

@@ -17,9 +17,17 @@ export interface Shift {
   received_cash?: number | null; received_note?: string | null; review_status?: string | null; review_note?: string | null;
 }
 
+export const STANDARD_SHIFT_MINUTES = 12 * 60 + 30;
+
+export function formatShiftDuration(minutes: number) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return [h && `${h} hour${h === 1 ? "" : "s"}`, m && `${m} minute${m === 1 ? "" : "s"}`]
+    .filter(Boolean).join(" ");
+}
+
 export function shiftWindow(shift: Shift, now: number) {
   const deadline = shift.auto_end_at ? Date.parse(shift.auto_end_at)
-    : Date.parse(shift.started_at) + (750 + (shift.extended_minutes ?? 0)) * 60_000;
+    : Date.parse(shift.started_at) + ((shift.scheduled_minutes ?? STANDARD_SHIFT_MINUTES) + (shift.extended_minutes ?? 0)) * 60_000;
   const remaining = deadline - now;
   return { deadline, remaining, warning: !shift.ended_at && remaining > 0 && remaining <= 30 * 60_000,
     expired: !shift.ended_at && remaining <= 0 };

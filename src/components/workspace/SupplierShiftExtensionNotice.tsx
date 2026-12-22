@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useShiftState } from "@/hooks/useShiftState";
-import { hasPermission } from "@/lib/access";
+import { canAdjustShiftTime } from "@/lib/access";
 import { ShiftService } from "@/lib/shift-service";
 import { shiftTimeExceeded, shiftTimeMessage } from "@/lib/offline-review";
 import type { Workspace } from "@/lib/pharmacy-types";
@@ -26,7 +26,7 @@ export function SupplierShiftExtensionNotice({
   if (!shiftTimeExceeded(error)) return null;
   const shift = state.mine;
   const active = Boolean(shift && !shift.ended_at && shift.branch_id === branch);
-  const manager = hasPermission(ws, "shifts.manage", branch, true);
+  const manager = canAdjustShiftTime(ws, branch);
   const unavailable = !active || state.isLoading || state.stale || state.isError;
 
   const extend = async () => {

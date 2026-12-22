@@ -5821,6 +5821,10 @@ export type Database = {
         Args: { _pharmacy: string; _row: Json; _id?: string; _revision?: number };
         Returns: string;
       };
+      save_shift_duration: {
+        Args: { _pharmacy: string; _branch: string; _minutes: number };
+        Returns: undefined;
+      };
       save_shift_push_subscription: {
         Args: { _endpoint: string; _p256dh: string; _auth: string };
         Returns: string;

@@ -10,11 +10,12 @@ import {
   breakSeconds,
   clock,
   hours,
-  plannedMinutes,
+  formatShiftDuration,
+  shiftWindow,
   workedSeconds,
   type Shift,
 } from "@/lib/shifts";
-import { hasAnyPermission, hasPermission } from "@/lib/access";
+import { canAdjustShiftTime, hasAnyPermission, hasPermission } from "@/lib/access";
 import { ShiftSchedulePanel } from "./ShiftSchedulePanel";
 import { formatNumber } from "@/lib/utils";
 import { CloseShiftModal } from "./ShiftControl";
@@ -22,6 +23,7 @@ import { useShiftState } from "@/hooks/useShiftState";
 import { ShiftTeamPanel } from "./ShiftTeamPanel";
 import {
   shiftHours,
+  shiftDuration,
   DEFAULT_SHIFT_RULES,
   type ShiftRules,
   type ManagedShift,
@@ -88,7 +90,16 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
   const fmt = (value: string | null) => formatShiftTime(value, rules.timezone);
   const branch = ws.active_branch_id ?? "";
   const [section, setSection] = useState<"attendance" | "schedule">("attendance");
-  const planned = (rules.employee_minutes?.[userId] ?? rules.default_shift_minutes ?? 480) / 60;
+  const planned = shiftDuration(rules, pending ? pending.branch_id : branch || null, userId);
+  const mayExtend = !!mine && canAdjustShiftTime(ws, mine.branch_id);
+  const maySetDefault = canAdjustShiftTime(ws, null);
+  const maySetBranch = !!branch && canAdjustShiftTime(ws, branch);
+  const [editScope, setEditScope] = useState<string | null>(null);
+  const [duration, setDuration] = useState(0);
+  const editDuration = (scope: string) => {
+    setEditScope(scope);
+    setDuration(shiftDuration(rules, scope || null));
+  };
   const [openingCash, setOpeningCash] = useState("0");
   const [drawer, setDrawer] = useState("");
   const [receivedCash, setReceivedCash] = useState("");
@@ -147,21 +158,10 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
     setBusy(true);
     try {
       if (pending) {
-        await ShiftService.acceptHandover(
-          pending.id,
-          Number(receivedCash),
-          receivedNote,
-          Math.round(planned * 60),
-        );
+        await ShiftService.acceptHandover(pending.id, Number(receivedCash), receivedNote, planned);
         toast.success("Handover accepted, shift started");
       } else {
-        await ShiftService.start(
-          pid,
-          branch || null,
-          Math.round(planned * 60),
-          Number(openingCash),
-          drawer || null,
-        );
+        await ShiftService.start(pid, branch || null, planned, Number(openingCash), drawer || null);
         toast.success("Shift started");
       }
       void qc.invalidateQueries({ queryKey: ["shift", pid] });
@@ -183,15 +183,29 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
       (branch || pending || hasPermission(ws, "shifts.view", null, true)),
     ) &&
     Number.isFinite(planned) &&
-    planned >= 1 &&
-    planned <= 16 &&
+    planned >= 60 &&
+    planned <= 960 &&
     (pending
       ? receivedAmount !== null && receivedAmount >= 0 && !receivedNeedsNote
       : Number.isFinite(openingAmount) && openingAmount >= 0);
 
   const visible = manager ? shifts : shifts.filter((s) => s.user_id === userId);
   const worked = mine ? workedSeconds(mine, now) : 0;
-  const left = mine ? plannedMinutes(mine) * 60 - worked : 0;
+  const left = mine ? Math.ceil(shiftWindow(mine, now).remaining / 1000) : 0;
+  const saveDuration = async (minutes: number | null) => {
+    if (busy || editScope === null || !canAdjustShiftTime(ws, editScope || null)) return;
+    setBusy(true);
+    try {
+      await ShiftService.saveDuration(pid, editScope || null, minutes);
+      setEditScope(null);
+      toast.success("Planned hours saved for new shifts and handovers.");
+      await qc.invalidateQueries({ queryKey: ["shift", pid] });
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -242,11 +256,88 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
         />
       ) : (
         <>
-          <p className="rounded-xl border bg-slate-50 p-3 text-xs text-slate-700">
-            After 12 hours, choose End shift or Extend 30 minutes. Without an extension, the shift
-            ends automatically at 12 hours 30 minutes, including breaks. You can submit cash counts
-            afterward from shift history.
-          </p>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3 text-xs text-slate-700">
+            <p className="min-w-48 flex-1">
+              Shifts end automatically after the planned hours plus approved extensions. Breaks
+              count toward this limit. You can end early and submit cash counts later from shift
+              history.
+            </p>
+            {state.snapshot && (maySetDefault || maySetBranch) && (
+              <button
+                className={ghostBtn}
+                disabled={busy || state.stale || state.isError}
+                onClick={() => editDuration(maySetDefault ? "" : branch)}
+              >
+                Adjust planned hours
+              </button>
+            )}
+          </div>
+          {editScope !== null &&
+            (editScope ? maySetBranch && editScope === branch : maySetDefault) && (
+              <Modal title="Adjust planned hours" onClose={() => setEditScope(null)}>
+                <div className="space-y-4">
+                  <Field label="Applies to">
+                    <select
+                      className={inputCls}
+                      value={editScope}
+                      onChange={(e) => editDuration(e.target.value)}
+                    >
+                      {maySetDefault && <option value="">Business default</option>}
+                      {maySetBranch && (
+                        <option value={branch}>
+                          {branches.find((b) => b.id === branch)?.name ?? "Current branch"} only
+                        </option>
+                      )}
+                    </select>
+                  </Field>
+                  <Field label="Planned hours">
+                    <input
+                      type="number"
+                      min={1}
+                      max={16}
+                      step={0.25}
+                      className={inputCls}
+                      value={duration ? duration / 60 : ""}
+                      onChange={(e) => setDuration(Number(e.target.value) * 60)}
+                    />
+                  </Field>
+                  <p className="text-sm font-semibold">
+                    {duration >= 60 && duration <= 960 && duration % 15 === 0
+                      ? formatShiftDuration(duration)
+                      : "Enter 1 to 16 hours in 15-minute steps."}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    Applies to new shifts and handovers. Individual employee hours take priority,
+                    followed by branch hours and the business default.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={primaryBtn}
+                      disabled={
+                        busy ||
+                        state.stale ||
+                        state.isError ||
+                        duration < 60 ||
+                        duration > 960 ||
+                        duration % 15 !== 0
+                      }
+                      onClick={() => void saveDuration(duration)}
+                    >
+                      Save planned hours
+                    </button>
+                    {editScope && rules.branch_shift_minutes?.[editScope] && (
+                      <button
+                        className={ghostBtn}
+                        disabled={busy || state.stale || state.isError}
+                        onClick={() => void saveDuration(null)}
+                      >
+                        Use business default
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </Modal>
+            )}
           {state.isLoading && <p role="status">Loading authoritative shift information…</p>}
           {state.isError && (
             <p role="alert" className="text-sm text-rose-700">
@@ -298,7 +389,9 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                     </>
                   )}
                   <Field label="Planned hours (set by owner)">
-                    <output className="block px-3 py-2 font-bold">{planned} hours</output>
+                    <output className="block px-3 py-2 font-bold">
+                      {formatShiftDuration(planned)}
+                    </output>
                   </Field>
                   {pending && (
                     <Field label="Cash received (TZS)">
@@ -374,7 +467,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                       <Coffee className="w-3.5 h-3.5" /> Take break
                     </button>
                   )}
-                  {state.window?.warning && (
+                  {state.window?.warning && mayExtend && (
                     <button
                       className={primaryBtn}
                       disabled={busy || state.changing || state.stale}
@@ -384,7 +477,8 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                     </button>
                   )}
                   <button className={ghostBtn} disabled={busy} onClick={() => setDialog("extend")}>
-                    <Timer className="w-3.5 h-3.5" /> Extend shift
+                    <Timer className="w-3.5 h-3.5" />{" "}
+                    {mayExtend ? "Extend shift" : "Request extension"}
                   </button>
                   <button
                     className={ghostBtn}
@@ -409,6 +503,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
             <ShiftTeamPanel
               branchId={ws.active_branch_id ?? ""}
               canEnd={manager || ws.role === "admin"}
+              canExtend={(id) => canAdjustShiftTime(ws, id)}
               snapshot={{
                 ...state.snapshot,
                 shifts: manager ? shifts : shifts.filter((s) => s.user_id === userId),
@@ -503,7 +598,10 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           {manager && <EmployeeSummary shifts={shifts} name={name} now={now} rules={rules} />}
 
           {dialog === "extend" && (
-            <Modal title="Extend shift" onClose={() => setDialog(null)}>
+            <Modal
+              title={mayExtend ? "Extend shift" : "Request extension"}
+              onClose={() => setDialog(null)}
+            >
               <div className="space-y-3">
                 <Field label="Extra minutes">
                   <input
@@ -515,7 +613,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                     onChange={(e) => setMins(Number(e.target.value))}
                   />
                 </Field>
-                <Field label={manager ? "Approval reason" : "Extension request reason"}>
+                <Field label={mayExtend ? "Approval reason" : "Extension request reason"}>
                   <input
                     className={inputCls}
                     value={note}
@@ -537,14 +635,9 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                     if (!mine) return;
                     setBusy(true);
                     try {
-                      await ShiftService.extension(
-                        mine.id,
-                        mins,
-                        note,
-                        Boolean(state.snapshot?.can_manage),
-                      );
+                      await ShiftService.extension(mine.id, mins, note, mayExtend);
                       toast.success(
-                        state.snapshot?.can_manage
+                        mayExtend
                           ? "Extension approved"
                           : "Extension requested — waiting for approval",
                       );
@@ -557,7 +650,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                     }
                   }}
                 >
-                  {state.snapshot?.can_manage ? "Approve extension" : "Request extension"}
+                  {mayExtend ? "Approve extension" : "Request extension"}
                 </button>
               </div>
             </Modal>

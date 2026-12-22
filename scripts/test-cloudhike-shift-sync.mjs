@@ -15,7 +15,9 @@ try {
     assert.equal(env?.runtime_environment, "development");
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
     if (process.argv.includes("--rehearse")) {
-      await tx.unsafe(await readFile("cloudhike/migrations/0151_shift_deadlines.sql", "utf8"));
+      await tx.unsafe(
+        await readFile("cloudhike/migrations/0152_shift_duration_permissions.sql", "utf8"),
+      );
     }
     const [p] =
       await tx`SELECT p.pharmacy_id, h.owner_id, b.branch_id, p.id, p.selling_price, m.user_id AS cashier
@@ -42,6 +44,54 @@ try {
     const asActor = (user) =>
       tx`SELECT set_config('request.jwt.claim.sub',${user.id},true),set_config('request.jwt.claim.role','authenticated',true)`;
     await asActor(actor);
+    const denied = { code: "42501" };
+    await assert.rejects(
+      tx.savepoint((t) => t`SELECT save_shift_duration(${p.pharmacy_id},${p.branch_id},600)`),
+      denied,
+    );
+    await assert.rejects(
+      tx.savepoint((t) => t`SELECT save_shift_duration(${p.pharmacy_id},NULL,600)`),
+      denied,
+    );
+    const [defaults] =
+      await tx`SELECT shift_rules(${p.pharmacy_id})->>'default_shift_minutes' AS minutes`;
+    assert.equal(defaults.minutes, "750");
+    await asActor(manager);
+    await tx`SELECT save_shift_duration(${p.pharmacy_id},NULL,750)`;
+    await assert.rejects(
+      tx.savepoint((t) => t`SELECT save_shift_duration(${p.pharmacy_id},gen_random_uuid(),600)`),
+      denied,
+    );
+    const undoDuration = new Error("rollback delegated timing");
+    await assert.rejects(
+      tx.savepoint(async (t) => {
+        await t`UPDATE pharmacy_memberships SET branch_ids=ARRAY[${p.branch_id}::uuid],
+        branch_permissions=jsonb_build_object(${p.branch_id}::text,'["shifts.view","shifts.manage"]'::jsonb)
+        WHERE user_id=${actor.id} AND pharmacy_id=${p.pharmacy_id}`;
+        await t`SELECT set_config('request.jwt.claim.sub',${actor.id},true)`;
+        await t`SELECT save_shift_duration(${p.pharmacy_id},${p.branch_id},600)`;
+        await assert.rejects(
+          t.savepoint((q) => q`SELECT save_shift_duration(${p.pharmacy_id},NULL,900)`),
+          denied,
+        );
+        await assert.rejects(
+          t.savepoint((q) => q`SELECT save_shift_duration(gen_random_uuid(),${p.branch_id},900)`),
+          denied,
+        );
+        const [custom] =
+          await t`INSERT INTO employee_shifts(pharmacy_id,user_id,branch_id,status,started_at,scheduled_minutes)
+        VALUES(${p.pharmacy_id},${manager.id},${p.branch_id},'active',now()-interval '601 minutes',960)
+        RETURNING id, scheduled_minutes`;
+        assert.equal(custom.scheduled_minutes, 600);
+        await t`SELECT afyadawa_private.end_due_shifts()`;
+        const [closed] =
+          await t`SELECT ended_at=started_at+interval '600 minutes' AS correct FROM employee_shifts WHERE id=${custom.id}`;
+        assert.equal(closed.correct, true);
+        throw undoDuration;
+      }),
+      (e) => e === undoDuration,
+    );
+    await asActor(actor);
     const [policy] = await tx`SELECT coalesce((afyadawa_private.operation_policy(
       ${p.pharmacy_id},${actor.id},${p.branch_id})->>'maximum_hours')::int,24) AS hours`;
     let [shift] =
@@ -60,15 +110,29 @@ try {
       tx`UPDATE employee_shifts SET started_at=clock_timestamp()-make_interval(mins=>${minutes}) WHERE id=${shift.id}`;
     const keepWorking = async (when) =>
       tx.savepoint((t) => t`SELECT public.extend_own_shift(${shift.id},${when}::timestamptz)`);
-    await setAge(710);
-    await assert.rejects(keepWorking(await deadline()), /window/);
+    await tx`SET LOCAL afyadawa.rpc_definer='off'`;
+    assert.equal(
+      (await tx`UPDATE employee_shifts SET scheduled_minutes=900 WHERE id=${shift.id} RETURNING id`)
+        .length,
+      0,
+    );
+    await tx`SET LOCAL afyadawa.rpc_definer='on'`;
+    assert.equal(
+      (await tx`SELECT scheduled_minutes FROM employee_shifts WHERE id=${shift.id}`)[0]
+        .scheduled_minutes,
+      750,
+    );
     await setAge(725);
     const initial = await deadline();
+    await assert.rejects(keepWorking(initial), denied);
+    await assert.rejects(
+      tx.savepoint((t) => t`SELECT approve_shift_extension(${shift.id},30,'Self approval')`),
+      /permission|access|denied/i,
+    );
     await asActor(manager);
     await assert.rejects(keepWorking(initial), /Own assigned/);
+    await tx`SELECT approve_shift_extension(${shift.id},30,'Approved extra time')`;
     await asActor(actor);
-    await keepWorking(initial);
-    await assert.rejects(keepWorking(initial), /window/);
     assert.equal(Date.parse(await deadline()) - Date.parse(initial), 1800000);
     await setAge(755);
     await tx`SELECT afyadawa_private.end_due_shifts()`;
@@ -213,7 +277,7 @@ try {
     assert.equal(await stock(), before - 1);
     const [timing] = await tx`SELECT extended_minutes,ended_at::text AS at
       FROM public.employee_shifts WHERE id=${shift.id}`;
-    assert.equal(timing.extended_minutes, 0);
+    assert.equal(timing.extended_minutes, 30);
     assert.equal(timing.at, cutoff);
     const events = await tx`SELECT action FROM public.shift_events WHERE shift_id=${shift.id}
       AND action LIKE 'close_extension_%' ORDER BY created_at`;

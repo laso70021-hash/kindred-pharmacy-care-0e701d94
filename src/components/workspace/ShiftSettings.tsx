@@ -1,3 +1,4 @@
+import { STANDARD_SHIFT_MINUTES } from "@/lib/shifts";
 import { WeeklyHoursEditor } from './WeeklyHoursEditor';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,10 +27,10 @@ export function ShiftSettings({ ws, section='all', onCancel }: { ws: Workspace; 
   const hours = branch ? value.branches[branch] : value;
   return <section className={`${cardCls} p-5 space-y-4`}>
     <h3 className="font-black">{section==='hours'?'Weekly Opening Hours':section==='shifts'?'Employee Working Hours & Reminders':'Business operating hours & shift reminders'}</h3>
-    <p className="text-xs text-slate-500">Owner-controlled settings. Overnight hours are supported. Closing time and planned shift duration only trigger reminders; neither closes shifts. Calendar-day reports remain midnight to midnight. Business-day reporting uses its own cutoff. Reporting timezone/cutoff changes take effect on a future day; historical boundaries are preserved.</p>
+    <p className="text-xs text-slate-500">Shifts end automatically after the planned duration plus approved extensions. Breaks count toward this limit. Business hours and reporting cutoffs remain separate.</p>
     {rules.isLoading && <p>Loading settings…</p>}{rules.error && <p role="alert">{errorText(rules.error)}</p>}
-    {section!=='hours'&&<div className="border rounded-xl p-4 space-y-3"><h4 className="font-bold">Employee planned working hours</h4><p className="text-xs text-slate-500">Applies to new shifts and handovers. Employees cannot change these durations. Opening hours and reporting dates remain independent.</p>
-      <Field label="Default shift hours"><input type="number" min={1} max={16} step={0.25} className={inputCls} value={(value.default_shift_minutes ?? 480)/60} onChange={e=>setValue({...value,default_shift_minutes:Math.round(Number(e.target.value)*60)})}/></Field>
+    {section!=='hours'&&<div className="border rounded-xl p-4 space-y-3"><h4 className="font-bold">Employee planned working hours</h4><p className="text-xs text-slate-500">New shifts and handovers use the employee’s assigned hours first, then the branch plan, then the business default. Owners and authorized shift managers can adjust the plan in Shifts.</p>
+      <Field label="Default shift hours"><input type="number" min={1} max={16} step={0.25} className={inputCls} value={(value.default_shift_minutes ?? STANDARD_SHIFT_MINUTES)/60} onChange={e=>setValue({...value,default_shift_minutes:Math.round(Number(e.target.value)*60)})}/></Field>
       {staff.filter(s=>s.user_id).map(person=><Field key={person.user_id} label={`${person.full_name || 'Team member'} — hours (blank inherits default)`}><input type="number" min={1} max={16} step={0.25} className={inputCls} value={value.employee_minutes?.[person.user_id!] == null ? '' : value.employee_minutes[person.user_id!]! / 60} placeholder="Use business default" onChange={e=>{const employee_minutes={...value.employee_minutes};if(e.target.value==='')delete employee_minutes[person.user_id!];else employee_minutes[person.user_id!]=Math.round(Number(e.target.value)*60);setValue({...value,employee_minutes});}}/></Field>)}
     </div>}
     {section!=='shifts'&&<><Field label="Business timezone (IANA)"><select className={inputCls} value={value.timezone} onChange={e=>setValue({...value,timezone:e.target.value})}>{[...new Set([value.timezone,'Africa/Dar_es_Salaam','UTC',...((Intl as unknown as {supportedValuesOf?:(key:string)=>string[]}).supportedValuesOf?.('timeZone')??[])])].sort().map(zone=><option key={zone} value={zone}>{zone==='Africa/Dar_es_Salaam'?'East Africa Time (EAT, UTC+03:00)':zone}</option>)}</select></Field>

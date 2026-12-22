@@ -18,9 +18,11 @@ export function ShiftTeamPanel({
   onReport,
   branchId = "",
   canEnd = snapshot.can_manage,
+  canExtend = () => snapshot.can_manage,
 }: {
   branchId?: string;
   canEnd?: boolean;
+  canExtend?: (branch: string | null) => boolean;
   snapshot: ShiftSnapshot;
   now: number;
   pharmacyId: string;
@@ -296,7 +298,7 @@ export function ShiftTeamPanel({
                             End shift now
                           </button>
                         )}
-                        {snapshot.can_manage && (
+                        {snapshot.can_manage && canExtend(s.branch_id) && (
                           <button
                             className={ghostBtn}
                             onClick={() => {

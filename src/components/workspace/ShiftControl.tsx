@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Play, Coffee, Clock, Square } from 'lucide-react';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { ShiftService } from '@/lib/shift-service';
-import { hasPermission } from '@/lib/access';
+import { canAdjustShiftTime, hasPermission } from '@/lib/access';
 import { clock, plannedMinutes, workedSeconds } from '@/lib/shifts';
 import { BlindShiftCloseModal as CloseShiftModal } from './BlindShiftCloseModal';
 
@@ -64,12 +64,12 @@ export function ShiftReminders({ ws, userId, disabled }: { ws: Workspace; userId
   if (state.window?.warning || state.window?.expired) return (
     <section role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
       <div className="flex-1 min-w-48">
-        <strong>{state.window.expired ? "Shift time is up" : "12-hour shift limit reached"}</strong>
+        <strong>{state.window.expired ? "Shift time is up" : "Final 30 minutes of your shift"}</strong>
         <p>{state.window.expired ? "Sales have stopped. Check Shifts for your cash count." :
-          `Your shift ends automatically in ${clock(Math.ceil(state.window.remaining / 1000))}. End it now or extend your time.`}</p>
+          `Your shift ends automatically in ${clock(Math.ceil(state.window.remaining / 1000))}.`}</p>
       </div>
       <button type="button" className="rounded-lg bg-rose-700 px-3 py-2 font-semibold text-white" disabled={state.changing} onClick={()=>void state.changeShift("end")}>End shift now</button>
-      {state.window.warning && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white" disabled={state.changing} onClick={()=>void state.changeShift("continue")}>Extend 30 minutes</button>}
+      {state.window.warning && canAdjustShiftTime(ws,state.mine.branch_id) && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white" disabled={state.changing} onClick={()=>void state.changeShift("continue")}>Extend 30 minutes</button>}
     </section>
   );
   const metrics = shiftHours(state.mine, state.now, state.snapshot.rules);

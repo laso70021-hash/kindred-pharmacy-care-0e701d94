@@ -47,6 +47,10 @@ export function hasPermission(
   return permissions.includes(permission);
 }
 
+export function canAdjustShiftTime(ws: Workspace, branch: string | null): boolean {
+  return ws.role !== "admin" && hasPermission(ws, "shifts.manage", branch, true);
+}
+
 export function hasAnyPermission(ws: Workspace, permission: string): boolean {
   if (ws.business_type === "supplier" && permission.startsWith("prescriptions.")) return false;
   if (hasPermission(ws, permission, null)) return true;

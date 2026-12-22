@@ -27,6 +27,9 @@ const shiftSummarySchema = z.object({
 });
 
 export const ShiftService = {
+  async saveDuration(pid: string, branch: string | null, minutes: number | null) {
+    ok(await db.rpc('save_shift_duration', { _pharmacy: pid, _branch: branch, _minutes: minutes }));
+  },
   async endNow(shift: string) {
     return ok(await db.rpc('end_shift_now', { _shift: shift })) as string;
   },
