@@ -60,7 +60,15 @@ export function BlindShiftCloseModal({
     [busy, offline, online, pendingSales, syncing, userId],
   );
   const expiredIds = pendingSales
-    .filter((sale) => sale.status === "review" && shiftTimeExceeded(sale.error))
+    .filter(
+      (sale) =>
+        sale.status === "review" &&
+        (shiftTimeExceeded(sale.error) ||
+          (shift.awaiting_declaration &&
+            /request receipt approval|original shift is no longer active|start your assigned shift/i.test(
+              sale.error ?? "",
+            ))),
+    )
     .map((sale) => sale.id);
   const [requested, setRequested] = useState<Shift["closing_extension"]>();
   const extension =
@@ -145,23 +153,34 @@ export function BlindShiftCloseModal({
   return (
     <>
       <Modal
-        title={mode === "transfer" ? "End Shift & Hand Over" : "End Shift"}
+        title={
+          shift.awaiting_declaration
+            ? "Reconcile ended shift"
+            : mode === "transfer"
+              ? "End Shift & Hand Over"
+              : "End Shift"
+        }
         onClose={() => {
           if (!correcting && !busy && !syncing) onClose();
         }}
         contained
       >
         <div className="min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {shift.awaiting_declaration && (
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+              Your shift has ended. You can finish this cash count later in Shifts → Reconcile.
+            </p>
+          )}
           {!online && (
             <p role="alert" className="text-amber-800 text-sm">
-              Reconnect to synchronize sales and end this shift.
+              Reconnect to sync sales and submit your cash count.
             </p>
           )}
           {pending && (
             <section className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2 text-sm">
               <p role="alert" className="text-amber-900">
                 Sync or resolve the {pendingSales.length} pending{" "}
-                {pendingSales.length === 1 ? "sale" : "sales"} for this shift before ending it.
+                {pendingSales.length === 1 ? "sale" : "sales"} before submitting your cash count.
               </p>
               <button
                 type="button"
@@ -211,7 +230,9 @@ export function BlindShiftCloseModal({
                       operation.status !== "syncing" &&
                       !(extension?.approved && listed.includes(operation.id)) && (
                         <p role="status" className="w-full text-xs text-rose-800 break-words">
-                          {saleSyncMessage(operation)}
+                          {shift.awaiting_declaration && expiredIds.includes(operation.id)
+                            ? "Manager approval is needed to sync this saved receipt."
+                            : saleSyncMessage(operation)}
                         </p>
                       )}
                   </li>
@@ -221,23 +242,22 @@ export function BlindShiftCloseModal({
                 <div className="space-y-2 rounded-lg border border-amber-200 bg-white p-3 text-xs">
                   {listed.length !== expiredIds.length ? (
                     <>
-                      <p>
-                        Ask your manager to approve these saved receipts in Shifts. The system
-                        calculates the extra time when you end the shift.
-                      </p>
+                      <p>Ask your manager to approve these saved receipts in Shifts.</p>
                       <button
                         type="button"
                         className={primaryBtn}
                         disabled={!online || busy || syncing}
                         onClick={() => void requestClosingTime()}
                       >
-                        Request closing extension
+                        {shift.awaiting_declaration
+                          ? "Request receipt approval"
+                          : "Request closing extension"}
                       </button>
                     </>
                   ) : (
                     <p role="status">
                       {extension?.approved
-                        ? "Closing extension approved. Retry sync if the receipt is still pending."
+                        ? "Approved. Retry sync if the receipt is still pending."
                         : "Waiting for manager approval. Keep this screen open to sync automatically."}
                     </p>
                   )}
@@ -345,7 +365,11 @@ export function BlindShiftCloseModal({
             onClick={() => void submit()}
             disabled={!valid || busy || syncing}
           >
-            {busy ? "Submitting…" : "Submit & End Shift"}
+            {busy
+              ? "Submitting…"
+              : shift.awaiting_declaration
+                ? "Submit cash count"
+                : "Submit & End Shift"}
           </button>
         </div>
       </Modal>

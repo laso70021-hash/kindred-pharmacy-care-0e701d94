@@ -3,7 +3,7 @@ export function createCloudhikeDataClient(send: (input: CloudQuery) => Promise<a
   const pending = new Map<string, string>();
   async function rpc(name: string, args: Record<string, unknown> = {}, offline?: CloudQuery["offline"]) {
     const mutates =
-      /^(save_|create_|import_|submit_|sync_|receive_|confirm_|review_|advance_|report_|resolve_|update_|delete_|record_|start_|close_|end_|set_|assign_|accept_)/.test(
+      /^(save_|create_|import_|submit_|sync_|receive_|confirm_|review_|advance_|report_|resolve_|update_|delete_|record_|start_|close_|end_|extend_|set_|assign_|accept_)/.test(
         name,
       );
     let key = "";

@@ -129,7 +129,6 @@ export function PosTab({
   const [drawer, setDrawer] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [heldOpen, setHeldOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
   const [shiftPanel, setShiftPanel] = useState(false);
   const [returns, setReturns] = useState(false);
   const [rxReview, setRxReview] = useState(false);
@@ -142,6 +141,7 @@ export function PosTab({
     JSON.stringify([auth.user?.id, ws.id, branch, ws.role, ws.access?.revision]),
   );
   const shiftState = useShiftState(pid, auth.user?.id ?? "", branch || null, "status");
+  const closing = Boolean(shiftState.reconcile || shiftState.changing);
   const readOnly = isReadOnly(ws.status, ws.role);
 
   useEffect(
@@ -182,7 +182,8 @@ export function PosTab({
     ws.business_type === "pharmacy" && cart.some((l) => byId.get(l.id)?.is_prescription_required);
   const rxRequired = hasRxItems && usePrescriptionQueue;
   const matchingShift =
-    shiftState.mine?.branch_id === branch && shiftState.mine.status === "active";
+    shiftState.mine?.branch_id === branch && shiftState.mine.status === "active" &&
+    !shiftState.window?.expired && !shiftState.changing;
   const shiftUnknown = online && (shiftState.stale || shiftState.isError);
   const shiftLabel = shiftState.isLoading
     ? "Checking your shift…"
@@ -455,17 +456,13 @@ export function PosTab({
           onClose={() => setDrawer(false)}
         />
       )}
-      {closing && shiftState.mine && (
+      {shiftState.reconcile && (
         <BlindShiftCloseModal
           ws={ws}
           userId={auth.user?.id ?? ""}
-          shift={shiftState.mine}
+          shift={shiftState.reconcile}
           mode="end"
-          onClose={() => setClosing(false)}
-          onClosed={() => {
-            setClosing(false);
-            void shiftState.refetch();
-          }}
+          onClose={() => shiftState.setReconcileId(null)}
         />
       )}
       {rxReview && (
@@ -690,7 +687,7 @@ export function PosTab({
               }
               onClick={() => {
                 if (shiftUnknown) void shiftState.refetch();
-                else if (matchingShift) setClosing(true);
+                else if (matchingShift) void shiftState.changeShift("end");
                 else setShiftPanel(true);
               }}
             >

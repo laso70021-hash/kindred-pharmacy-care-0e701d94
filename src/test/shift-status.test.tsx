@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { ShiftHeaderWidget, ShiftReminders } from '@/components/workspace/ShiftControl';
 import type { Workspace } from '@/lib/pharmacy-types';
 import { DEFAULT_SHIFT_RULES } from '@/lib/shift-management';
+import { shiftWindow } from '@/lib/shifts';
 const mocks=vi.hoisted(()=>({state:vi.fn(),start:vi.fn(),close:vi.fn(),act:vi.fn()}));
 vi.mock('@/hooks/useShiftState',()=>({useShiftState:mocks.state}));
 vi.mock('@/lib/shift-service',()=>({ShiftService:{start:mocks.start,close:mocks.close,act:mocks.act}}));
@@ -13,6 +14,22 @@ const ws={id:'p',role:'owner'} as Workspace;
 const state={mine:null,snapshot:{shifts:[],rules:DEFAULT_SHIFT_RULES},now:0,stale:false,isLoading:false,isError:false};
 afterEach(()=>{cleanup();vi.clearAllMocks();vi.useRealTimers();});
 describe('verified shift status and manual start',()=>{
+ it('offers a choice at 12 elapsed hours, including breaks, and expires at 12:30',()=>{
+   const mine={id:'s',user_id:'u',status:'active',started_at:'2026-11-29T00:00:00Z',ended_at:null,break_seconds:600,extended_minutes:0} as import('@/lib/shifts').Shift;
+   const start=Date.parse(mine.started_at);
+   const now=start+720*60_000;
+   expect(shiftWindow(mine,now-1).warning).toBe(false);
+   expect(shiftWindow(mine,now).warning).toBe(true);
+   expect(shiftWindow(mine,now+1800000).expired).toBe(true);
+   const changeShift=vi.fn();
+   mocks.state.mockReturnValue({...state,mine,now,window:shiftWindow(mine,now),changeShift});
+   render(<ShiftReminders ws={ws} userId="u"/>);
+   expect(changeShift).not.toHaveBeenCalled();
+   fireEvent.click(screen.getByRole('button',{name:'Extend 30 minutes'}));
+   expect(changeShift).toHaveBeenCalledWith('continue');
+   fireEvent.click(screen.getByRole('button',{name:'End shift now'}));
+   expect(changeShift).toHaveBeenCalledWith('end');
+ });
  it('distinguishes loading, error, offline/stale and confirmed off shift',()=>{
   for(const [extra,label] of [[{isLoading:true},'Loading shift'],[{isError:true,snapshot:undefined},'Shift unavailable'],[{stale:true},'offline / stale'],[{},'Start Shift']] as const){
    mocks.state.mockReturnValue({...state,...extra});const view=render(<ShiftHeaderWidget ws={ws} userId="u" onOpen={()=>{}} employeeName="Issa"/>);

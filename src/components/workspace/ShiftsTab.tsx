@@ -242,6 +242,11 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
         />
       ) : (
         <>
+          <p className="rounded-xl border bg-slate-50 p-3 text-xs text-slate-700">
+            After 12 hours, choose End shift or Extend 30 minutes. Without an extension, the shift
+            ends automatically at 12 hours 30 minutes, including breaks. You can submit cash counts
+            afterward from shift history.
+          </p>
           {state.isLoading && <p role="status">Loading authoritative shift information…</p>}
           {state.isError && (
             <p role="alert" className="text-sm text-rose-700">
@@ -369,6 +374,15 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                       <Coffee className="w-3.5 h-3.5" /> Take break
                     </button>
                   )}
+                  {state.window?.warning && (
+                    <button
+                      className={primaryBtn}
+                      disabled={busy || state.changing || state.stale}
+                      onClick={() => void state.changeShift("continue")}
+                    >
+                      Extend 30 minutes
+                    </button>
+                  )}
                   <button className={ghostBtn} disabled={busy} onClick={() => setDialog("extend")}>
                     <Timer className="w-3.5 h-3.5" /> Extend shift
                   </button>
@@ -381,8 +395,8 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                   </button>
                   <button
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-                    disabled={busy}
-                    onClick={() => setClosing("end")}
+                    disabled={busy || state.changing || state.offline}
+                    onClick={() => void state.changeShift("end")}
                   >
                     <Square className="w-3.5 h-3.5" /> End shift
                   </button>
@@ -394,6 +408,7 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
           {state.snapshot && state.now !== null && (
             <ShiftTeamPanel
               branchId={ws.active_branch_id ?? ""}
+              canEnd={manager || ws.role === "admin"}
               snapshot={{
                 ...state.snapshot,
                 shifts: manager ? shifts : shifts.filter((s) => s.user_id === userId),
@@ -457,8 +472,22 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                               ? "Took over"
                               : "—"}
                         </td>
-                        <td>{STATUS[s.status]}</td>
+                        <td>
+                          {STATUS[s.status]}
+                          {s.awaiting_declaration && (
+                            <p className="text-amber-800">Cash count pending</p>
+                          )}
+                        </td>
                         <td className="text-right">
+                          {s.awaiting_declaration && s.user_id === userId && (
+                            <button
+                              type="button"
+                              className={primaryBtn}
+                              onClick={() => state.setReconcileId(s.id)}
+                            >
+                              Reconcile
+                            </button>
+                          )}
                           <button className={ghostBtn} onClick={() => setReport(s.id)}>
                             <FileText className="w-3.5 h-3.5" /> Report
                           </button>
@@ -532,6 +561,15 @@ export function ShiftsTab({ ws, userId }: { ws: Workspace; userId: string }) {
                 </button>
               </div>
             </Modal>
+          )}
+          {state.reconcile && (
+            <CloseShiftModal
+              ws={ws}
+              userId={userId}
+              shift={state.reconcile}
+              mode="end"
+              onClose={() => state.setReconcileId(null)}
+            />
           )}
           {closing && mine && (
             <CloseShiftModal

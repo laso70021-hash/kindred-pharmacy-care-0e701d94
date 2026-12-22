@@ -11,6 +11,7 @@ import { createCloudhikeGoogle } from "./cloudhike-google.server";
 import { configuredAuthOrigin } from "./auth-origin.server";
 import { BUSINESS_DOMAIN, businessHostSlug } from './business-domain';
 import { businessDomains } from './business-domain.server';
+import { startShiftTimer } from "./shift-timer.server";
 
 // Vite reloads server modules while editing; retain bounded pools rather than
 // opening another set of database connections on every hot reload.
@@ -72,6 +73,7 @@ export function primaryRuntime(request: Request) {
     pools.set(dbUrl, db);
   }
   const project = process.env["CLOUDHIKE_SOURCE_PROJECT_ID"] ?? "";
+  if (!preview && !development && project) startShiftTimer(db, project);
   const managedAuthUrl = process.env["CLOUDHIKE_AUTH_URL"] ?? process.env["AUTH_URL"] ?? "";
   const managedAuthKey =
     process.env["CLOUDHIKE_AUTH_PUBLISHABLE_KEY"] ?? process.env["AUTH_PUBLISHABLE_KEY"] ?? "";

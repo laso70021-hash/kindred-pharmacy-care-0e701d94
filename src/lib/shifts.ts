@@ -6,6 +6,8 @@ export interface ClosingExtension {
 }
 export interface Shift {
   closing_extension?: ClosingExtension;
+  auto_end_at?: string;
+  awaiting_declaration?: boolean;
   id: string; pharmacy_id: string; branch_id: string | null; user_id: string; status: 'active' | 'on_break' | 'ended' | 'transferred';
   started_at: string; ended_at: string | null; scheduled_minutes: number; extended_minutes: number; break_seconds: number;
   break_started_at: string | null; handover_to: string | null; handover_from_shift: string | null; accepted_at: string | null; note: string | null;
@@ -13,6 +15,14 @@ export interface Shift {
   expected_cash?: number | null; counted_cash?: number | null; cash_difference?: number | null;
   close_note?: string | null; handover_cash?: number | null; handover_notes?: unknown;
   received_cash?: number | null; received_note?: string | null; review_status?: string | null; review_note?: string | null;
+}
+
+export function shiftWindow(shift: Shift, now: number) {
+  const deadline = shift.auto_end_at ? Date.parse(shift.auto_end_at)
+    : Date.parse(shift.started_at) + (750 + (shift.extended_minutes ?? 0)) * 60_000;
+  const remaining = deadline - now;
+  return { deadline, remaining, warning: !shift.ended_at && remaining > 0 && remaining <= 30 * 60_000,
+    expired: !shift.ended_at && remaining <= 0 };
 }
 
 /** Seconds worked = elapsed minus breaks (including a break still running). */

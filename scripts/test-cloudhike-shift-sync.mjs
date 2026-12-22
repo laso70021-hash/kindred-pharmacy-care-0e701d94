@@ -15,9 +15,7 @@ try {
     assert.equal(env?.runtime_environment, "development");
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
     if (process.argv.includes("--rehearse")) {
-      await tx.unsafe(
-        await readFile("cloudhike/migrations/0150_receipt_shift_close_extension.sql", "utf8"),
-      );
+      await tx.unsafe(await readFile("cloudhike/migrations/0151_shift_deadlines.sql", "utf8"));
     }
     const [p] =
       await tx`SELECT p.pharmacy_id, h.owner_id, b.branch_id, p.id, p.selling_price, m.user_id AS cashier
@@ -54,6 +52,60 @@ try {
       [shift] =
         await tx`INSERT INTO public.employee_shifts(pharmacy_id,user_id,branch_id,status,started_at)
       VALUES(${p.pharmacy_id},${actor.id},${p.branch_id},'active',now()-make_interval(hours=>${policy.hours},mins=>5)) RETURNING id`;
+    const deadline = async () =>
+      (
+        await tx`SELECT afyadawa_private.shift_deadline(id,started_at,extended_minutes)::text AS limit_at FROM employee_shifts WHERE id=${shift.id}`
+      )[0].limit_at;
+    const setAge = async (minutes) =>
+      tx`UPDATE employee_shifts SET started_at=clock_timestamp()-make_interval(mins=>${minutes}) WHERE id=${shift.id}`;
+    const keepWorking = async (when) =>
+      tx.savepoint((t) => t`SELECT public.extend_own_shift(${shift.id},${when}::timestamptz)`);
+    await setAge(710);
+    await assert.rejects(keepWorking(await deadline()), /window/);
+    await setAge(725);
+    const initial = await deadline();
+    await asActor(manager);
+    await assert.rejects(keepWorking(initial), /Own assigned/);
+    await asActor(actor);
+    await keepWorking(initial);
+    await assert.rejects(keepWorking(initial), /window/);
+    assert.equal(Date.parse(await deadline()) - Date.parse(initial), 1800000);
+    await setAge(755);
+    await tx`SELECT afyadawa_private.end_due_shifts()`;
+    assert.equal(
+      (await tx`SELECT ended_at FROM employee_shifts WHERE id=${shift.id}`)[0].ended_at,
+      null,
+    );
+    for (const user of [manager, actor]) {
+      const undo = new Error("undo end test");
+      await assert.rejects(
+        tx.savepoint(async (t) => {
+          await t`SELECT set_config('request.jwt.claim.sub',${user.id},true)`;
+          const [first] = await t`SELECT public.end_shift_now(${shift.id})::text AS at`;
+          assert.ok(first.at);
+          assert.equal(
+            (await t`SELECT public.end_shift_now(${shift.id})::text AS at`)[0].at,
+            first.at,
+          );
+          throw undo;
+        }),
+        (e) => e === undo,
+      );
+    }
+    await setAge(785);
+    const cutoff = await deadline();
+    await tx`SELECT afyadawa_private.end_due_shifts()`;
+    await tx`SELECT afyadawa_private.end_due_shifts()`;
+    const [ended] =
+      await tx`SELECT ended_at::text AS at, counted_cash, review_status FROM employee_shifts WHERE id=${shift.id}`;
+    assert.equal(ended.at, cutoff);
+    assert.equal(ended.counted_cash, null);
+    assert.equal(ended.review_status, "pending");
+    assert.equal(
+      (await tx`SELECT id FROM shift_events WHERE shift_id=${shift.id} AND action='auto_end'`)
+        .length,
+      1,
+    );
     const stock = async () =>
       Number(
         (
@@ -67,7 +119,7 @@ try {
       _pharmacy: p.pharmacy_id,
       _branch: p.branch_id,
       _kind: "sale",
-      _captured_at: new Date().toISOString(),
+      _captured_at: new Date(Date.parse(cutoff) - 60_000).toISOString(),
       _payload: {
         method: "cash",
         discount: 0,
@@ -86,7 +138,7 @@ try {
         offline: { userId, shiftId },
       });
     await assert.rejects(send(shift.id, crypto.randomUUID()), /Sign-in could not be verified/);
-    await assert.rejects(send(), /tell manager to extend time/);
+    await assert.rejects(send(), /Request receipt approval/);
     assert.equal(await stock(), before);
     await tx`SET LOCAL afyadawa.rpc_definer='off'`;
     const extend = async (request = null, user = actor, target = shift.id) =>
@@ -110,21 +162,25 @@ try {
     assert.equal(request.approved, false);
     assert.deepEqual(request.receipts, [args._id]);
     assert.deepEqual(await extend(), request);
-    await assert.rejects(send(), /tell manager to extend time/);
+    await assert.rejects(send(), /Request receipt approval/);
     await assert.rejects(extend(request.id, stranger));
     await assert.rejects(extend(request.id), /Access denied/);
     await assert.rejects(extend(crypto.randomUUID(), manager), /request changed/);
     const snapshot = async () =>
       (await tx`SELECT public.shift_snapshot(${p.pharmacy_id},${p.branch_id}) AS state`)[0].state;
     const pending = await snapshot();
-    assert.equal(pending.mine.closing_extension.id, request.id);
+    assert.equal(pending.mine, null);
+    assert.equal(pending.shifts.find((s) => s.id === shift.id).closing_extension.id, request.id);
     await asActor(manager);
     const team = await snapshot();
     assert.equal(team.shifts.find((s) => s.id === shift.id).closing_extension.approved, false);
     assert.equal((await extend(request.id, manager)).approved, true);
     assert.equal((await extend(request.id, manager)).approved, true);
     await asActor(actor);
-    assert.equal((await snapshot()).mine.closing_extension.approved, true);
+    assert.equal(
+      (await snapshot()).shifts.find((s) => s.id === shift.id).closing_extension.approved,
+      true,
+    );
     await assert.rejects(
       tx.savepoint(
         (t) => t`SELECT public.submit_blind_shift_close(${shift.id},0,0,0,0,
@@ -134,7 +190,7 @@ try {
     );
     const original = args._id;
     args._id = crypto.randomUUID();
-    await assert.rejects(send(), /tell manager to extend time/);
+    await assert.rejects(send(), /Request receipt approval/);
     args._id = original;
     await assert.rejects(send(crypto.randomUUID()), /original shift is no longer active/);
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
@@ -155,10 +211,10 @@ try {
     assert.deepEqual(replay.data, saved.data);
     await tx`SET LOCAL afyadawa.rpc_definer='on'`;
     assert.equal(await stock(), before - 1);
-    const [timing] = await tx`SELECT extended_minutes,
-      ceil(extract(epoch FROM ended_at-started_at)/60)::int - ${policy.hours}::int*60 AS expected
+    const [timing] = await tx`SELECT extended_minutes,ended_at::text AS at
       FROM public.employee_shifts WHERE id=${shift.id}`;
-    assert.equal(timing.extended_minutes, timing.expected);
+    assert.equal(timing.extended_minutes, 0);
+    assert.equal(timing.at, cutoff);
     const events = await tx`SELECT action FROM public.shift_events WHERE shift_id=${shift.id}
       AND action LIKE 'close_extension_%' ORDER BY created_at`;
     assert.deepEqual(

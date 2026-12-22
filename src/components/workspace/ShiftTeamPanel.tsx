@@ -17,8 +17,10 @@ export function ShiftTeamPanel({
   pharmacyId,
   onReport,
   branchId = "",
+  canEnd = snapshot.can_manage,
 }: {
   branchId?: string;
+  canEnd?: boolean;
   snapshot: ShiftSnapshot;
   now: number;
   pharmacyId: string;
@@ -39,6 +41,19 @@ export function ShiftTeamPanel({
   const email = useServerFn(deliverShiftReport);
   const timezone = snapshot.rules.timezone;
   const active = snapshot.shifts.filter((s) => !s.ended_at);
+  const endShift = async (shift: ManagedShift) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await ShiftService.endNow(shift.id);
+      toast.success("Shift ended. The employee can submit their cash count from shift history.");
+      await qc.invalidateQueries({ queryKey: ["shift", pharmacyId] });
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
   const matches = (s: ManagedShift) =>
     (!employee ||
       s.employee_name?.toLowerCase().includes(employee.toLowerCase()) ||
@@ -73,7 +88,7 @@ export function ShiftTeamPanel({
         review
           ? "Verified closure saved with audit history"
           : throughClose
-            ? "Closing extension approved. The cashier can sync the saved receipts."
+            ? "Approved. The cashier can sync the saved receipts."
             : "Extension approved",
       );
       setReview(null);
@@ -88,6 +103,40 @@ export function ShiftTeamPanel({
   };
   return (
     <section className={`${cardCls} p-5 space-y-4`}>
+      {snapshot.can_manage &&
+        snapshot.shifts
+          .filter(
+            (s) =>
+              s.awaiting_declaration &&
+              s.closing_extension &&
+              !s.closing_extension.approved &&
+              (!branch || s.branch_id === branch),
+          )
+          .map((s) => (
+            <div
+              key={s.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm"
+            >
+              <div>
+                <strong>
+                  {s.employee_name || s.user_id} · {s.branch_name}
+                </strong>
+                <p>Shift ended. Saved receipts awaiting approval.</p>
+              </div>
+              <button
+                type="button"
+                className={primaryBtn}
+                disabled={busy}
+                onClick={() => {
+                  setExtension(s);
+                  setThroughClose(true);
+                  setReason("Reconcile saved receipts after shift end");
+                }}
+              >
+                Review saved receipts
+              </button>
+            </div>
+          ))}
       <div>
         <h3 className="text-sm font-black">Currently on shift</h3>
         <p className="text-xs text-slate-500">
@@ -237,6 +286,16 @@ export function ShiftTeamPanel({
                         <button className={ghostBtn} onClick={() => onReport(s.id)}>
                           Report
                         </button>
+                        {canEnd && (
+                          <button
+                            className="rounded-lg bg-rose-700 px-3 py-2 font-semibold text-white"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void endShift(s)}
+                          >
+                            End shift now
+                          </button>
+                        )}
                         {snapshot.can_manage && (
                           <button
                             className={ghostBtn}
@@ -275,7 +334,9 @@ export function ShiftTeamPanel({
             review
               ? "Owner review — verified administrative closure"
               : throughClose
-                ? "Approve closing extension"
+                ? extension?.ended_at
+                  ? "Approve saved receipts"
+                  : "Approve closing extension"
                 : "Approve shift extension"
           }
           onClose={() => {
@@ -328,14 +389,18 @@ export function ShiftTeamPanel({
                 <strong>
                   {extension.employee_name || extension.user_id} · {extension.branch_name}
                 </strong>
-                <p>
-                  Time limit reached at {date(extension.closing_extension.deadline, timezone)} (
-                  {timezone}).
-                </p>
-                <p>
-                  Extra time will cover the gap through the cashier’s actual shift end. Only these
-                  saved receipts can sync. New sales stay blocked.
-                </p>
+                {extension.ended_at ? (
+                  <p>
+                    Shift ended at {date(extension.ended_at, timezone)} ({timezone}). Approval only
+                    allows the listed receipts to sync. The recorded end time stays unchanged.
+                  </p>
+                ) : (
+                  <p>
+                    Time limit reached at {date(extension.closing_extension.deadline, timezone)} (
+                    {timezone}). Extra time will cover the gap through the cashier’s actual shift
+                    end. Only these saved receipts can sync.
+                  </p>
+                )}
                 <p className="break-words font-mono">
                   {extension.closing_extension.receipts.map((id) => id.slice(0, 8)).join(", ")}
                 </p>
@@ -382,7 +447,9 @@ export function ShiftTeamPanel({
                 : review
                   ? "Save verified closure"
                   : throughClose
-                    ? "Extend to shift end"
+                    ? extension?.ended_at
+                      ? "Approve receipts"
+                      : "Extend to shift end"
                     : "Approve extension"}
             </button>
           </div>

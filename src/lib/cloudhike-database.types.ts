@@ -5214,6 +5214,7 @@ export type Database = {
         };
         Returns: string;
       };
+      end_shift_now: { Args: { _shift: string }; Returns: string };
       end_shift_sales_report: { Args: { _shift: string; _retry?: boolean }; Returns: Json };
       enforce_branch_rules: { Args: { [key: string]: never }; Returns: string };
       enforce_invite_limit: { Args: { [key: string]: never }; Returns: string };
@@ -5247,6 +5248,7 @@ export type Database = {
       enterprise_product_choices: { Args: { _business: string; _branch: string }; Returns: Json };
       enterprise_service_features: { Args: { _business: string }; Returns: Json };
       evaluate_business_hours: { Args: { _configuration: Json; _at: string }; Returns: Json };
+      extend_own_shift: { Args: { _shift: string; _deadline: string }; Returns: string };
       extend_trial: { Args: { _pharmacy_id: string; _days: number }; Returns: undefined };
       finalize_covlo_audio_request: {
         Args: { _audit: string; _model: string; _operation: string };

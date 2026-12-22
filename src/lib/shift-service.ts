@@ -27,6 +27,12 @@ const shiftSummarySchema = z.object({
 });
 
 export const ShiftService = {
+  async endNow(shift: string) {
+    return ok(await db.rpc('end_shift_now', { _shift: shift })) as string;
+  },
+  async extendOwn(shift: string, deadline: string) {
+    return ok(await db.rpc('extend_own_shift', { _shift: shift, _deadline: deadline })) as string;
+  },
   async currentForSignOut(): Promise<{ shift: Shift; business: string; business_type: 'pharmacy' | 'supplier'; status: string } | null> {
     return ok(await db.rpc('my_open_shift', {})) as { shift: Shift; business: string; business_type: 'pharmacy' | 'supplier'; status: string } | null;
   },

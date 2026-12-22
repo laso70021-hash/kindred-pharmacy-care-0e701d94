@@ -433,16 +433,22 @@ export async function executeCloudQuery(
     // must remain replayable after its shift ends, even when the response was lost.
     const expectedShift = input.kind === "rpc" && input.name === "sync_offline_operation" &&
       input.args?.["_kind"] === "sale" ? input.offline?.shiftId : null;
-    const recorded = expectedShift && (await tx`SELECT 1 FROM public.offline_operations
-      WHERE id=${String(input.args?.["_id"])}::uuid AND user_id=${actor.id} LIMIT 1`).length > 0;
+    const previousReceipt = expectedShift ? (await tx`SELECT
+      set_config('afyadawa.expected_shift',${expectedShift}::uuid::text,true),
+      set_config('afyadawa.receipt_time',${String(input.args?.["_captured_at"])},true),
+      set_config('afyadawa.settled_shift','',true),
+      EXISTS(SELECT 1 FROM public.offline_operations
+        WHERE id=${String(input.args?.["_id"])}::uuid AND user_id=${actor.id}) AS recorded`)[0] : null;
     const rows = await performanceSpan('db.execute', () => tx.unsafe(query, params as postgres.ParameterOrJSON<never>[]));
-    if (expectedShift && !recorded) {
+    if (expectedShift && !previousReceipt?.["recorded"]) {
       // create_sale locks the assigned shift until this transaction ends. A
       // mismatch rolls back the sale, stock, payment and both receipt records.
-      const [current] = await tx`SELECT public.my_open_shift()->'shift' AS shift`;
+      const [current] = await tx`SELECT public.my_open_shift()->'shift' AS shift,
+        current_setting('afyadawa.settled_shift',true) AS settled`;
       const shift = current?.["shift"];
-      if (shift?.id !== expectedShift || shift?.user_id !== actor.id ||
-          shift?.pharmacy_id !== input.args?.["_pharmacy"] || shift?.branch_id !== input.args?.["_branch"])
+      if (current?.["settled"] !== expectedShift &&
+          (shift?.id !== expectedShift || shift?.user_id !== actor.id ||
+          shift?.pharmacy_id !== input.args?.["_pharmacy"] || shift?.branch_id !== input.args?.["_branch"]))
         throw Object.assign(new Error("The original shift is no longer active. Ask a manager to reconcile this receipt."), { code: "P0001" });
     }
     let data: unknown =
