@@ -56,7 +56,6 @@ it("cannot authenticate before the authoritative migration gate is active", asyn
 it.each([
   { mfa: true },
   { deleted: true },
-  { confirmed: false },
   { sso: true },
   { anonymous: true },
   { passwordRequired: true },
@@ -64,6 +63,18 @@ it.each([
 ])("preserves account restrictions (%j)", async (change) => {
   await expect(fixture(change).verify(identity.email, password)).rejects.toMatchObject({
     status: 401,
+  });
+});
+it("asks a correctly authenticated new account to verify its email", async () => {
+  await expect(fixture({ confirmed: false }).verify(identity.email, password)).rejects.toMatchObject({
+    status: 403,
+    code: "AUTH_EMAIL_NOT_CONFIRMED",
+  });
+});
+it("does not reveal verification state when an unverified account uses the wrong password", async () => {
+  await expect(fixture({ confirmed: false }).verify(identity.email, "wrong-password")).rejects.toMatchObject({
+    status: 401,
+    code: "AUTH_REJECTED",
   });
 });
 it("rejects incorrect passwords and unknown accounts uniformly", async () => {

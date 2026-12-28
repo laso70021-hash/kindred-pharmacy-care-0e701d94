@@ -64,15 +64,21 @@ export function createPrimaryPasswordVerifier(config: {
     }
     const dummy = "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
     const valid = await compare(password, identity?.passwordHash || dummy);
+    const structurallyAllowed = identity
+      ? passwordIdentityAllowed({ ...identity, confirmed: true }, now())
+      : false;
     if (
       !record ||
       !identity ||
       !valid ||
       identity.email.toLowerCase() !== normalized ||
       record.version !== identityVersion(identity) ||
-      !passwordIdentityAllowed(identity, now())
+      !structurallyAllowed
     )
       throw new CloudhikeAuthError(401, "AUTH_REJECTED");
+    // Only reveal the verification step after proving the submitted password.
+    // Unknown accounts and incorrect passwords retain the same generic error.
+    if (!identity.confirmed) throw new CloudhikeAuthError(403, "AUTH_EMAIL_NOT_CONFIRMED");
     return { appUserId: identity.id, credentialVersion: record.version };
   };
 }

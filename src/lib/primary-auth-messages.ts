@@ -1,5 +1,7 @@
 const messages: Record<string, string> = {
   AUTH_REJECTED: 'Email or password is incorrect. Use Forgot password to choose a new password if you cannot sign in.',
+  AUTH_EMAIL_NOT_CONFIRMED:
+    "Please verify your email using the link sent after registration. Check your inbox and spam folder. If you need another link, resubmit registration with the same email and original password.",
   BUSINESS_ADDRESS_NOT_FOUND:'This business address is not registered.',
   BUSINESS_ADDRESS_ACCESS_DENIED:'Your account does not have access to this business.',
   INVALID_BUSINESS_LOGIN:'This workspace sign-in link has expired or was already used. Sign in again.',

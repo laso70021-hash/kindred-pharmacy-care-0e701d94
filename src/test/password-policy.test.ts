@@ -20,3 +20,8 @@ it('gives unknown accounts and incorrect passwords the same recovery guidance',(
  expect(message).toContain('Forgot password');
  expect(message).not.toContain('verified');
 });
+it('shows email verification guidance only for unconfirmed accounts',()=>{
+ const message=primaryAuthMessage('AUTH_EMAIL_NOT_CONFIRMED',403);
+ expect(message).toContain('verify your email');
+ expect(message).toContain('same email and original password');
+});
