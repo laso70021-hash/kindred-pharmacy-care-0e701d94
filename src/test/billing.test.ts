@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { daysLeft, effectiveStatus, resolveBillingChoice, TRIAL_DAYS, yearlyPrice } from "@/lib/billing";
+import {
+  annualSavings,
+  annualRenewalPrice,
+  daysLeft,
+  effectiveStatus,
+  resolveBillingChoice,
+  TRIAL_DAYS,
+  yearlyPrice,
+} from "@/lib/billing";
 
 const starter = { slug: "starter", price_tzs_monthly: 15000, price_tzs_annual: 165000 };
 const growth = { slug: "growth", price_tzs_monthly: 29000, price_tzs_annual: 290000 };
@@ -9,6 +17,25 @@ describe("billing rules", () => {
   it("charges the exact yearly price set for the plan", () => {
     expect(yearlyPrice(starter)).toBe(165000);
     expect(yearlyPrice(growth)).toBe(290000);
+  });
+
+  it("calculates annual savings from twelve monthly payments", () => {
+    expect(
+      annualSavings({ slug: "starter", price_tzs_monthly: 30000, price_tzs_annual: 180000 }),
+    ).toBe(180000);
+    expect(
+      annualSavings({ slug: "professional", price_tzs_monthly: 70000, price_tzs_annual: 690000 }),
+    ).toBe(150000);
+  });
+
+  it("uses twelve monthly payments as the regular annual renewal price", () => {
+    const plans = [
+      { slug: "starter", price_tzs_monthly: 30000, price_tzs_annual: 180000 },
+      { slug: "growth", price_tzs_monthly: 40000, price_tzs_annual: 360000 },
+      { slug: "professional", price_tzs_monthly: 70000, price_tzs_annual: 690000 },
+      { slug: "network", price_tzs_monthly: 110000, price_tzs_annual: 1200000 },
+    ];
+    expect(plans.map(annualRenewalPrice)).toEqual([360000, 480000, 840000, 1320000]);
   });
 
   it("gives the free trial on every plan", () => {
@@ -21,13 +48,21 @@ describe("billing rules", () => {
   });
 
   it("expires a trial once its end date passes", () => {
-    expect(effectiveStatus({ status: "trial", trial_ends_at: "2026-11-11T00:00:00Z" }, now)).toBe("trial");
-    expect(effectiveStatus({ status: "trial", trial_ends_at: "2026-11-09T00:00:00Z" }, now)).toBe("expired");
+    expect(effectiveStatus({ status: "trial", trial_ends_at: "2026-11-11T00:00:00Z" }, now)).toBe(
+      "trial",
+    );
+    expect(effectiveStatus({ status: "trial", trial_ends_at: "2026-11-09T00:00:00Z" }, now)).toBe(
+      "expired",
+    );
   });
 
   it("expires a paid account when the year runs out", () => {
-    expect(effectiveStatus({ status: "active", subscription_ends_at: "2026-11-01T00:00:00Z" }, now)).toBe("expired");
-    expect(effectiveStatus({ status: "active", subscription_ends_at: "2027-11-01T00:00:00Z" }, now)).toBe("active");
+    expect(
+      effectiveStatus({ status: "active", subscription_ends_at: "2026-11-01T00:00:00Z" }, now),
+    ).toBe("expired");
+    expect(
+      effectiveStatus({ status: "active", subscription_ends_at: "2027-11-01T00:00:00Z" }, now),
+    ).toBe("active");
   });
 
   it("counts remaining days rounded up", () => {

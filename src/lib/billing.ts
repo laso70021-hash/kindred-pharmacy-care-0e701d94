@@ -2,10 +2,11 @@
 // The database applies the same rules (plan_yearly_price, create_registration, review_registration).
 
 export const TRIAL_DAYS = 30;
-export const TRIAL_PLAN_SLUG = 'starter';
+export const ANNUAL_BONUS_DAYS = 30;
+export const TRIAL_PLAN_SLUG = "starter";
 
-export type AccountStatus = 'pending' | 'trial' | 'active' | 'expired' | 'suspended' | 'rejected';
-export type BillingChoice = 'trial' | 'annual';
+export type AccountStatus = "pending" | "trial" | "active" | "expired" | "suspended" | "rejected";
+export type BillingChoice = "trial" | "monthly" | "annual";
 
 interface PricedPlan {
   slug: string;
@@ -23,6 +24,16 @@ export function undiscountedYearlyPrice(plan: PricedPlan): number {
   return (plan.price_tzs_monthly || 0) * 12;
 }
 
+/** Difference between twelve monthly payments and the configured annual total. */
+export function annualSavings(plan: PricedPlan): number {
+  return Math.max(0, undiscountedYearlyPrice(plan) - yearlyPrice(plan));
+}
+
+/** Standard renewal rate is twelve monthly payments. */
+export function annualRenewalPrice(plan: PricedPlan): number {
+  return undiscountedYearlyPrice(plan) || yearlyPrice(plan);
+}
+
 export function isCustomPriced(plan: PricedPlan): boolean {
   return yearlyPrice(plan) === 0;
 }
@@ -33,7 +44,7 @@ export function offersTrial(_planSlug: string): boolean {
 }
 
 export function resolveBillingChoice(planSlug: string, requested: BillingChoice): BillingChoice {
-  return offersTrial(planSlug) ? requested : 'annual';
+  return offersTrial(planSlug) ? requested : "annual";
 }
 
 interface StatusRow {
@@ -45,16 +56,26 @@ interface StatusRow {
 /** Status as the customer experiences it today: a trial or year that has run out counts as expired. */
 export function effectiveStatus(row: StatusRow, now: Date = new Date()): AccountStatus {
   const s = row.status;
-  if (s === 'trial') {
-    if (!row.trial_ends_at || !Number.isFinite(new Date(row.trial_ends_at).getTime()) || new Date(row.trial_ends_at) <= now) return 'expired';
-    return 'trial';
+  if (s === "trial") {
+    if (
+      !row.trial_ends_at ||
+      !Number.isFinite(new Date(row.trial_ends_at).getTime()) ||
+      new Date(row.trial_ends_at) <= now
+    )
+      return "expired";
+    return "trial";
   }
-  if (s === 'active') {
-    if (row.subscription_ends_at && (!Number.isFinite(new Date(row.subscription_ends_at).getTime()) || new Date(row.subscription_ends_at) <= now)) return 'expired';
-    return 'active';
+  if (s === "active") {
+    if (
+      row.subscription_ends_at &&
+      (!Number.isFinite(new Date(row.subscription_ends_at).getTime()) ||
+        new Date(row.subscription_ends_at) <= now)
+    )
+      return "expired";
+    return "active";
   }
-  if (s === 'pending' || s === 'suspended' || s === 'rejected' || s === 'expired') return s;
-  return 'pending';
+  if (s === "pending" || s === "suspended" || s === "rejected" || s === "expired") return s;
+  return "pending";
 }
 
 export function daysLeft(dateIso: string | null | undefined, now: Date = new Date()): number {
@@ -65,32 +86,35 @@ export function daysLeft(dateIso: string | null | undefined, now: Date = new Dat
 }
 
 export const STATUS_LABELS: Record<AccountStatus, string> = {
-  pending: 'Waiting for approval',
-  trial: 'Free trial',
-  active: 'Active',
-  expired: 'Expired',
-  suspended: 'Suspended',
-  rejected: 'Not approved',
+  pending: "Waiting for approval",
+  trial: "Free trial",
+  active: "Active",
+  expired: "Expired",
+  suspended: "Suspended",
+  rejected: "Not approved",
 };
 
 export const PAYMENT_METHODS = [
-  { value: 'mpesa', label: 'M-Pesa' },
-  { value: 'tigopesa', label: 'Tigo Pesa (Mixx by Yas)' },
-  { value: 'airtel_money', label: 'Airtel Money' },
-  { value: 'halopesa', label: 'HaloPesa' },
-  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: "mpesa", label: "M-Pesa" },
+  { value: "tigopesa", label: "Tigo Pesa (Mixx by Yas)" },
+  { value: "airtel_money", label: "Airtel Money" },
+  { value: "halopesa", label: "HaloPesa" },
+  { value: "bank_transfer", label: "Bank transfer" },
 ] as const;
 
 export function paymentMethodLabel(value: string): string {
-  return PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value.replace(/_/g, ' ');
+  return PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value.replace(/_/g, " ");
 }
 
 /** Expiry reminder for the in-app bell: shown 7 days and 1 day before the trial/paid year ends, and once expired. */
-export function expiryReminder(endIso: string | null | undefined, now: Date = new Date()): { level: 'week' | 'day' | 'expired'; days: number } | null {
+export function expiryReminder(
+  endIso: string | null | undefined,
+  now: Date = new Date(),
+): { level: "week" | "day" | "expired"; days: number } | null {
   if (!endIso) return null;
   const d = daysLeft(endIso, now);
-  if (d <= 0) return { level: 'expired', days: d };
-  if (d <= 1) return { level: 'day', days: d };
-  if (d <= 7) return { level: 'week', days: d };
+  if (d <= 0) return { level: "expired", days: d };
+  if (d <= 1) return { level: "day", days: d };
+  if (d <= 7) return { level: "week", days: d };
   return null;
 }

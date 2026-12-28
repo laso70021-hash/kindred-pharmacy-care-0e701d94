@@ -17,6 +17,28 @@ export interface CheckoutQuote {
   requires_quote?: boolean;
   message?: string | null;
   billing_period?: "monthly" | "annual" | "custom";
+  annual_bonus_days?: number;
+  annual_access_days?: number | null;
+  price_snapshot?: {
+    revision: string;
+    monthly_price_tzs: number;
+    annual_price_tzs: number;
+    annual_renewal_price_tzs: number;
+    currency: "TZS";
+  };
+  plan_snapshot?: {
+    id: string;
+    slug: string;
+    name: string;
+    max_branches: number;
+    max_employees: number;
+    features: string[];
+    has_ai_insights: boolean;
+    has_prescription_stt_ttt: boolean;
+    has_advanced_ai_forecasting: boolean;
+    has_bulk_import_ocr: boolean;
+    has_delivery_management: boolean;
+  };
   service_ends_at?: string | null;
   agreement_revision?: number;
 }

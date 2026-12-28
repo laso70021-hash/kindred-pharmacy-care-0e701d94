@@ -1095,7 +1095,7 @@ export class PharmacyService {
         price_tzs_monthly: Number(plan.price_tzs_monthly) || 0,
         price_tzs_annual: Number(plan.price_tzs_annual) || 0,
       }),
-      billing_choice: d.billing_choice === 'annual' ? 'annual' : 'trial',
+      billing_choice: d.billing_choice === 'annual' || d.billing_choice === 'monthly' ? d.billing_choice : 'trial',
       status: d.status,
       effective_status: effectiveStatus(d),
       trial_ends_at: d.trial_ends_at ?? null,

@@ -1,22 +1,27 @@
-import type { ImgHTMLAttributes } from 'react';
-import { PricingSection } from './PricingSection';
-import { AccountMenu } from '@/components/account/AccountMenu';
-import ContactSection from './ContactSection';
-import { MobileNavigation } from '@/components/common/MobileNavigation';
-import { Button } from '@/components/ui/button';
-import phamacyownerImg from '@/assets/brand-roles/phamacy_owner.webp';
-import pharmacistImg from '@/assets/brand-roles/pharmacist.webp';
-import cashierImg from '@/assets/brand-roles/cashier.webp';
-import managerImg from '@/assets/brand-roles/manager.webp';
-import accountantImg from '@/assets/brand-roles/accountant.webp';
-import supplierImg from '@/assets/brand-roles/supplier.webp';
-import deliveryriderImg from '@/assets/brand-roles/delivery_rider.webp';
-function LandingPhoto({src,...props}:ImgHTMLAttributes<HTMLImageElement>&{src:string}) {
-  return <picture className="contents"><source srcSet={src.replace(/\.webp$/,'.avif')} type="image/avif"/><img src={src} {...props}/></picture>;
+import type { ImgHTMLAttributes } from "react";
+import { PricingSection } from "./PricingSection";
+import { AccountMenu } from "@/components/account/AccountMenu";
+import ContactSection from "./ContactSection";
+import { MobileNavigation } from "@/components/common/MobileNavigation";
+import { Button } from "@/components/ui/button";
+import phamacyownerImg from "@/assets/brand-roles/phamacy_owner.webp";
+import pharmacistImg from "@/assets/brand-roles/pharmacist.webp";
+import cashierImg from "@/assets/brand-roles/cashier.webp";
+import managerImg from "@/assets/brand-roles/manager.webp";
+import accountantImg from "@/assets/brand-roles/accountant.webp";
+import supplierImg from "@/assets/brand-roles/supplier.webp";
+import deliveryriderImg from "@/assets/brand-roles/delivery_rider.webp";
+function LandingPhoto({ src, ...props }: ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
+  return (
+    <picture className="contents">
+      <source srcSet={src.replace(/\.webp$/, ".avif")} type="image/avif" />
+      <img src={src} {...props} />
+    </picture>
+  );
 }
-const herosectionphotoImg = '/brand/hero-pharmacist.webp';
-const aboutsectionImg = '/brand/storefront.webp';
-const laptopdashboardImg = '/brand/laptop_dashboard.webp';
+const herosectionphotoImg = "/brand/hero-pharmacist.webp";
+const aboutsectionImg = "/brand/storefront.webp";
+const laptopdashboardImg = "/brand/laptop_dashboard.webp";
 import {
   Sparkles,
   CheckCircle2,
@@ -41,15 +46,15 @@ import {
   Check,
   ChevronRight,
   Layers,
-  Search
-} from 'lucide-react';
-import { SubscriptionPlan } from '@/lib/pharmacy-types';
-import { formatNumber } from '@/lib/utils';
-import { BRAND, telHref } from '@/lib/brand';
+  Search,
+} from "lucide-react";
+import { SubscriptionPlan } from "@/lib/pharmacy-types";
+import { formatNumber } from "@/lib/utils";
+import { BRAND, telHref } from "@/lib/brand";
 
 interface LandingPageProps {
   onOpenDashboard: () => void;
-  onChoosePlan: (planSlug: string) => void;
+  onChoosePlan: (planSlug: string, billingCycle: "monthly" | "annual") => void;
   onSignIn: () => void;
   isSignedIn: boolean;
   plans: SubscriptionPlan[];
@@ -61,100 +66,128 @@ interface LandingPageProps {
   };
 }
 
-export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, isSignedIn, plans, stats }: LandingPageProps) {
-  const goContact = () => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+export default function LandingPage({
+  onOpenDashboard,
+  onChoosePlan,
+  onSignIn,
+  isSignedIn,
+  plans,
+  stats,
+}: LandingPageProps) {
+  const goContact = () =>
+    document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
 
   const roles = [
     {
-      title: 'Pharmacy Owner',
-      desc: 'Manage branches, team, performance and growth.',
-      img: phamacyownerImg
+      title: "Pharmacy Owner",
+      desc: "Manage branches, team, performance and growth.",
+      img: phamacyownerImg,
     },
     {
-      title: 'Pharmacist',
-      desc: 'Dispense safely, manage prescriptions and ensure compliance.',
-      img: pharmacistImg
+      title: "Pharmacist",
+      desc: "Dispense safely, manage prescriptions and ensure compliance.",
+      img: pharmacistImg,
     },
     {
-      title: 'Cashier',
-      desc: 'Process sales, handle payments and shifts accurately.',
-      img: cashierImg
+      title: "Cashier",
+      desc: "Process sales, handle payments and shifts accurately.",
+      img: cashierImg,
     },
     {
-      title: 'Manager',
-      desc: 'Oversee operations, stock, staff and reports.',
-      img: managerImg
+      title: "Manager",
+      desc: "Oversee operations, stock, staff and reports.",
+      img: managerImg,
     },
     {
-      title: 'Accountant',
-      desc: 'Track finances, payments and financial reports.',
-      img: accountantImg
+      title: "Accountant",
+      desc: "Track finances, payments and financial reports.",
+      img: accountantImg,
     },
     {
-      title: 'Supplier',
-      desc: 'See new pharmacy orders, update fulfillment and keep customers informed with live status.',
-      img: supplierImg
+      title: "Supplier",
+      desc: "See new pharmacy orders, update fulfillment and keep customers informed with live status.",
+      img: supplierImg,
     },
     {
-      title: 'Delivery Rider',
-      desc: 'View assigned orders, update delivery status and collect proof.',
-      img: deliveryriderImg
-    }
+      title: "Delivery Rider",
+      desc: "View assigned orders, update delivery status and collect proof.",
+      img: deliveryriderImg,
+    },
   ];
 
   const features = [
-    { title: 'Employee Shift Scheduling', desc: 'Plan working days, rotating shifts, OFF days and leave. Employees see their own schedule; attendance remains separately recorded.', icon: Users, color: 'bg-blue-50 text-blue-600' },
-    { title: 'Blind Shift Closing', desc: 'Cashiers declare collected money independently. Authorized management reviews recorded totals, differences and handover history.', icon: ShieldCheck, color: 'bg-emerald-50 text-emerald-600' },
-    { title: 'Live Branch Performance', desc: 'Follow daily sales, sales by employee and actual shift status across the branches your role permits.', icon: LineChart, color: 'bg-purple-50 text-purple-600' },
-    { title: 'Business Hours & Notifications', desc: 'Owners configure weekly hours, overnight opening and branch overrides. Receive live in-app updates for business events and schedules.', icon: Building2, color: 'bg-blue-50 text-blue-600' },
     {
-      title: 'AI Prescription Assistant',
-      desc: 'Scan, type or speak a prescription (STT/TTT) and get medicine matches, dosage info and stock availability.',
-      icon: Bot,
-      color: 'bg-blue-50 text-blue-600'
+      title: "Employee Shift Scheduling",
+      desc: "Plan working days, rotating shifts, OFF days and leave. Employees see their own schedule; attendance remains separately recorded.",
+      icon: Users,
+      color: "bg-blue-50 text-blue-600",
     },
     {
-      title: 'Smart Stock & Inventory',
-      desc: 'Real-time stock, auto stock taking, expiry tracking (12, 6, 3 months), low-stock alerts and reorder suggestions.',
-      icon: Warehouse,
-      color: 'bg-emerald-50 text-emerald-600'
+      title: "Blind Shift Closing",
+      desc: "Cashiers declare collected money independently. Authorized management reviews recorded totals, differences and handover history.",
+      icon: ShieldCheck,
+      color: "bg-emerald-50 text-emerald-600",
     },
     {
-      title: 'Purchases & Supplier Orders',
-      desc: 'Track supplier orders live from confirmation through delivery. When an order is received, its products and quantities are added to the selected branch inventory automatically—no manual product entry.',
-      icon: ShoppingCart,
-      color: 'bg-indigo-50 text-indigo-600'
-    },
-    {
-      title: 'Point of Sale (POS)',
-      desc: 'Fast, reliable sales, multiple payments, shift control and sales summaries.',
-      icon: Receipt,
-      color: 'bg-cyan-50 text-cyan-600'
-    },
-    {
-      title: 'Interactive Sales Reports',
-      desc: 'Explore sales with linked charts, rank employees by actual shifts, present in full screen, download PDF reports and revisit your report archive.',
+      title: "Live Branch Performance",
+      desc: "Follow daily sales, sales by employee and actual shift status across the branches your role permits.",
       icon: LineChart,
-      color: 'bg-violet-50 text-violet-600'
+      color: "bg-purple-50 text-purple-600",
     },
     {
-      title: 'Multi-Pharmacy & Roles',
-      desc: 'Add multiple branches and manage owners, managers, pharmacists, cashiers, accountants and delivery riders.',
+      title: "Business Hours & Notifications",
+      desc: "Owners configure weekly hours, overnight opening and branch overrides. Receive live in-app updates for business events and schedules.",
+      icon: Building2,
+      color: "bg-blue-50 text-blue-600",
+    },
+    {
+      title: "AI Prescription Assistant",
+      desc: "Scan, type or speak a prescription (STT/TTT) and get medicine matches, dosage info and stock availability.",
+      icon: Bot,
+      color: "bg-blue-50 text-blue-600",
+    },
+    {
+      title: "Smart Stock & Inventory",
+      desc: "Real-time stock, auto stock taking, expiry tracking (12, 6, 3 months), low-stock alerts and reorder suggestions.",
+      icon: Warehouse,
+      color: "bg-emerald-50 text-emerald-600",
+    },
+    {
+      title: "Purchases & Supplier Orders",
+      desc: "Track supplier orders live from confirmation through delivery. When an order is received, its products and quantities are added to the selected branch inventory automatically—no manual product entry.",
+      icon: ShoppingCart,
+      color: "bg-indigo-50 text-indigo-600",
+    },
+    {
+      title: "Point of Sale (POS)",
+      desc: "Fast, reliable sales, multiple payments, shift control and sales summaries.",
+      icon: Receipt,
+      color: "bg-cyan-50 text-cyan-600",
+    },
+    {
+      title: "Interactive Sales Reports",
+      desc: "Explore sales with linked charts, rank employees by actual shifts, present in full screen, download PDF reports and revisit your report archive.",
+      icon: LineChart,
+      color: "bg-violet-50 text-violet-600",
+    },
+    {
+      title: "Multi-Pharmacy & Roles",
+      desc: "Add multiple branches and manage owners, managers, pharmacists, cashiers, accountants and delivery riders.",
       icon: Network,
-      color: 'bg-sky-50 text-sky-600'
+      color: "bg-sky-50 text-sky-600",
     },
     {
-      title: 'Delivery Management',
-      desc: 'Assign delivery orders, track riders in real-time and update customer status.',
+      title: "Delivery Management",
+      desc: "Assign delivery orders, track riders in real-time and update customer status.",
       icon: Truck,
-      color: 'bg-amber-50 text-amber-600'
+      color: "bg-amber-50 text-amber-600",
     },
     {
-      title: 'Online & Offline Mode',
-      desc: 'Keep selling and managing stock even without internet, then sync when back online.',
+      title: "Online & Offline Mode",
+      desc: "Keep selling and managing stock even without internet, then sync when back online.",
       icon: WifiOff,
-      color: 'bg-rose-50 text-rose-600'
-    }
+      color: "bg-rose-50 text-rose-600",
+    },
   ];
 
   return (
@@ -163,7 +196,13 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 grid grid-cols-[minmax(0,1fr)_auto] xl:flex items-center justify-between gap-3">
           {/* Logo */}
-          <a href="/" className="flex items-center min-w-0"><img src={BRAND.logoUrl} alt="Afyadawa" className="h-auto max-h-11 w-auto max-w-[180px]" /></a>
+          <a href="/" className="flex items-center min-w-0">
+            <img
+              src={BRAND.logoUrl}
+              alt="Afyadawa"
+              className="h-auto max-h-11 w-auto max-w-[180px]"
+            />
+          </a>
 
           {/* Nav Links */}
           <nav className="hidden xl:flex items-center gap-8 text-sm font-semibold text-slate-600">
@@ -192,38 +231,58 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             <MobileNavigation title="Afyadawa navigation">
               <nav className="h-full overflow-y-auto overscroll-contain flex flex-col gap-1 p-5 text-sm font-semibold">
                 <img src={BRAND.logoUrl} alt="Afyadawa" className="w-44 h-auto mb-5" />
-                {[['home', 'Home'], ['features', 'Features'], ['about', 'Solutions'], ['pricing', 'Pricing'], ['ecosystem', 'Resources'], ['contact', 'Contact']].map(([id, label]) => (
-                  <a key={id} href={`#${id}`} className="px-3 py-3 rounded-md hover:bg-accent">{label}</a>
+                {[
+                  ["home", "Home"],
+                  ["features", "Features"],
+                  ["about", "Solutions"],
+                  ["pricing", "Pricing"],
+                  ["ecosystem", "Resources"],
+                  ["contact", "Contact"],
+                ].map(([id, label]) => (
+                  <a key={id} href={`#${id}`} className="px-3 py-3 rounded-md hover:bg-accent">
+                    {label}
+                  </a>
                 ))}
-                <Button variant="outline" onClick={isSignedIn ? onOpenDashboard : onSignIn}>{isSignedIn ? 'My Dashboard' : 'Sign In'}</Button>
-                <Button onClick={onOpenDashboard}>Get Started Free <ArrowRight /></Button>
+                <Button variant="outline" onClick={isSignedIn ? onOpenDashboard : onSignIn}>
+                  {isSignedIn ? "My Dashboard" : "Sign In"}
+                </Button>
+                <Button onClick={onOpenDashboard}>
+                  Get Started Free <ArrowRight />
+                </Button>
               </nav>
             </MobileNavigation>
             {isSignedIn && <AccountMenu onDashboard={onOpenDashboard} />}
-            {!isSignedIn && <div className="hidden xl:flex items-center gap-3">
-            <button
-              onClick={isSignedIn ? onOpenDashboard : onSignIn}
-              className="text-sm font-semibold text-slate-700 hover:text-blue-600 px-3 py-2 transition-colors"
-            >
-              {isSignedIn ? 'My Dashboard' : 'Sign In'}
-            </button>
-            <button
-              onClick={onOpenDashboard}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all flex items-center gap-2"
-            >
-              Get Started Free
-            </button>
-            </div>}
+            {!isSignedIn && (
+              <div className="hidden xl:flex items-center gap-3">
+                <button
+                  onClick={isSignedIn ? onOpenDashboard : onSignIn}
+                  className="text-sm font-semibold text-slate-700 hover:text-blue-600 px-3 py-2 transition-colors"
+                >
+                  {isSignedIn ? "My Dashboard" : "Sign In"}
+                </button>
+                <button
+                  onClick={onOpenDashboard}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all flex items-center gap-2"
+                >
+                  Get Started Free
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section id="home" className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-blue-50/40">
+      <section
+        id="home"
+        className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-blue-50/40"
+      >
         {/* Full-bleed pharmacist photo on the right */}
         <div className="absolute inset-y-0 right-0 w-[58%] hidden xl:block">
           <LandingPhoto
-            width={1122} height={1402} src={herosectionphotoImg}
+            width={1122}
+            height={1402}
+            src={herosectionphotoImg}
             alt="Afyadawa Pharmacist"
             className="absolute inset-0 w-full h-full object-cover object-top"
             referrerPolicy="no-referrer"
@@ -248,17 +307,25 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
 
               {/* Subtitle */}
               <p className="text-lg text-slate-600 max-w-xl leading-relaxed">
-                A complete pharmacy management system for pharmacies, chains and suppliers.
-                Manage stock, sales, prescriptions, expiry, orders and deliveries — online and offline.
-                Received supplier products flow into the selected branch inventory automatically, with no manual product entry.
+                A complete pharmacy management system for pharmacies, chains and suppliers. Manage
+                stock, sales, prescriptions, expiry, orders and deliveries — online and offline.
+                Received supplier products flow into the selected branch inventory automatically,
+                with no manual product entry.
               </p>
 
               {/* CTAs */}
               <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-2">
-                <Button onClick={onOpenDashboard} className="hero-primary-action h-12 min-w-0 px-2 xl:px-5 text-xs sm:text-sm font-bold">
+                <Button
+                  onClick={onOpenDashboard}
+                  className="hero-primary-action h-12 min-w-0 px-2 xl:px-5 text-xs sm:text-sm font-bold"
+                >
                   Start Free Trial <ArrowRight />
                 </Button>
-                <Button variant="outline" onClick={goContact} className="hero-secondary-action h-12 min-w-0 px-2 xl:px-5 text-xs sm:text-sm font-bold">
+                <Button
+                  variant="outline"
+                  onClick={goContact}
+                  className="hero-secondary-action h-12 min-w-0 px-2 xl:px-5 text-xs sm:text-sm font-bold"
+                >
                   <PhoneCall /> Contact Sales
                 </Button>
               </div>
@@ -286,7 +353,14 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
 
             {/* Right: photo is the section background; AI card floats top-right */}
             <div className="md:col-span-6 relative min-w-0 xl:min-h-[420px]">
-              <LandingPhoto width={1122} height={1402} src={herosectionphotoImg} alt="Afyadawa Pharmacist" className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/3]" referrerPolicy="no-referrer" />
+              <LandingPhoto
+                width={1122}
+                height={1402}
+                src={herosectionphotoImg}
+                alt="Afyadawa Pharmacist"
+                className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/3]"
+                referrerPolicy="no-referrer"
+              />
               <div>
                 {/* Floating AI Assistant Card */}
                 <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-xl border border-white w-[270px] max-w-[calc(100%-2rem)] z-10 animate-fade-in">
@@ -384,7 +458,11 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             <div className="lg:col-span-6">
               <div className="relative rounded-3xl overflow-hidden shadow-xl border-4 border-white aspect-[4/3]">
                 <LandingPhoto
-                  width={1447} height={1087} loading="lazy" decoding="async" src={aboutsectionImg}
+                  width={1447}
+                  height={1087}
+                  loading="lazy"
+                  decoding="async"
+                  src={aboutsectionImg}
                   alt="Modern Afyadawa Pharmacy"
                   className="absolute inset-0 w-full h-full object-cover"
                   referrerPolicy="no-referrer"
@@ -404,8 +482,8 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
               </h2>
 
               <p className="text-base text-slate-600 leading-relaxed">
-                Digitize your pharmacy operations, improve patient service, reduce expiries, and make
-                smarter purchasing and sales decisions with real-time data and AI.
+                Digitize your pharmacy operations, improve patient service, reduce expiries, and
+                make smarter purchasing and sales decisions with real-time data and AI.
               </p>
 
               {/* 4 Pillars */}
@@ -416,7 +494,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                   </div>
                   <div>
                     <h4 className="font-bold text-sm text-slate-800">Higher Sales</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">Smart basket and prescription analytics</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Smart basket and prescription analytics
+                    </p>
                   </div>
                 </div>
 
@@ -426,7 +506,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                   </div>
                   <div>
                     <h4 className="font-bold text-sm text-slate-800">Lower Losses</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">Expiry control (12, 6, 3 months)</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Expiry control (12, 6, 3 months)
+                    </p>
                   </div>
                 </div>
 
@@ -436,7 +518,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                   </div>
                   <div>
                     <h4 className="font-bold text-sm text-slate-800">Efficient Stock</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">Automated reordering & supplier alerts</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Automated reordering & supplier alerts
+                    </p>
                   </div>
                 </div>
 
@@ -446,7 +530,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                   </div>
                   <div>
                     <h4 className="font-bold text-sm text-slate-800">Better Patient Care</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">Dosage safety check & fast dispensing</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Dosage safety check & fast dispensing
+                    </p>
                   </div>
                 </div>
               </div>
@@ -555,7 +641,9 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             <div className="lg:col-span-7">
               <div className="relative mx-auto rounded-2xl overflow-hidden shadow-2xl border-4 border-slate-700/60 bg-slate-800">
                 <LandingPhoto
-                  loading="lazy" decoding="async" src={laptopdashboardImg}
+                  loading="lazy"
+                  decoding="async"
+                  src={laptopdashboardImg}
                   alt="Afyadawa Dashboard in Laptop"
                   width={1446}
                   height={1087}
@@ -606,7 +694,7 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
         </div>
       </section>
 
-      <PricingSection plans={plans} onChoosePlan={onChoosePlan} onContact={goContact} />
+      <PricingSection plans={plans} onChoosePlan={onChoosePlan} />
 
       {/* Final CTA Banner */}
       <section className="py-16 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 text-white">
@@ -617,16 +705,24 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 Ready to Transform Your Pharmacy?
               </h2>
               <p className="text-blue-100 text-sm max-w-xl">
-                Join hundreds of pharmacies using Afyadawa to save time, reduce loss and
-                grow their business.
+                Join hundreds of pharmacies using Afyadawa to save time, reduce loss and grow their
+                business.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full md:w-auto shrink-0">
-              <Button onClick={onOpenDashboard} variant="secondary" className="h-12 min-w-0 px-2 sm:px-4 text-xs sm:text-sm font-bold">
+              <Button
+                onClick={onOpenDashboard}
+                variant="secondary"
+                className="h-12 min-w-0 px-2 sm:px-4 text-xs sm:text-sm font-bold"
+              >
                 Get Started Free <ArrowRight />
               </Button>
-              <Button onClick={goContact} variant="outline" className="hero-secondary-action h-12 min-w-0 px-2 sm:px-4 text-xs sm:text-sm font-bold">
+              <Button
+                onClick={goContact}
+                variant="outline"
+                className="hero-secondary-action h-12 min-w-0 px-2 sm:px-4 text-xs sm:text-sm font-bold"
+              >
                 <PhoneCall /> Talk to Sales
               </Button>
             </div>
@@ -643,7 +739,13 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
             <div className="col-span-2">
               <img src={BRAND.logoWhiteUrl} alt="Afyadawa" className="h-9 w-auto mb-3" />
               <div className="af-brand-detail">
-                <a href="/brand/hairline-afyadawa-capsule.html?theme=light" target="_blank" rel="noopener noreferrer">Explore the Afyadawa capsule</a>
+                <a
+                  href="/brand/hairline-afyadawa-capsule.html?theme=light"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Explore the Afyadawa capsule
+                </a>
               </div>
               <p className="text-slate-400 text-xs max-w-sm mb-4">
                 The premier digital pharmacy operating system in East Africa and across the globe.
@@ -653,10 +755,16 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 Connected to a secure cloud database & AI assistant.
               </div>
               <div className="mt-4 space-y-1 text-slate-300">
-                <div className="text-white font-bold uppercase tracking-wider text-[11px]">Contact us</div>
-                <a href={`mailto:${BRAND.email}`} className="block hover:text-white">{BRAND.email}</a>
+                <div className="text-white font-bold uppercase tracking-wider text-[11px]">
+                  Contact us
+                </div>
+                <a href={`mailto:${BRAND.email}`} className="block hover:text-white">
+                  {BRAND.email}
+                </a>
                 {BRAND.phones.map((p) => (
-                  <a key={p} href={telHref(p)} className="block hover:text-white">{p}</a>
+                  <a key={p} href={telHref(p)} className="block hover:text-white">
+                    {p}
+                  </a>
                 ))}
               </div>
             </div>
@@ -666,10 +774,26 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 Product
               </h4>
               <ul className="space-y-2">
-                <li><a href="#features" className="hover:text-white">POS & Cashier</a></li>
-                <li><a href="#features" className="hover:text-white">Smart Inventory</a></li>
-                <li><a href="#features" className="hover:text-white">Prescription AI (STT/TTT)</a></li>
-                <li><a href="#features" className="hover:text-white">Delivery Management</a></li>
+                <li>
+                  <a href="#features" className="hover:text-white">
+                    POS & Cashier
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-white">
+                    Smart Inventory
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-white">
+                    Prescription AI (STT/TTT)
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-white">
+                    Delivery Management
+                  </a>
+                </li>
               </ul>
             </div>
 
@@ -678,10 +802,26 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 Solutions
               </h4>
               <ul className="space-y-2">
-                <li><a href="#ecosystem" className="hover:text-white">Single Pharmacy</a></li>
-                <li><a href="#ecosystem" className="hover:text-white">Pharmacy Chains</a></li>
-                <li><a href="#ecosystem" className="hover:text-white">Wholesalers & Suppliers</a></li>
-                <li><a href="#ecosystem" className="hover:text-white">Hospitals & Clinics</a></li>
+                <li>
+                  <a href="#ecosystem" className="hover:text-white">
+                    Single Pharmacy
+                  </a>
+                </li>
+                <li>
+                  <a href="#ecosystem" className="hover:text-white">
+                    Pharmacy Chains
+                  </a>
+                </li>
+                <li>
+                  <a href="#ecosystem" className="hover:text-white">
+                    Wholesalers & Suppliers
+                  </a>
+                </li>
+                <li>
+                  <a href="#ecosystem" className="hover:text-white">
+                    Hospitals & Clinics
+                  </a>
+                </li>
               </ul>
             </div>
 
@@ -690,10 +830,26 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
                 Help &amp; guides
               </h4>
               <ul className="space-y-2">
-                <li><a href="/guide" className="hover:text-white">Platform user guide</a></li>
-                <li><a href="/guide#pharmacy" className="hover:text-white">Pharmacy guide</a></li>
-                <li><a href="/guide#supplier" className="hover:text-white">Supplier guide</a></li>
-                <li><a href="/guide#bulk-import" className="hover:text-white">Import stock</a></li>
+                <li>
+                  <a href="/guide" className="hover:text-white">
+                    Platform user guide
+                  </a>
+                </li>
+                <li>
+                  <a href="/guide#pharmacy" className="hover:text-white">
+                    Pharmacy guide
+                  </a>
+                </li>
+                <li>
+                  <a href="/guide#supplier" className="hover:text-white">
+                    Supplier guide
+                  </a>
+                </li>
+                <li>
+                  <a href="/guide#bulk-import" className="hover:text-white">
+                    Import stock
+                  </a>
+                </li>
               </ul>
             </div>
           </div>
@@ -701,14 +857,19 @@ export default function LandingPage({ onOpenDashboard, onChoosePlan, onSignIn, i
           <div className="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
             <div>© 2026 Afyadawa. All rights reserved.</div>
             <div className="flex items-center gap-6">
-              <a href="#privacy" className="hover:text-white">Privacy Policy</a>
-              <a href="#terms" className="hover:text-white">Terms of Service</a>
-              <a href="#security" className="hover:text-white">HIPAA & Pharmacy Data Security</a>
+              <a href="#privacy" className="hover:text-white">
+                Privacy Policy
+              </a>
+              <a href="#terms" className="hover:text-white">
+                Terms of Service
+              </a>
+              <a href="#security" className="hover:text-white">
+                HIPAA & Pharmacy Data Security
+              </a>
             </div>
           </div>
         </div>
       </footer>
-
     </div>
   );
 }

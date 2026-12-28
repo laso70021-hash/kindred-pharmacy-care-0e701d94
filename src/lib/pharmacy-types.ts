@@ -1,15 +1,15 @@
 export type UserRole =
-  | 'super_admin'
-  | 'pharmacy_owner'
-  | 'pharmacist'
-  | 'cashier'
-  | 'manager'
-  | 'accountant'
-  | 'supplier'
-  | 'delivery_rider'
-  | 'inventory_manager';
+  | "super_admin"
+  | "pharmacy_owner"
+  | "pharmacist"
+  | "cashier"
+  | "manager"
+  | "accountant"
+  | "supplier"
+  | "delivery_rider"
+  | "inventory_manager";
 
-export type PharmacyStatus = 'active' | 'pending' | 'suspended' | 'trial' | 'expired';
+export type PharmacyStatus = "active" | "pending" | "suspended" | "trial" | "expired";
 
 export interface SubscriptionPlan {
   id: string;
@@ -29,18 +29,18 @@ export interface SubscriptionPlan {
 }
 
 export interface Pharmacy {
-  business_type?: 'pharmacy' | 'supplier';
-  subscription_status?: PharmacyStatus | 'rejected';
+  business_type?: "pharmacy" | "supplier";
+  subscription_status?: PharmacyStatus | "rejected";
   id: string;
   name: string;
   registration_number?: string;
   tax_number?: string;
   owner_name: string;
   owner_email: string;
-  plan: 'Standard' | 'Professional' | 'Enterprise' | 'Trial' | 'Expired';
+  plan: "Standard" | "Professional" | "Enterprise" | "Trial" | "Expired";
   plan_slug: string;
   registered_at: string;
-  status: 'Active' | 'Pending' | 'Suspended';
+  status: "Active" | "Pending" | "Suspended";
   sales_total: number;
   branches_count: number;
   employees_count: number;
@@ -145,8 +145,8 @@ export interface SaleTransaction {
   discount: number;
   tax: number;
   total: number;
-  payment_status: 'completed' | 'pending' | 'refunded';
-  payment_method: 'cash' | 'card' | 'mobile_money';
+  payment_status: "completed" | "pending" | "refunded";
+  payment_method: "cash" | "card" | "mobile_money";
   created_at: string;
   items_count?: number;
 }
@@ -158,7 +158,7 @@ export interface PurchaseOrder {
   supplier_id: string;
   supplier_name?: string;
   order_number: string;
-  status: 'draft' | 'ordered' | 'received' | 'cancelled';
+  status: "draft" | "ordered" | "received" | "cancelled";
   total_amount: number;
   order_date: string;
   expected_delivery_date?: string;
@@ -187,7 +187,13 @@ export interface UserProfile {
   /** Derived only from user_roles; pending accounts have no provider role yet. */
   system_role: UserRole | null;
   /** Admin display only, derived from businesses/memberships; never stored on profiles. */
-  business_assignments?: { business_id: string; business_name: string; role: string; label: string; active: boolean }[];
+  business_assignments?: {
+    business_id: string;
+    business_name: string;
+    role: string;
+    label: string;
+    active: boolean;
+  }[];
   is_super_admin: boolean;
   pharmacy_id?: string;
   pharmacy_name?: string;
@@ -202,8 +208,8 @@ export interface SupportTicket {
   subject: string;
   description: string;
   category: string;
-  priority: 'low' | 'medium' | 'high' | 'urgent';
-  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  priority: "low" | "medium" | "high" | "urgent";
+  status: "open" | "in_progress" | "resolved" | "closed";
   created_at: string;
 }
 
@@ -221,17 +227,17 @@ export interface AIRecommendationItem {
   id: string;
   title: string;
   description: string;
-  category: 'inventory' | 'expiry' | 'finance' | 'demand' | 'safety';
-  severity: 'urgent' | 'action' | 'review' | 'forecast' | 'check';
+  category: "inventory" | "expiry" | "finance" | "demand" | "safety";
+  severity: "urgent" | "action" | "review" | "forecast" | "check";
   badge_label: string;
-  badge_color: 'urgent' | 'action' | 'review' | 'forecast' | 'check';
+  badge_color: "urgent" | "action" | "review" | "forecast" | "check";
   created_at: string;
-  status: 'pending' | 'resolved' | 'dismissed';
+  status: "pending" | "resolved" | "dismissed";
 }
 
 export interface SystemHealthItem {
   service: string;
-  status: 'Operational' | 'Degraded' | 'Down';
+  status: "Operational" | "Degraded" | "Down";
   latency: string;
   last_check: string;
 }
@@ -240,7 +246,7 @@ export interface ActivityLogItem {
   id: string;
   title: string;
   time: string;
-  type: 'pharmacy' | 'subscription' | 'user' | 'plan' | 'stock' | 'system';
+  type: "pharmacy" | "subscription" | "user" | "plan" | "stock" | "system";
 }
 
 export interface SalesDataPoint {
@@ -250,7 +256,7 @@ export interface SalesDataPoint {
   revenue: number;
 }
 
-export type BusinessType = 'pharmacy' | 'supplier';
+export type BusinessType = "pharmacy" | "supplier";
 
 export interface SubscriptionPayment {
   id: string;
@@ -258,18 +264,18 @@ export interface SubscriptionPayment {
   plan_id: string | null;
   amount_tzs: number;
   period_months?: number;
-  checkout_details?: import('./subscription-checkout').CheckoutQuote | null;
+  checkout_details?: import("./subscription-checkout").CheckoutQuote | null;
   method: string;
   reference: string | null;
   receipt_path: string | null;
-  status: 'pending' | 'confirmed' | 'rejected';
+  status: "pending" | "confirmed" | "rejected";
   review_note: string | null;
   created_at: string;
   reviewed_at: string | null;
 }
 
 export interface BusinessRegistration {
-  account_type?: 'pharmacy'|'supplier'|'other';
+  account_type?: "pharmacy" | "supplier" | "other";
   business_category?: string;
   business_subdomain?: string;
   id: string;
@@ -287,9 +293,9 @@ export interface BusinessRegistration {
   plan_slug: string;
   plan_name: string;
   yearly_price: number;
-  billing_choice: 'trial' | 'annual';
+  billing_choice: "trial" | "monthly" | "annual";
   status: string;
-  effective_status: import('./billing').AccountStatus;
+  effective_status: import("./billing").AccountStatus;
   trial_ends_at: string | null;
   subscription_ends_at: string | null;
   approved_at: string | null;
@@ -299,10 +305,10 @@ export interface BusinessRegistration {
 }
 
 export interface RegistrationInput {
-  business_type: BusinessType | 'other';
-  business_category?: import('./enterprise-elite').BusinessCategory;
+  business_type: BusinessType | "other";
+  business_category?: import("./enterprise-elite").BusinessCategory;
   plan_slug: string;
-  billing_choice: 'trial' | 'annual';
+  billing_choice: "trial" | "monthly" | "annual";
   business_name: string;
   owner_name: string;
   phone: string;
@@ -318,23 +324,23 @@ export interface RegistrationInput {
 // PHARMACY WORKSPACE (owner + staff)
 // ==========================================
 export interface Workspace {
-  account_type?: 'pharmacy' | 'supplier' | 'other';
+  account_type?: "pharmacy" | "supplier" | "other";
   business_category?: string;
-  enterprise?: import('./enterprise-elite').EnterpriseConfiguration | null;
+  enterprise?: import("./enterprise-elite").EnterpriseConfiguration | null;
   business_subdomain?: string;
-  access?: import('./access').BusinessAccess;
+  access?: import("./access").BusinessAccess;
   active_branch_id?: string | null;
   id: string;
   name: string;
   business_type: BusinessType;
   city: string | null;
-  role: import('./workspace').WorkspaceRole;
+  role: import("./workspace").WorkspaceRole;
   /** null = explicitly unrestricted; [] = no assigned access. */
   assigned_branch_ids?: string[] | null;
-  status: import('./billing').AccountStatus;
+  status: import("./billing").AccountStatus;
   plan_name: string;
   plan_slug: string;
-  limits: import('./workspace').PlanLimits;
+  limits: import("./workspace").PlanLimits;
   trial_ends_at: string | null;
   subscription_ends_at: string | null;
 }
@@ -368,7 +374,7 @@ export interface WsInvite {
   full_name: string | null;
   role: string;
   branch_id: string | null;
-  status: 'pending' | 'accepted' | 'revoked';
+  status: "pending" | "accepted" | "revoked";
   created_at: string;
 }
 
@@ -382,7 +388,7 @@ export interface MyInvitation {
 }
 
 export interface WsProduct {
-  product_type?: 'Stockable' | 'Service';
+  product_type?: "Stockable" | "Service";
   unit_of_measurement?: string;
   packaging?: string;
   new_stock_until?: string | null;

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   quote: vi.fn(),
   submit: vi.fn(async () => {}),
   qr: vi.fn(async () => "/qr-test.png"),
+  contact: vi.fn(async () => ({ ok: true, emailsAccepted: true })),
 }));
 vi.mock("@/lib/pharmacy-service", () => ({
   PharmacyService: {
@@ -16,6 +17,7 @@ vi.mock("@/lib/pharmacy-service", () => ({
     billingQR: mocks.qr,
   },
 }));
+vi.mock("@/lib/contact.functions", () => ({ submitContact: mocks.contact }));
 import { PaymentProofForm } from "@/components/registration/PaymentProofForm";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { adminTermEstimate } from "@/lib/admin-subscription";
@@ -33,7 +35,11 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
-function form(currentPlanSlug = "starter", plans = [plan]) {
+function form(
+  currentPlanSlug = "starter",
+  plans = [plan],
+  initialBillingCycle?: "monthly" | "annual",
+) {
   mocks.settings.mockResolvedValue({
     accounts: [{ method: "mpesa", number: "0123456789", name: "Test Receiver" }],
     qr_path: "test.png",
@@ -58,6 +64,7 @@ function form(currentPlanSlug = "starter", plans = [plan]) {
         pharmacyId="business"
         plans={plans}
         currentPlanSlug={currentPlanSlug}
+        {...(initialBillingCycle ? { initialBillingCycle } : {})}
         onSubmitted={() => {}}
       />
     </QueryClientProvider>,
@@ -217,18 +224,65 @@ it("blocks payment submission when receiving accounts are not configured", async
   await screen.findByText(/Payment details have not been configured/);
   expect(screen.getByRole("button", { name: "Submit payment for verification" })).toBeDisabled();
 });
-it("shows monthly rate rather than annual divided by twelve and keeps Enterprise horizontal", () => {
+it("shows the monthly price and forwards the active billing cycle to signup", () => {
+  const onChoosePlan = vi.fn();
   render(
     <PricingSection
-      plans={[plan, { ...plan, id: "e", slug: "enterprise", name: "Enterprise Elite" }]}
-      onChoosePlan={() => {}}
-      onContact={() => {}}
+      plans={[{ ...plan, price_tzs_monthly: 30000, price_tzs_annual: 180000 }]}
+      onChoosePlan={onChoosePlan}
     />,
   );
-  expect(screen.getByText("TZS 165,000")).toBeVisible();
+  expect(screen.getByText("TZS 180,000", { selector: "p" })).toBeVisible();
+  expect(screen.getByText(/Save TZS 180,000/)).toBeVisible();
+  expect(screen.getByText(/Regular renewal: TZS 360,000/)).toBeVisible();
+  expect(screen.getByText("Regular / renewal price")).toBeVisible();
+  expect(screen.getByText("395 days in a 365-day year")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+  expect(onChoosePlan).toHaveBeenCalledWith("starter", "annual");
   fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
-  expect(screen.getByText("TZS 15,000")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Contact sales" })).toBeVisible();
+  expect(screen.getByText("TZS 30,000", { selector: "p" })).toBeVisible();
+  expect(screen.queryByText("395 days in a 365-day year")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+  expect(onChoosePlan).toHaveBeenLastCalledWith("starter", "monthly");
+});
+it("defaults checkout to the monthly term selected on the pricing page", () => {
+  form("starter", [plan], "monthly");
+  expect(screen.getByLabelText("Billing term")).toHaveValue("1");
+});
+it("opens and submits the Enterprise Elite inquiry through the existing contact service", async () => {
+  const enterprisePlan = {
+    ...plan,
+    id: "enterprise",
+    slug: "enterprise",
+    name: "Enterprise Elite",
+    price_tzs_monthly: 0,
+    price_tzs_annual: 0,
+  };
+  render(<PricingSection plans={[plan, enterprisePlan]} onChoosePlan={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Contact Sales" }));
+  fireEvent.change(screen.getByLabelText("Full name *"), { target: { value: "Amina Owner" } });
+  fireEvent.change(screen.getByLabelText("Business name *"), {
+    target: { value: "Amina Pharmacy Group" },
+  });
+  fireEvent.change(screen.getByLabelText("Email address *"), {
+    target: { value: "amina@example.test" },
+  });
+  fireEvent.change(screen.getByLabelText("Number of branches *"), { target: { value: "8" } });
+  fireEvent.change(screen.getByLabelText("Number of employees *"), { target: { value: "35" } });
+  fireEvent.change(screen.getByLabelText("Required integrations"), { target: { value: "ERP" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send inquiry" }));
+  await waitFor(() =>
+    expect(mocks.contact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          full_name: "Amina Owner",
+          business_name: "Amina Pharmacy Group",
+          email: "amina@example.test",
+          message: expect.stringContaining("Required integrations: ERP"),
+        }),
+      }),
+    ),
+  );
 });
 it("updates multi-year admin estimates without treating grants as payments", () => {
   const b = { payments: [] } as unknown as BusinessRegistration;

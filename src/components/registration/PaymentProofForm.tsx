@@ -12,6 +12,8 @@ interface Props {
   pharmacyId: string;
   plans: SubscriptionPlan[];
   currentPlanSlug: string;
+  initialPlanSlug?: string;
+  initialBillingCycle?: "monthly" | "annual";
   onSubmitted: () => void;
 }
 /** Manual instructions and proof; does not charge or confirm payment. */
@@ -20,13 +22,15 @@ export function PaymentProofForm({
   pharmacyId,
   plans,
   currentPlanSlug,
+  initialPlanSlug,
+  initialBillingCycle,
   onSubmitted,
 }: Props) {
-  const [planSlug, setPlan] = useState(currentPlanSlug || plans[0]?.slug || "");
+  const [planSlug, setPlan] = useState(initialPlanSlug || currentPlanSlug || plans[0]?.slug || "");
   // Plans arrive asynchronously on the account page; retain its current plan.
   const selectedPlan = plans.some((p) => p.slug === planSlug) ? planSlug : (plans[0]?.slug ?? "");
   const enterprise = selectedPlan === "enterprise";
-  const [months, setMonths] = useState(12),
+  const [months, setMonths] = useState(initialBillingCycle === "monthly" ? 1 : 12),
     [method, setMethod] = useState(""),
     [reference, setReference] = useState(""),
     [file, setFile] = useState<File | null>(null),
@@ -220,7 +224,9 @@ export function PaymentProofForm({
         </p>
         <button
           className={`${primaryBtn} w-full`}
-          disabled={busy || !selected || !q || q.requires_quote || quote.isFetching || !!quote.error}
+          disabled={
+            busy || !selected || !q || q.requires_quote || quote.isFetching || !!quote.error
+          }
         >
           {busy ? "Submitting…" : "Submit payment for verification"}
         </button>
@@ -248,12 +254,18 @@ export function PaymentProofForm({
               </p>
               <dl className="space-y-3 text-sm">
                 <div className="flex justify-between gap-2">
-                  <dt>{q.custom_pricing ? "Agreed price" : "Standard price"}</dt>
+                  <dt>
+                    {q.custom_pricing
+                      ? "Agreed price"
+                      : q.billing_period === "monthly"
+                        ? "Monthly price"
+                        : "Regular annual price"}
+                  </dt>
                   <dd>TZS {formatNumber(q.subtotal)}</dd>
                 </div>
-                {!q.custom_pricing && (
+                {!q.custom_pricing && q.billing_period === "annual" && (
                   <div className="flex justify-between gap-2 text-emerald-700">
-                    <dt>First-year offer saving</dt>
+                    <dt>Annual saving</dt>
                     <dd>−TZS {formatNumber(q.discount)}</dd>
                   </div>
                 )}
@@ -273,9 +285,10 @@ export function PaymentProofForm({
                   </>
                 ) : (
                   <>
-                    {q.first_year_offer ? "First-year annual offer applied. " : ""}Renewal annual
-                    rate: TZS {formatNumber(q.renewal_annual)}. Trial access is free; payment proofs
-                    remain pending until reviewed.
+                    {q.billing_period === "monthly"
+                      ? "Monthly access lasts one calendar month. No annual bonus days apply. "
+                      : `Annual renewal rate: TZS ${formatNumber(q.renewal_annual)}. ${q.annual_bonus_days ?? 30} additional days are included. `}
+                    Trial access is separate; payment proofs remain pending until reviewed.
                   </>
                 )}
               </p>

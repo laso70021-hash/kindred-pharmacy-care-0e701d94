@@ -43,9 +43,17 @@ function Home() {
     <div className="relative">
       <LandingPage
         onOpenDashboard={openDashboard}
-        onChoosePlan={(slug) => {
-          if (user) navigate({ to: isSuperAdmin ? "/admin" : "/account" });
-          else navigate({ to: "/auth", search: { mode: "signup", plan: slug } });
+        onChoosePlan={(slug, billingCycle) => {
+          if (user)
+            navigate({
+              to: isSuperAdmin ? "/admin" : "/account",
+              ...(isSuperAdmin ? {} : { search: { plan: slug, billing: billingCycle } }),
+            });
+          else
+            navigate({
+              to: "/auth",
+              search: { mode: "signup", plan: slug, billing: billingCycle },
+            });
         }}
         onSignIn={() => navigate({ to: "/auth" })}
         isSignedIn={Boolean(user)}
