@@ -16,12 +16,12 @@ it("offers AVIF with WebP fallbacks, keeps hero eager and defers lower-page phot
     />,
   );
   const pictures = container.querySelectorAll("picture");
-  expect(pictures).toHaveLength(4);
+  expect(pictures).toHaveLength(3);
   for (const picture of pictures) {
     expect(picture.querySelector("source")?.type).toBe("image/avif");
     expect(picture.querySelector("img")?.src).toMatch(/\.webp$/);
   }
-  expect(screen.getAllByAltText("Afyadawa Pharmacist")[0]).not.toHaveAttribute("loading", "lazy");
+  expect(container.querySelector("#home picture img")).not.toHaveAttribute("loading", "lazy");
   expect(screen.getByAltText("Modern Afyadawa Pharmacy")).toHaveAttribute("loading", "lazy");
   expect(screen.getByAltText("Afyadawa Dashboard in Laptop")).toHaveAttribute("loading", "lazy");
 });

@@ -275,19 +275,20 @@ export default function LandingPage({
       {/* Hero Section */}
       <section
         id="home"
-        className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-blue-50/40"
+        className="relative isolate overflow-hidden bg-slate-100"
       >
-        {/* Full-bleed pharmacist photo on the right */}
-        <div className="absolute inset-y-0 right-0 w-[58%] hidden xl:block">
+        {/* Full-bleed hero photo with a light overlay to keep the copy readable. */}
+        <div aria-hidden="true" className="absolute inset-y-0 right-0 w-full md:w-[58%]">
           <LandingPhoto
             width={1122}
             height={1402}
             src={herosectionphotoImg}
-            alt="Afyadawa Pharmacist"
-            className="absolute inset-0 w-full h-full object-cover object-top"
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover object-[center_25%]"
             referrerPolicy="no-referrer"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-white via-white/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/65 md:from-white md:via-white/40 md:to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-white/35 via-transparent to-white/10" />
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-28 lg:min-h-[560px]">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
@@ -351,19 +352,11 @@ export default function LandingPage({
               </div>
             </div>
 
-            {/* Right: photo is the section background; AI card floats top-right */}
-            <div className="md:col-span-6 relative min-w-0 xl:min-h-[420px]">
-              <LandingPhoto
-                width={1122}
-                height={1402}
-                src={herosectionphotoImg}
-                alt="Afyadawa Pharmacist"
-                className="xl:hidden w-full rounded-3xl object-cover object-top aspect-[4/3]"
-                referrerPolicy="no-referrer"
-              />
-              <div>
+            {/* AI card floats over the photo on the right. */}
+            <div className="md:col-span-6 relative min-w-0 min-h-[190px] md:min-h-[420px]">
+              <div className="relative min-h-[190px] h-full md:min-h-[420px]">
                 {/* Floating AI Assistant Card */}
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-xl border border-white w-[270px] max-w-[calc(100%-2rem)] z-10 animate-fade-in">
+                <div className="absolute bottom-4 right-0 bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-xl border border-white w-[270px] max-w-[calc(100%-2rem)] z-10 animate-fade-in">
                   <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
                     <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center">
                       <Sparkles className="w-3.5 h-3.5" />
