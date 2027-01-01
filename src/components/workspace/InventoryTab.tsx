@@ -55,7 +55,8 @@ export function InventoryTab({
   const canAdjust = !!branch && hasPermission(ws, "inventory.adjust", branch, true);
   const canDelete = online && !!branch && hasPermission(ws, "products.delete", branch, true);
   const canRemoveUnusedStock =
-    ws.business_type !== "pharmacy" && hasPermission(ws, "inventory.adjust", branch || null, true);
+    (ws.business_type !== "pharmacy" || !!branch) &&
+    hasPermission(ws, "inventory.adjust", branch || null, true);
   const { data: entryProducts = [] } = useQuery({
     queryKey: key("entry-products", branch),
     queryFn: () => EntryService.list(pid, "products", branch),
@@ -148,7 +149,9 @@ export function InventoryTab({
         .join("; ");
       if (deleted || archived)
         toast.success(
-          `Removed ${deleted + archived} product(s): ${deleted} deleted, ${archived} archived${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
+          ws.business_type === "pharmacy" && branch
+            ? `Deleted ${deleted} product(s) from this branch${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`
+            : `Removed ${deleted + archived} product(s): ${deleted} deleted, ${archived} archived${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
         );
       else
         toast.info(`${kept} product(s) could not be removed${detail ? `: ${detail}` : "."}`);
