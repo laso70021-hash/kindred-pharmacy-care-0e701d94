@@ -3,11 +3,12 @@ import { canCorrectOperation, saleSyncMessage } from "@/lib/offline-review";
 import type { OfflineOperation } from "@/lib/offline-store";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOnline } from "@/hooks/useOnline";
 import { useOffline } from "./OfflineProvider";
 import { loadOfflineRegistrar } from "@/lib/offline-registration";
 import { cacheWorkspaceShell } from "@/lib/offline-shell";
+import { claimAutomaticUpdate, watchForUpdates } from "@/lib/app-update";
 
 /** Connection monitoring and data replay run in OfflineProvider without a global status banner. */
 export function PwaStatus() {
@@ -20,6 +21,19 @@ export function PwaStatus() {
   const { operations, retry, correct, error } = useOffline();
   const [open, setOpen] = useState(false);
   const [update, setUpdate] = useState<(() => void) | null>(null);
+  // Any input means a sale or form may be in progress; never reload on its own after that.
+  const touched = useRef(false);
+  useEffect(() => {
+    const touch = () => {
+      touched.current = true;
+    };
+    window.addEventListener("pointerdown", touch, true);
+    window.addEventListener("keydown", touch, true);
+    return () => {
+      window.removeEventListener("pointerdown", touch, true);
+      window.removeEventListener("keydown", touch, true);
+    };
+  }, []);
   useEffect(() => {
     setOpen(false);
     setCorrecting(null);
@@ -27,7 +41,8 @@ export function PwaStatus() {
   useEffect(() => {
     let stopped = false,
       registered = false,
-      inFlight = false;
+      inFlight = false,
+      stopWatching: (() => void) | undefined;
     const showTransactions = () => setOpen(true);
     const register = async () => {
       if (import.meta.env.DEV) return;
@@ -41,6 +56,10 @@ export function PwaStatus() {
           immediate: true,
           onRegisteredSW: (_url, registration) => {
             registered = Boolean(registration);
+            if (registration && !stopped) {
+              stopWatching?.();
+              stopWatching = watchForUpdates(registration);
+            }
             if (registered) void cacheWorkspaceShell(window.location.href).catch(() => {});
           },
           onRegisterError: () => {
@@ -51,7 +70,6 @@ export function PwaStatus() {
               setUpdate(() => () => {
                 void apply(true);
               });
-              // Updates stay available in the manual device menu without interrupting work.
             }
           },
         });
@@ -66,6 +84,7 @@ export function PwaStatus() {
     void register();
     return () => {
       stopped = true;
+      stopWatching?.();
       window.removeEventListener("afyadawa:app-update", showTransactions);
       window.removeEventListener("online", register);
     };
@@ -75,9 +94,38 @@ export function PwaStatus() {
       void cacheWorkspaceShell(window.location.href).catch(() => {});
   }, [pathname, user?.id]);
   const pending = operations.filter((o) => !["synced", "cancelled"].includes(o.status));
+  const blocked = pending.length > 0;
+  useEffect(() => {
+    if (!update || blocked || !online) return;
+    // Let saved device transactions load first; a later change re-runs this check.
+    const timer = window.setTimeout(() => {
+      if (!touched.current && claimAutomaticUpdate()) update();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [update, blocked, online]);
   if (!user || publicPage) return null;
   return (
     <>
+      {update && !open && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          <span>
+            {blocked
+              ? "A new version is ready. It can be installed after saved transactions sync."
+              : "A new version is ready. Finish your current work, then update."}
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 font-semibold disabled:opacity-50"
+            disabled={blocked}
+            onClick={update}
+          >
+            Update now
+          </button>
+        </div>
+      )}
       {correcting && (
         <OfflineCorrectionDialog
           operation={correcting}

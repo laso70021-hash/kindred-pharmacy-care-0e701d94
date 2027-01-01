@@ -20,7 +20,8 @@ export function workspaceWorkbox() {
         handler: "NetworkFirst",
         options: {
           cacheName: "afyadawa-shell-v2",
-          networkTimeoutSeconds: 4,
+          // A slow server must not reopen an old saved workspace; offline still falls back at once.
+          networkTimeoutSeconds: 12,
           precacheFallback: { fallbackURL: "/offline.html" },
           matchOptions: { ignoreSearch: true },
           cacheableResponse: { statuses: [200] },
