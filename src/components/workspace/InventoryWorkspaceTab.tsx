@@ -90,7 +90,7 @@ function InventoryReview({
   const [offset, setOffset] = useState(0);
   const buying = hasPermission(ws, "prices.buying", branch || null),
     selling = hasPermission(ws, "prices.selling", branch || null);
-  const editable = hasPermission(ws, "products.edit", null, true),
+  const editable = !!branch && hasPermission(ws, "products.edit", branch, true),
     adjustable = hasPermission(ws, "inventory.adjust", branch || null, true);
   const canExport = hasPermission(ws, "products.export", branch || null);
   const adjustments = page === "stock-adjustments" || page === "stock-count";
@@ -100,13 +100,13 @@ function InventoryReview({
     enabled: scope.ready && adjustments && ws.business_type === "supplier",
   });
   const entries = useQuery({
-    queryKey: key("entry-products"),
-    queryFn: () => EntryService.list(ws.id, "products"),
+    queryKey: key("entry-products", branch),
+    queryFn: () => EntryService.list(ws.id, "products", branch),
     enabled: editable && page === "price-list",
   });
   const refs = useQuery({
-    queryKey: key("entry-refs"),
-    queryFn: () => EntryService.references(ws.id),
+    queryKey: key("entry-refs", branch),
+    queryFn: () => EntryService.references(ws.id, undefined, branch),
     enabled: !!editing,
   });
   const matching = products.filter((p) =>
@@ -354,7 +354,7 @@ function InventoryReview({
           references={refs.data ?? {}}
           onClose={() => setEditing(null)}
           onSave={async (row) => {
-            await EntryService.save(ws.id, "products", row, editing["id"]);
+            await EntryService.save(ws.id, "products", { ...row, branch_id: branch }, editing["id"]);
             setEditing(null);
             refresh();
             toast.success("Product prices saved");

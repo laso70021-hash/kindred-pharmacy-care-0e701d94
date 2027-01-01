@@ -5,6 +5,7 @@ import { Modal, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 export function DeleteProductsDialog({
   products,
   busy,
+  branchOwned = false,
   canRemoveUnusedStock = true,
   onCancel,
   onConfirm,
@@ -12,6 +13,7 @@ export function DeleteProductsDialog({
 }: {
   products: WsProduct[];
   busy: boolean;
+  branchOwned?: boolean;
   canRemoveUnusedStock?: boolean;
   onCancel: () => void;
   onConfirm: (removeUnusedStock: boolean) => void;
@@ -74,7 +76,9 @@ export function DeleteProductsDialog({
             : "None of the selected products can be removed from this branch. They may have stock in another branch or be outside your access."
           : !confirmed
             ? "Type DELETE in the confirmation field to enable the delete button."
-            : "Ready. The action will delete clean products and archive products with stock or history.";
+            : branchOwned
+              ? "Ready. The selected branch copies will be archived with their stock and history preserved."
+              : "Ready. The action will delete clean products and archive products with stock or history.";
   return (
     <Modal
       title={`Remove ${products.length} selected product${products.length === 1 ? "" : "s"}?`}
@@ -85,9 +89,9 @@ export function DeleteProductsDialog({
     >
       <div className="overflow-y-auto px-4 sm:px-5 py-4 space-y-4 text-sm">
         <p>
-          Clean products are permanently deleted. Products with stock, a photo or sales/purchase
-          history are archived so their records stay intact. Archived products leave the active
-          catalogue and can be restored by editing them and turning Active back on.
+          {branchOwned
+            ? "This removes the products from the selected branch by archiving their branch copies. Stock and history stay intact, and other branches keep their own products."
+            : "Clean products are permanently deleted. Products with stock, a photo or sales/purchase history are archived so their records stay intact. Archived products leave the active catalogue and can be restored by editing them and turning Active back on."}
         </p>
         {canRemoveUnusedStock && (
           <label className="flex items-start gap-2">

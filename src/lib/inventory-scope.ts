@@ -21,9 +21,9 @@ export function inventoryProducts(products: WsProduct[], batches: WsBatch[], bra
     const list = grouped.get(b.product_id) ?? [];
     list.push(b); grouped.set(b.product_id, list);
   }
-  // Zero-quantity batches retain inventory membership. Catalogue-only products
-  // are not out-of-stock inventory in a branch that has never stocked them.
-  return products.filter(p => grouped.has(p.id)).map(p => {
+  // A branch-owned product stays available in its branch even before its first
+  // receipt, so staff can edit, receive, or remove it there.
+  return products.filter(p => grouped.has(p.id) || (!!branch && p.branch_id === branch)).map(p => {
     const live = (grouped.get(p.id) ?? []).filter(b => b.quantity > 0 && b.days_to_expiry >= 0);
     const physical = live.reduce((n,b) => n + b.quantity, 0);
     const reserved = branch ? p.reserved_by_branch?.[branch] ?? 0 : Object.values(p.reserved_by_branch ?? {}).reduce((a,b) => a+b,0);

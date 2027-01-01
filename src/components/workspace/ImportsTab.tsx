@@ -272,12 +272,12 @@ function StandardImportsTab({
     }
   };
   const refsQuery = useQuery({
-    queryKey: ["entry-refs", ws.id, module],
-    queryFn: () => EntryService.references(ws.id, module),
+    queryKey: ["entry-refs", ws.id, module, branchId],
+    queryFn: () => EntryService.references(ws.id, module, module === "products" ? branchId : undefined),
   });
   const existingQuery = useQuery({
-    queryKey: ["entry", ws.id, module],
-    queryFn: () => EntryService.list(ws.id, module),
+    queryKey: ["entry", ws.id, module, branchId],
+    queryFn: () => EntryService.list(ws.id, module, module === "products" ? branchId : undefined),
   });
   const branchesQuery = useQuery({
     queryKey: ["ws", ws.id, "branches"],

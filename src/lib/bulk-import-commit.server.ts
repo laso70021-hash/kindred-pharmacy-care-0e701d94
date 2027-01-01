@@ -87,7 +87,7 @@ export async function commitBulkImport(context: BulkContext, id: string) {
         // Check the complete tenant identity under the commit lock, even if another
         // branch's product was correctly hidden from this user's review catalog.
         const [conflict] =
-          await tx`select id from public.products p where pharmacy_id=${job.pharmacy_id}::uuid and merged_into is null and ((${v.barcode}<>'' and barcode=${v.barcode}) or (${v.sku}<>'' and lower(sku)=lower(${v.sku})) or afyadawa_private.product_compatible(to_jsonb(p),${JSON.stringify(v)}::text::jsonb)) limit 1`;
+          await tx`select id from public.products p where p.pharmacy_id=${job.pharmacy_id}::uuid and p.merged_into is null and (not exists(select 1 from public.pharmacies ph where ph.id=p.pharmacy_id and ph.business_type='pharmacy') or p.branch_id=${job.branch_id}::uuid) and ((${v.barcode}<>'' and p.barcode=${v.barcode}) or (${v.sku}<>'' and lower(p.sku)=lower(${v.sku})) or afyadawa_private.product_compatible(to_jsonb(p),${JSON.stringify(v)}::text::jsonb)) limit 1`;
         if (conflict) {
           await tx`update public.bulk_import_rows set errors_json='{"name":"A product already exists outside this review. Ask a business-wide stock manager to match it."}'::jsonb where id=${row.id}::uuid`;
           failed++;
@@ -104,8 +104,8 @@ export async function commitBulkImport(context: BulkContext, id: string) {
           continue;
         }
         product = randomUUID();
-        await tx`insert into public.products(id,pharmacy_id,category_id,name,generic_name,brand_name,description,sku,barcode,dosage_form,strength,unit_of_measurement,packaging,cost_price,selling_price,min_stock_level,supplier_id,is_prescription_required,is_active)
-    values(${product}::uuid,${job.pharmacy_id}::uuid,${category?.["id"]}::uuid,${v.name},${v.generic_name || null},${v.brand_name || null},${v.description || null},${v.sku || "BI-" + row.id.slice(0, 18)},${v.barcode || null},${v.dosage_form || null},${v.strength || null},${v.unit_of_measurement || "piece"},${v.packaging || null},${Number(v.cost_price)},${Number(v.selling_price)},${Number(v.min_stock_level || 0)},${supplier?.["id"] ?? null}::uuid,${v.is_prescription_required === "true"},${v.is_active !== "false"})`;
+        await tx`insert into public.products(id,pharmacy_id,branch_id,category_id,name,generic_name,brand_name,description,sku,barcode,dosage_form,strength,unit_of_measurement,packaging,cost_price,selling_price,min_stock_level,supplier_id,is_prescription_required,is_active)
+    values(${product}::uuid,${job.pharmacy_id}::uuid,case when exists(select 1 from public.pharmacies ph where ph.id=${job.pharmacy_id}::uuid and ph.business_type='pharmacy') then ${job.branch_id}::uuid else null end,${category?.["id"]}::uuid,${v.name},${v.generic_name || null},${v.brand_name || null},${v.description || null},${v.sku || "BI-" + row.id.slice(0, 18)},${v.barcode || null},${v.dosage_form || null},${v.strength || null},${v.unit_of_measurement || "piece"},${v.packaging || null},${Number(v.cost_price)},${Number(v.selling_price)},${Number(v.min_stock_level || 0)},${supplier?.["id"] ?? null}::uuid,${v.is_prescription_required === "true"},${v.is_active !== "false"})`;
         refs.products.push({
           id: product,
           name: v.name,

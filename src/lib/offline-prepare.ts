@@ -78,6 +78,20 @@ export async function prepareOfflineWorkspace(qc: QueryClient, userId: string, w
       prepared++;
     }
     if (
+      hasPermission(ws, "products.edit", branch.id) ||
+      hasPermission(ws, "products.create", branch.id) ||
+      hasPermission(ws, "inventory.receive", branch.id)
+    ) {
+      await qc.fetchQuery({
+        queryKey: key("entry-products", branch.id),
+        queryFn: () => EntryService.list(ws.id, "products", branch.id),
+      });
+      await qc.fetchQuery({
+        queryKey: key("entry-refs", branch.id),
+        queryFn: () => EntryService.references(ws.id, undefined, branch.id),
+      });
+    }
+    if (
       (ws.role === "owner" || ws.role === "admin" || ws.role === "manager") &&
       hasPermission(ws, "sales.history", branch.id)
     )
@@ -85,16 +99,6 @@ export async function prepareOfflineWorkspace(qc: QueryClient, userId: string, w
         queryKey: key("sales", branch.id),
         queryFn: () => WorkspaceService.getSales(ws.id, [branch.id]),
       });
-  }
-  if (branches.some((b) => hasPermission(ws, "inventory.receive", b.id, true))) {
-    await qc.fetchQuery({
-      queryKey: key("entry-products"),
-      queryFn: () => EntryService.list(ws.id, "products"),
-    });
-    await qc.fetchQuery({
-      queryKey: key("entry-refs"),
-      queryFn: () => EntryService.references(ws.id),
-    });
   }
   if (hasPermission(ws, "expenses.manage", null))
     await qc.fetchQuery({

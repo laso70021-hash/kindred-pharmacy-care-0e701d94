@@ -17,7 +17,12 @@ export function TransfersTab({ ws, userId, initialStatus = 'all', title = 'Stock
   const role = ws.role as TransferRole;
   const ro = isReadOnly(ws.status, ws.role);
   const qc = useQueryClient();
-  const { products, branches, key, branch, ready } = useInventoryScope(ws);
+  const { branches, key, branch, ready } = useInventoryScope(ws);
+  const { data: products = [] } = useQuery({
+    queryKey: key("transfer-products", branches.map((b) => b.id).join(",")),
+    queryFn: () => WorkspaceService.getProducts(ws.id, branches.map((b) => b.id)),
+    enabled: ready && branches.length > 0,
+  });
   const { data: list = [], isLoading, refetch, isFetching } = useQuery({ queryKey: key('transfers',branch), queryFn: () => StockTransferService.list(pid,branch||null), enabled:ready });
   const { data: staff = [] } = useQuery({ queryKey: ['ws', pid, 'staff'], queryFn: () => WorkspaceService.getStaff(pid) });
   const [q, setQ] = useState('');
@@ -105,36 +110,36 @@ export function TransfersTab({ ws, userId, initialStatus = 'all', title = 'Stock
           })}</tbody>
         </table>}
       </div>
-      {creating && <RequestModal pid={pid} branches={branches} products={products} onClose={() => setCreating(false)} onDone={() => { setCreating(false); refresh(); }} />}
+      {creating && <RequestModal pid={pid} branches={branches} products={products} activeBranch={branch} onClose={() => setCreating(false)} onDone={() => { setCreating(false); refresh(); }} />}
       {open && <TransferModal t={open.t} mode={open.mode} bName={bName} person={person} branches={branches} products={products} onClose={() => setOpen(null)} onDone={() => { setOpen(null); refresh(); }} />}
     </div>
   );
 }
 
 type Br = { id: string; name: string; code: string };
-type Pr = { id: string; name: string; sku: string; barcode: string; generic_name: string; strength: string; dosage_form: string; is_active: boolean; min_stock_level: number; stock_by_branch: Record<string, number> };
+type Pr = { id: string; branch_id?: string | null; name: string; sku: string; barcode: string; generic_name: string; strength: string; dosage_form: string; is_active: boolean; min_stock_level: number; stock_by_branch: Record<string, number> };
 
-function RequestModal({ pid, branches, products, onClose, onDone }: { pid: string; branches: Br[]; products: Pr[]; onClose: () => void; onDone: () => void }) {
-  const [to, setTo] = useState(branches[0]?.id ?? '');
-  const [from, setFrom] = useState('');
+function RequestModal({ pid, branches, products, activeBranch, onClose, onDone }: { pid: string; branches: Br[]; products: Pr[]; activeBranch: string; onClose: () => void; onDone: () => void }) {
+  const [to, setTo] = useState(branches.find((b) => b.id !== activeBranch)?.id ?? branches[0]?.id ?? '');
+  const [from, setFrom] = useState(activeBranch && activeBranch !== to ? activeBranch : branches.find((b) => b.id !== to)?.id ?? '');
   const [q, setQ] = useState('');
   const [qty, setQty] = useState<Record<string, number>>({});
   const [priority, setPriority] = useState('normal');
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
-  const found = useMemo(() => products.filter((p) => p.is_active && `${p.name} ${p.generic_name} ${p.sku} ${p.barcode}`.toLowerCase().includes(q.toLowerCase())).slice(0, 60), [products, q]);
+  const found = useMemo(() => products.filter((p) => p.is_active && (p.branch_id === from || p.branch_id == null) && `${p.name} ${p.generic_name} ${p.sku} ${p.barcode}`.toLowerCase().includes(q.toLowerCase())).slice(0, 60), [products, q, from]);
   const picked = Object.entries(qty).filter(([, n]) => n > 0);
   const submit = async () => {
     setBusy(true);
-    try { await StockTransferService.request({ pid, to, from: from || null, items: picked.map(([product_id, quantity]) => ({ product_id, quantity })), priority, reason, notes }); toast.success('Stock request sent for approval'); onDone(); }
+    try { await StockTransferService.request({ pid, to, from, items: picked.map(([product_id, quantity]) => ({ product_id, quantity })), priority, reason, notes }); toast.success('Stock request sent for approval'); onDone(); }
     catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
   return <Modal title="Request stock" onClose={onClose} contained>
     <div className="flex-1 overflow-y-auto p-5 space-y-3">
       <div className="grid sm:grid-cols-3 gap-3">
-        <Field label="Deliver to (my branch)"><select className={inputCls} value={to} onChange={(e) => setTo(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="Preferred source"><select className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Let manager choose</option>{branches.filter((b) => b.id !== to).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Deliver to (my branch)"><select className={inputCls} value={to} onChange={(e) => { const next = e.target.value; setTo(next); if (from === next) { setFrom(branches.find((b) => b.id !== next)?.id ?? ''); setQty({}); } }}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Source branch"><select className={inputCls} value={from} onChange={(e) => { setFrom(e.target.value); setQty({}); }}><option value="">Choose…</option>{branches.filter((b) => b.id !== to).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Priority"><select className={inputCls} value={priority} onChange={(e) => setPriority(e.target.value)}>{['low', 'normal', 'high', 'urgent'].map((p) => <option key={p} value={p}>{p}</option>)}</select></Field>
       </div>
       <Field label="Reason"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Running low before weekend" /></Field>
@@ -154,7 +159,7 @@ function RequestModal({ pid, branches, products, onClose, onDone }: { pid: strin
     </div>
     <div className="shrink-0 border-t border-slate-100 p-4 flex justify-between items-center gap-2">
       <span className="text-xs text-slate-500">{picked.length} product{picked.length === 1 ? '' : 's'} selected</span>
-      <div className="flex gap-2"><button className={ghostBtn} onClick={onClose}>Cancel</button><button className={primaryBtn} disabled={busy || !to || !picked.length} onClick={() => void submit()}>Submit request</button></div>
+      <div className="flex gap-2"><button className={ghostBtn} onClick={onClose}>Cancel</button><button className={primaryBtn} disabled={busy || !from || !to || from === to || !picked.length} onClick={() => void submit()}>Submit request</button></div>
     </div>
   </Modal>;
 }

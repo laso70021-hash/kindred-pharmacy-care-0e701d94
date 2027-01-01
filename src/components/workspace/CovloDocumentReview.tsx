@@ -88,8 +88,8 @@ export function CovloDocumentReview({
     isLoading: loadingProducts,
     error: productError,
   } = useQuery({
-    queryKey: ["ws", ws.id, "entry-products"],
-    queryFn: () => EntryService.list(ws.id, "products"),
+    queryKey: ["ws", ws.id, "entry-products", ws.active_branch_id ?? ""],
+    queryFn: () => EntryService.list(ws.id, "products", ws.active_branch_id ?? undefined),
   });
   const updateRow = (index: number, patch: Partial<ProductProposal>) => {
     setRows((old) => old.map((row, i) => (i === index ? { ...row, ...patch } : row)));

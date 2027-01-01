@@ -46,18 +46,19 @@ export function InventoryTab({
     online = useOnline();
   const qc = useQueryClient();
   const editable = can(ws, "manageStock", ws.status);
-  const canCreate = hasPermission(ws, "products.create", null, true);
-  const canReceive = hasPermission(ws, "inventory.receive", ws.active_branch_id ?? null, true);
-  const canAdjust = hasPermission(ws, "inventory.adjust", ws.active_branch_id ?? null, true);
   const buying = hasPermission(ws, "prices.buying");
   const selling = hasPermission(ws, "prices.selling");
   const { products, batches, branches, branch, setBranch, allowAll, isLoading, error, key } =
     useInventoryScope(ws);
-  const canDelete = online && hasPermission(ws, "products.delete", branch || null, true);
-  const canRemoveUnusedStock = hasPermission(ws, "inventory.adjust", branch || null, true);
+  const canCreate = !!branch && hasPermission(ws, "products.create", branch, true);
+  const canReceive = !!branch && hasPermission(ws, "inventory.receive", branch, true);
+  const canAdjust = !!branch && hasPermission(ws, "inventory.adjust", branch, true);
+  const canDelete = online && !!branch && hasPermission(ws, "products.delete", branch, true);
+  const canRemoveUnusedStock =
+    ws.business_type !== "pharmacy" && hasPermission(ws, "inventory.adjust", branch || null, true);
   const { data: entryProducts = [] } = useQuery({
-    queryKey: key("entry-products"),
-    queryFn: () => EntryService.list(pid, "products"),
+    queryKey: key("entry-products", branch),
+    queryFn: () => EntryService.list(pid, "products", branch),
     enabled: editable || canCreate || canReceive,
   });
   const { data: refs = {} } = useQuery({
@@ -152,6 +153,7 @@ export function InventoryTab({
       else
         toast.info(`${kept} product(s) could not be removed${detail ? `: ${detail}` : "."}`);
       setPendingDelete(null);
+      deleteRequest.current = null;
       setSelectionRevision((v) => v + 1);
     } catch (error) {
       toast.error(errorText(error));
@@ -503,6 +505,7 @@ export function InventoryTab({
             key={pendingDelete.products.map((p) => p.id).join()}
             products={pendingDelete.products}
             busy={busy}
+            branchOwned={ws.business_type === "pharmacy"}
             canRemoveUnusedStock={canRemoveUnusedStock}
             onCancel={() => setPendingDelete(null)}
             onConfirm={(removeUnusedStock) => void confirmDelete(removeUnusedStock)}
@@ -531,7 +534,7 @@ export function InventoryTab({
           onClose={() => setEditing(null)}
           onSave={async (row) => {
             if (!editing.id) {
-              await EntryService.save(pid, "products", row);
+              await EntryService.save(pid, "products", { ...row, branch_id: branch });
             } else {
               const stock = productStockEdit(row, editing.id, batches, branches);
               if (
@@ -544,7 +547,7 @@ export function InventoryTab({
                 )
               )
                 throw new Error("You do not have permission to update stock in this branch");
-              await EntryService.save(pid, "products", { ...row, quantity: "" }, editing.id);
+              await EntryService.save(pid, "products", { ...row, branch_id: branch, quantity: "" }, editing.id);
               try {
                 if (stock.kind === "correct")
                   await WorkspaceService.adjustBatch(

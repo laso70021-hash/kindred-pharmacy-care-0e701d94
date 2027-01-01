@@ -126,7 +126,8 @@ export function useInventoryScope(
           ]
         : []),
     ].find(({ error, data }) => error && (!isNetworkFailure(error) || !data))?.error ?? null;
-  const savedCatalogue = qc.getQueryData<EntryRow[]>(key("entry-products")) ?? EMPTY_CATALOGUE;
+  const savedCatalogue =
+    qc.getQueryData<EntryRow[]>(key("entry-products", branch)) ?? EMPTY_CATALOGUE;
   const projection = useMemo(
     () =>
       enabled && !error && productsQuery.data && batchesQuery.data

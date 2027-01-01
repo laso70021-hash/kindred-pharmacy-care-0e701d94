@@ -15,11 +15,37 @@ try {
   const requested = process.argv.slice(2);
   if (requested.some(file=>!available.includes(file))) throw new Error('Unknown feature migration requested');
   const files = requested.length ? available.filter(file=>requested.includes(file)) : available;
+  const branchCatalogues = '0158_branch_owned_product_catalogues.sql';
+  const legacyScopeCompat = '0159_branch_catalogue_legacy_scope_compat.sql';
+  const branchIndex = files.indexOf(branchCatalogues);
+  const compatIndex = files.indexOf(legacyScopeCompat);
+  if (branchIndex >= 0 && compatIndex > branchIndex) {
+    files.splice(compatIndex, 1);
+    files.splice(branchIndex, 0, legacyScopeCompat);
+  }
   for (const file of files) {
     const source = await readFile('cloudhike/migrations/' + file, 'utf8');
     const hash = createHash('sha256').update(source).digest('hex');
     await db.begin(async tx => {
       await tx`select pg_advisory_xact_lock(hashtext('afyadawa-feature-migrations'))`;
+      if (file === legacyScopeCompat) {
+        const [catalogueMigration] = await tx`select sha256 from afyadawa_primary.extension_migrations where name=${branchCatalogues}`;
+        if (catalogueMigration) {
+          const catalogueBytes = await readFile('cloudhike/migrations/' + branchCatalogues);
+          if (catalogueMigration.sha256 !== createHash('sha256').update(catalogueBytes).digest('hex'))
+            throw new Error('Applied migration bytes changed: ' + branchCatalogues);
+          const finalScope = "CASE WHEN _module='products' THEN coalesce(try_uuid(_row->>'branch_id'),(SELECT id FROM branches WHERE pharmacy_id=_pharmacy AND lower(code)=lower(trim(_row->>'branch_code')) LIMIT 1)) WHEN _module='batches' OR (_module='categories' AND nullif(btrim(_row->>'branch_code'),'') IS NOT NULL) THEN (SELECT id FROM branches WHERE pharmacy_id=_pharmacy AND lower(code)=lower(trim(_row->>'branch_code')) LIMIT 1) ELSE NULL END";
+          const [scope] = await tx`select position(${finalScope} in pg_get_functiondef(to_regprocedure(format('afyadawa_auth_impl.%I(uuid,text,jsonb,uuid)',split_part(split_part(pg_get_functiondef('public.save_business_entry(uuid,text,jsonb,uuid)'::regprocedure),'afyadawa_auth_impl.',2),'(',1))))) > 0 as ready`;
+          if (!scope?.ready) throw new Error('Branch catalogue migration is recorded but its save permission scope is missing');
+          const [priorCompat] = await tx`select sha256 from afyadawa_primary.extension_migrations where name=${file}`;
+          if (priorCompat) {
+            if (priorCompat.sha256 !== hash) throw new Error('Applied migration bytes changed: ' + file);
+            return;
+          }
+          await tx`insert into afyadawa_primary.extension_migrations(name,sha256) values(${file},${hash})`;
+          return;
+        }
+      }
       const [prior] = await tx`select sha256 from afyadawa_primary.extension_migrations where name=${file}`;
       if (prior) { if (prior.sha256 !== hash) throw new Error('Applied migration bytes changed: ' + file); return; }
       await tx`select set_config('afyadawa.rpc_definer','on',true)`;

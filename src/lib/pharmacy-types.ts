@@ -389,6 +389,7 @@ export interface MyInvitation {
 
 export interface WsProduct {
   product_type?: "Stockable" | "Service";
+  branch_id?: string | null;
   unit_of_measurement?: string;
   packaging?: string;
   new_stock_until?: string | null;

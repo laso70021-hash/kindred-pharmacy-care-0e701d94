@@ -1230,7 +1230,7 @@ export class EntryService {
     const {data,error}=await cloudhike.rpc('admin_register_business',{_payload:row});fail(error);if(row['email'])try{await sendRecordEmail({data:{kind:'pharmacies',id:String(data),invite:false}});}catch(e){toast.error(e instanceof Error?e.message:'Business saved; confirmation email failed.');}return String(data);
   }
   static workspaceProduct(row:EntryRow):WsProduct {
-    return {product_type:row['product_type']==='Service'?'Service':'Stockable',id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
+    return {product_type:row['product_type']==='Service'?'Service':'Stockable',branch_id:row['branch_id']||null,id:row['id']??'',name:row['name']??'',generic_name:row['generic_name']??'',category:row['category_name']??'',sku:row['sku']??'',barcode:row['barcode']??'',dosage_form:row['dosage_form']??'',strength:row['strength']??'',cost_price:Number(row['cost_price']||0),selling_price:Number(row['selling_price']||0),min_stock_level:Number(row['min_stock_level']||0),is_active:row['is_active']!=='false',is_prescription_required:row['is_prescription_required']==='true',image_path:row['image_url']||null,image_src:null,stock:0,stock_by_branch:{},branch_ids:[],nearest_expiry:null,created_at:row['created_at']??new Date().toISOString()};
   }
   static async staffDetails(pid:string) {
     const {data,error}=await cloudhike.from('pharmacy_memberships').select('*').eq('pharmacy_id',pid);fail(error);return data ?? [];
@@ -1238,9 +1238,9 @@ export class EntryService {
   static async updateStaff(pid:string,id:string,row:EntryRow) {
     const {error}=await cloudhike.rpc('update_staff_details',{_pharmacy:pid,_membership:id,_row:row});fail(error);
   }
-  static async list(pid: string, module: EntryModule): Promise<(EntryRow & { id: string })[]> {
+  static async list(pid: string, module: EntryModule, branchId?: string): Promise<(EntryRow & { id: string })[]> {
     const tables = { products: 'products', batches: 'inventory_batches', branches: 'branches', categories: 'categories', suppliers: 'suppliers', staff: 'pharmacy_invites', settings: 'pharmacies' };
-    const { data, error } = module === 'products' ? await allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pid,_branches:null,_catalogue:true,_from:a,_to:b})) : module === 'settings' ? await cloudhike.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => cloudhike.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
+    const { data, error } = module === 'products' ? await allRows((a,b)=>cloudhike.rpc('workspace_products',{_pharmacy:pid,_branches:branchId ? [branchId] : null,_catalogue:!branchId,_from:a,_to:b})) : module === 'settings' ? await cloudhike.from(tables[module]).select('*').eq('id', pid) : await allRows((a, b) => cloudhike.from(tables[module]).select('*').eq('pharmacy_id', pid).order('id').range(a, b));
     fail(error);
     const refs = module === 'products' || module === 'batches' || module === 'staff' ? await this.referenceRows(pid) : null;
     return (data ?? []).map((row: Record<string, unknown>) => {
@@ -1820,6 +1820,7 @@ export class WorkspaceService {
       const expiries = own.map((b: any) => b.expiry_date as string).sort();
       return {
         id: p.id,
+        branch_id: p.branch_id ?? null,
         name: p.name,
         product_type: p.product_type === 'Service' ? 'Service' as const : 'Stockable' as const,
         generic_name: p.generic_name || '',
@@ -1856,7 +1857,7 @@ export class WorkspaceService {
     return path;
   }
 
-  static async saveProduct(pharmacyId: string, input: WsProductInput & { id?: string }, photo?: File | null): Promise<void> {
+  static async saveProduct(pharmacyId: string, branchId: string, input: WsProductInput & { id?: string }, photo?: File | null): Promise<void> {
     const row: Record<string, unknown> = {
       name: input.name,
       generic_name: input.generic_name || null,
@@ -1866,6 +1867,7 @@ export class WorkspaceService {
       strength: input.strength || null,
       cost_price: input.cost_price || 0,
       selling_price: input.selling_price,
+      branch_id: branchId,
       min_stock_level: input.min_stock_level,
       is_prescription_required: input.is_prescription_required,
       updated_at: new Date().toISOString(),

@@ -2664,6 +2664,7 @@ export type Database = {
           canonical_identity: Json | null;
           source_catalogue_code: string | null;
           product_type: string;
+          branch_id: string | null;
         };
         Insert: {
           id?: string;
@@ -2699,6 +2700,7 @@ export type Database = {
           canonical_identity?: Json | null;
           source_catalogue_code?: string | null;
           product_type?: string;
+          branch_id?: string | null;
         };
         Update: {
           id?: string;
@@ -2734,6 +2736,7 @@ export type Database = {
           canonical_identity?: Json | null;
           source_catalogue_code?: string | null;
           product_type?: string;
+          branch_id?: string | null;
         };
         Relationships: [];
       };
