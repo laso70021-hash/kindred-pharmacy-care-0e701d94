@@ -44,6 +44,7 @@ try {
     const link = (source, branch, id) => t`insert into afyadawa_private.product_branch_copies(business_id,source_product_id,branch_id,product_id) values(${business},${source},${branch},${id})`;
     const live = async (id) => (await t`select is_active from products where id=${id}`)[0]?.is_active ?? "deleted";
 
+    if (!process.argv.includes("--real")) {
     // The same product in three branches, linked exactly as migration 0158 does.
     const [pa, pb, pc] = [await product(a, "SAME"), await product(b, "SAME"), await product(c, "SAME")];
     await link(pa, a, pa); await link(pa, b, pb); await link(pa, c, pc);
@@ -76,11 +77,14 @@ try {
     ok((await call(staff, business, b, [pb])).deleted, 1, "assigned staff delete in own branch");
     ok(await live(pc), true, "third branch untouched");
 
-    // Real development records, previewed per branch.
+    throw rollback;
+    }
+    // Real development records, previewed per branch (run with --real).
     const real = await t`select p.pharmacy_id,p.branch_id,ph.owner_id,(array_agg(p.id order by p.id))[1:1500] ids from products p join pharmacies ph on ph.id=p.pharmacy_id where ph.business_type='pharmacy' and p.branch_id is not null and p.is_active and p.pharmacy_id<>${business} group by 1,2,3`;
     for (const r of real) {
+      const started = Date.now();
       const res = await call(r.owner_id, r.pharmacy_id, r.branch_id, r.ids, "PREVIEW").catch((e) => ({ error: e.message }));
-      console.log("real branch", r.ids.length, "selected ->", JSON.stringify(res));
+      console.log("real branch", r.ids.length, "selected", Date.now() - started, "ms ->", JSON.stringify(res));
       if (res.error) throw Error(res.error);
       ok(res.deleted + res.archived, r.ids.length, "every selected product can be removed");
     }
@@ -89,3 +93,4 @@ try {
 } catch (e) { if (e !== rollback) { console.error("FAIL after", checks, "checks:", e.message); process.exitCode = 1; } }
 finally { await db.end({ timeout: 2 }); }
 if (!process.exitCode) console.log("PASS", checks, "checks; all changes rolled back");
+process.exit(process.exitCode ?? 0);
