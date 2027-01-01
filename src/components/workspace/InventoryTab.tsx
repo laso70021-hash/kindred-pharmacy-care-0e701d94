@@ -138,20 +138,15 @@ export function InventoryTab({
         { branch: branch || null, removeUnusedStock, request: deleteRequest.current.id },
       );
       const detail = [
-        reasons?.["stock"]
-          ? `${reasons["stock"]} still have stock (enable unused import stock removal if appropriate)`
-          : "",
-        reasons?.["history"] ? `${reasons["history"]} have protected history or used stock` : "",
-        reasons?.["other_branch"] ? `${reasons["other_branch"]} have stock in another branch` : "",
+        reasons?.["already_archived"] ? `${reasons["already_archived"]} already archived` : "",
+        reasons?.["other_branch"] ? `${reasons["other_branch"]} belong to another branch` : "",
         reasons?.["not_found_or_access"] ? `${reasons["not_found_or_access"]} unavailable` : "",
       ]
         .filter(Boolean)
         .join("; ");
       if (deleted || archived)
         toast.success(
-          ws.business_type === "pharmacy" && branch
-            ? `Deleted ${deleted} product(s) from this branch${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`
-            : `Removed ${deleted + archived} product(s): ${deleted} deleted, ${archived} archived${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
+          `Removed ${deleted + archived} product(s)${ws.business_type === "pharmacy" && branch ? " from this branch" : ""}: ${deleted} deleted, ${archived} archived${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
         );
       else
         toast.info(`${kept} product(s) could not be removed${detail ? `: ${detail}` : "."}`);

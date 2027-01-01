@@ -136,6 +136,30 @@ describe("product deletion confirmation", () => {
     expect(confirm).toHaveBeenCalledWith(true);
     expect(preview.mock.calls.map(([remove]) => remove)).toEqual([false, true]);
   });
+  it("lets a branch remove protected products by archiving them, and explains when nothing is left", async () => {
+    const confirm = vi.fn();
+    const dialog = (preview: () => Promise<{ deleted: number; archived: number; kept: number; reasons: Record<string, number> }>) => (
+      <DeleteProductsDialog
+        products={products.slice(0, 2)}
+        busy={false}
+        branchOwned
+        onConfirm={confirm}
+        onCancel={vi.fn()}
+        onPreview={preview}
+      />
+    );
+    render(dialog(async () => ({ deleted: 1, archived: 1, kept: 0, reasons: { history: 1 } })));
+    await screen.findByText("1 will be deleted; 1 will be archived; 0 will not change.");
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
+      target: { value: "DELETE" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove 2 products" }));
+    expect(confirm).toHaveBeenCalledWith(false);
+    cleanup();
+    render(dialog(async () => ({ deleted: 0, archived: 0, kept: 2, reasons: { already_archived: 2 } })));
+    await screen.findByText(/already archived in this branch/);
+    expect(screen.getByRole("button", { name: "Remove 2 products" })).toBeDisabled();
+  });
   it("requires the exact confirmation text, explains catalogue scope, and supports cancellation", () => {
     const confirm = vi.fn(),
       cancel = vi.fn();

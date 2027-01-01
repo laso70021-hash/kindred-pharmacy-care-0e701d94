@@ -54,7 +54,7 @@ try {
       const [plan] = await t`select id from subscription_plans where slug='enterprise'`;
       const sources =
         await t`select distinct on(business_type) owner_id,business_type from pharmacies p where owner_id is not null and not exists(select 1 from user_roles r where r.user_id=p.owner_id and r.role='super_admin') order by business_type,created_at`;
-      for (const source of sources) {
+      for (const source of sources.filter((x) => !process.argv[2] || x.business_type === process.argv[2])) {
         await t`select set_config('afyadawa.rpc_definer','on',true),set_config('request.jwt.claim.sub',${admin.user_id},true)`;
         const business = randomUUID(),
           code = randomUUID();
@@ -63,6 +63,7 @@ try {
           await t`insert into branches(pharmacy_id,name,code,is_active,is_main)values(${business},'Main','001',true,true)returning id`;
         const [other] =
           await t`insert into branches(pharmacy_id,name,code,is_active,is_main)values(${business},'Other','002',true,false)returning id`;
+        const owned = source.business_type === 'pharmacy' ? branch.id : null;
         const args = {
           _business: business,
           _branch: branch.id,
@@ -101,7 +102,7 @@ try {
         };
         // A catalogue-only record is removable through the RPC, without browser table mutations.
         const [empty] =
-          await t`insert into products(pharmacy_id,name,sku,cost_price,selling_price) values(${business},${"Empty " + code},${"EMPTY-" + code},0,0) returning id`;
+          await t`insert into products(pharmacy_id,branch_id,name,sku,cost_price,selling_price) values(${business},${owned},${"Empty " + code},${"EMPTY-" + code},0,0) returning id`;
         const emptyResult = await rpc(source.owner_id, "delete_inventory_products", {
           ...del,
           _ids: [empty.id],
@@ -116,8 +117,8 @@ try {
           "CREATE TABLE afyadawa_private.delete_history_reference(product_id uuid REFERENCES public.products(id))",
         );
         const [historicalProduct] =
-          await t`insert into products(pharmacy_id,name,sku,cost_price,selling_price)
-          values(${business},${"Historical " + code},${"HISTORY-" + code},0,0) returning id`;
+          await t`insert into products(pharmacy_id,branch_id,name,sku,cost_price,selling_price)
+          values(${business},${owned},${"Historical " + code},${"HISTORY-" + code},0,0) returning id`;
         await t`insert into afyadawa_private.delete_history_reference values(${historicalProduct.id})`;
         const protectedResult = await rpc(source.owner_id, "delete_inventory_products", {
           ...del,
@@ -199,8 +200,8 @@ try {
         await t`insert into pharmacy_memberships(pharmacy_id,user_id,role,access_role_id,branch_id,branch_ids,is_active,organization_access)
           values(${business},${outsider},'cashier',${assignedRole.id},${branch.id},${[branch.id]},true,false)`;
         const [scopedCatalogueProduct] =
-          await t`insert into products(pharmacy_id,name,sku,cost_price,selling_price)
-          values(${business},${"Assigned delete " + code},${"ASSIGNED-" + code},0,0) returning id`;
+          await t`insert into products(pharmacy_id,branch_id,name,sku,cost_price,selling_price)
+          values(${business},${owned},${"Assigned delete " + code},${"ASSIGNED-" + code},0,0) returning id`;
         const scopedCatalogueDelete = {
           ...del,
           _ids: [scopedCatalogueProduct.id],

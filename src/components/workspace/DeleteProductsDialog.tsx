@@ -69,17 +69,19 @@ export function DeleteProductsDialog({
       : error
         ? "The review failed. Retry the check before deleting."
         : onPreview && (preview?.deleted ?? 0) + (preview?.archived ?? 0) === 0
-          ? !removeUnusedStock && preview.reasons?.["stock"]
+          ? !removeUnusedStock && preview?.reasons?.["stock"]
             ? canRemoveUnusedStock
               ? "Stock is still attached. Use Review unused imported stock to check it for removal."
               : "Stock is still attached. Inventory adjustment permission is required to remove it."
             : branchOwned
-              ? "No selected copy is currently eligible for deletion. Protected stock or history stays unchanged, and other branches are unaffected."
+              ? preview?.reasons?.["already_archived"]
+                ? "Nothing left to remove. The selected products are already archived in this branch and their records must be kept."
+                : "None of the selected products can be removed from this branch. They belong to another branch or are outside your access."
               : "None of the selected products can be removed from this branch. They may have stock in another branch or be outside your access."
           : !confirmed
             ? "Type DELETE in the confirmation field to enable the delete button."
             : branchOwned
-              ? "Ready. Eligible copies will be permanently deleted from this branch. Protected stock and history will stay unchanged."
+              ? "Ready. Unused products will be deleted and products with stock or history will be archived, in this branch only."
               : "Ready. The action will delete clean products and archive products with stock or history.";
   return (
     <Modal
@@ -92,7 +94,7 @@ export function DeleteProductsDialog({
       <div className="overflow-y-auto px-4 sm:px-5 py-4 space-y-4 text-sm">
         <p>
           {branchOwned
-            ? "This permanently deletes eligible product copies from the selected branch only. Products with protected stock or history stay unchanged, and other branches keep their own products."
+            ? "This removes the products from the selected branch only; other branches keep their own products. Unused products are permanently deleted. Products with stock, a photo or sales/purchase history are archived: they leave this branch's active list and their records stay intact."
             : "Clean products are permanently deleted. Products with stock, a photo or sales/purchase history are archived so their records stay intact. Archived products leave the active catalogue and can be restored by editing them and turning Active back on."}
         </p>
         {canRemoveUnusedStock && (
@@ -131,7 +133,7 @@ export function DeleteProductsDialog({
           <div role="status" className="rounded-lg border p-3">
             <p>
               {branchOwned
-                ? `${preview.deleted} will be deleted; ${preview.kept} will be kept because of protected records or branch ownership.`
+                ? `${preview.deleted} will be deleted; ${preview.archived ?? 0} will be archived; ${preview.kept} will not change.`
                 : `${preview.deleted} will be deleted; ${preview.archived ?? 0} will be archived; ${preview.kept} outside this branch or access.`}
             </p>
             {!!preview.reasons?.["stock"] && (
@@ -157,16 +159,19 @@ export function DeleteProductsDialog({
             )}
             {!!preview.reasons?.["history"] && (
               <p>
-                {branchOwned
-                  ? "Products with used stock, a photo, or operational history stay unchanged in this branch so their records remain intact."
-                  : "Products with used stock, a photo or operational history will be archived to keep their records intact."}
+                Products with used stock, a photo or operational history will be archived to keep their
+                records intact.
               </p>
             )}
             {!!preview.reasons?.["stock"] && (
               <p>
-                {branchOwned
-                  ? "Products with remaining stock stay unchanged unless the review confirms unused opening stock can be removed."
-                  : "Products with remaining stock will be archived; their stock records stay intact."}
+                Products with remaining stock will be archived; their stock records stay intact.
+              </p>
+            )}
+            {!!preview.reasons?.["already_archived"] && (
+              <p>
+                {preview.reasons["already_archived"]} already archived with protected records, so they
+                stay archived.
               </p>
             )}
             {!!preview.reasons?.["other_branch"] && (

@@ -5,7 +5,7 @@ import { InventoryTab } from "@/components/workspace/InventoryTab";
 import type { Workspace, WsProduct } from "@/lib/pharmacy-types";
 
 const services = vi.hoisted(() => ({
-  remove: vi.fn(async () => ({ deleted: 1, kept: 1 })),
+  remove: vi.fn(async () => ({ deleted: 1, archived: 1, kept: 1, reasons: { already_archived: 1 } })),
   success: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
@@ -118,7 +118,9 @@ it("bulk deletes from the inventory grid only after confirmation, reports kept p
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(services.success).toHaveBeenCalledWith(expect.stringContaining("1 kept"));
+  expect(services.success).toHaveBeenCalledWith(
+    "Removed 2 product(s) from this branch: 1 deleted, 1 archived · 1 kept: 1 already archived",
+  );
   expect(screen.getByRole("button", { name: "Delete selected (0)" })).toBeDisabled();
   await waitFor(() => {
     for (const key of dependentKeys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
