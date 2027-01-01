@@ -170,15 +170,39 @@ try {
         await assert.rejects(() => rpc(outsider, "delete_inventory_products", del));
         checks++;
         await t`select set_config('afyadawa.rpc_definer','on',true)`;
-        await t`insert into pharmacy_memberships(pharmacy_id,user_id,role,branch_id,branch_ids,is_active,organization_access)values(${business},${outsider},'manager',${branch.id},${[branch.id]},true,false)`;
+        const [assignedRole] =
+          await t`insert into pharmacy_access_roles(pharmacy_id,code,name,legacy_role,permissions,is_default)
+          values(${business},${"bulk_delete_test_" + code.replaceAll("-", "")},'Bulk Delete Tester','cashier',ARRAY['products.delete','inventory.adjust']::text[],false) returning id`;
+        await t`insert into pharmacy_memberships(pharmacy_id,user_id,role,access_role_id,branch_id,branch_ids,is_active,organization_access)
+          values(${business},${outsider},'cashier',${assignedRole.id},${branch.id},${[branch.id]},true,false)`;
+        const [scopedCatalogueProduct] =
+          await t`insert into products(pharmacy_id,name,sku,cost_price,selling_price)
+          values(${business},${"Assigned delete " + code},${"ASSIGNED-" + code},0,0) returning id`;
+        const scopedCatalogueDelete = {
+          ...del,
+          _ids: [scopedCatalogueProduct.id],
+          _remove_unused_stock: false,
+          _confirmation: "DELETE",
+          _request: randomUUID(),
+        };
+        const scopedCatalogueResult = await rpc(
+          outsider,
+          "delete_inventory_products",
+          scopedCatalogueDelete,
+        );
+        assert.equal(scopedCatalogueResult.deleted, 1);
+        assert.deepEqual(
+          await rpc(outsider, "delete_inventory_products", scopedCatalogueDelete),
+          scopedCatalogueResult,
+        );
         await assert.rejects(() =>
           rpc(outsider, "delete_inventory_products", {
-            ...del,
-            _remove_unused_stock: true,
+            ...scopedCatalogueDelete,
+            _branch: other.id,
             _request: randomUUID(),
           }),
         );
-        checks++;
+        checks += 3;
         await t`select set_config('afyadawa.rpc_definer','on',true)`;
         const trigger = "delete_fail_" + code.replaceAll("-", "");
         await t.unsafe(
@@ -268,6 +292,49 @@ try {
         assert.equal(kept.deleted, 0);
         assert.equal(kept.reasons.history, 1);
         checks += 2;
+        const assignedCode = randomUUID();
+        const assignedImport = {
+          ...args,
+          _rows: [
+            {
+              ...args._rows[0],
+              Code: assignedCode,
+              "Product Name": "Assigned stock delete " + assignedCode,
+            },
+          ],
+        };
+        const assignedPreview = await rpc(
+          source.owner_id,
+          "enterprise_import_preview",
+          assignedImport,
+        );
+        assert.equal(assignedPreview.valid, true);
+        await rpc(source.owner_id, "enterprise_commit_import", {
+          ...assignedImport,
+          _revision: assignedPreview.revision,
+          _request: randomUUID(),
+        });
+        await t`select set_config('afyadawa.rpc_definer','on',true)`;
+        const [assignedStockProduct] =
+          await t`select id from products where pharmacy_id=${business} and source_catalogue_code=${assignedCode}`;
+        const assignedStockDelete = {
+          ...del,
+          _ids: [assignedStockProduct.id],
+          _remove_unused_stock: true,
+          _confirmation: "DELETE",
+          _request: randomUUID(),
+        };
+        const assignedStockResult = await rpc(
+          outsider,
+          "delete_inventory_products",
+          assignedStockDelete,
+        );
+        assert.equal(assignedStockResult.deleted, 1);
+        assert.deepEqual(
+          await rpc(outsider, "delete_inventory_products", assignedStockDelete),
+          assignedStockResult,
+        );
+        checks += 4;
         console.log("PASS inventory deletion " + source.business_type);
       }
       throw rollback;

@@ -5,12 +5,14 @@ import { Modal, ghostBtn, inputCls, primaryBtn } from "./ws-ui";
 export function DeleteProductsDialog({
   products,
   busy,
+  canRemoveUnusedStock = true,
   onCancel,
   onConfirm,
   onPreview,
 }: {
   products: WsProduct[];
   busy: boolean;
+  canRemoveUnusedStock?: boolean;
   onCancel: () => void;
   onConfirm: (removeUnusedStock: boolean) => void;
   onPreview?: (
@@ -29,6 +31,12 @@ export function DeleteProductsDialog({
   const [reviewVersion, setReviewVersion] = useState(0);
   const previewFn = useRef(onPreview);
   previewFn.current = onPreview;
+  useEffect(() => {
+    if (!canRemoveUnusedStock && removeUnusedStock) {
+      setRemoveUnusedStock(false);
+      setConfirmation("");
+    }
+  }, [canRemoveUnusedStock, removeUnusedStock]);
   useEffect(() => {
     if (!previewFn.current) return;
     let current = true;
@@ -49,7 +57,7 @@ export function DeleteProductsDialog({
     return () => {
       current = false;
     };
-  }, [removeUnusedStock, products, reviewVersion]);
+  }, [canRemoveUnusedStock, removeUnusedStock, products, reviewVersion]);
   const confirmed = confirmation.trim() === "DELETE";
   const nextStep = busy
     ? "Deleting selected inventory. Wait for the result before closing this window."
@@ -59,7 +67,9 @@ export function DeleteProductsDialog({
         ? "The review failed. Retry the check before deleting."
         : onPreview && preview?.deleted === 0
           ? !removeUnusedStock && preview.reasons?.["stock"]
-            ? "Stock is still attached. Use Review unused imported stock to check it for removal."
+            ? canRemoveUnusedStock
+              ? "Stock is still attached. Use Review unused imported stock to check it for removal."
+              : "Stock is still attached. Inventory adjustment permission is required to remove it."
             : "None of the selected products can be deleted. Their stock, history or branch access is protected."
           : !confirmed
             ? "Type DELETE in the confirmation field to enable the delete button."
@@ -78,21 +88,24 @@ export function DeleteProductsDialog({
           branches. It cannot be undone. By default, products with remaining stock or protected
           sales/purchase history will be kept.
         </p>
-        <label className="flex items-start gap-2">
-          <input
-            type="checkbox"
-            checked={removeUnusedStock}
-            disabled={busy}
-            onChange={(e) => {
-              setRemoveUnusedStock(e.target.checked);
-              setConfirmation("");
-            }}
-          />
-          <span>
-            Also remove unused opening stock from reviewed imports. Sold, transferred, reserved or
-            otherwise used products remain protected. Removed import records are archived for audit.
-          </span>
-        </label>
+        {canRemoveUnusedStock && (
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={removeUnusedStock}
+              disabled={busy}
+              onChange={(e) => {
+                setRemoveUnusedStock(e.target.checked);
+                setConfirmation("");
+              }}
+            />
+            <span>
+              Also remove unused opening stock from reviewed imports. Sold, transferred, reserved or
+              otherwise used products remain protected. Removed import records are archived for
+              audit.
+            </span>
+          </label>
+        )}
         {checking && <p role="status">Checking stock, history and branch access…</p>}
         {error && (
           <div role="alert" className="text-red-700 space-y-2">
@@ -118,7 +131,7 @@ export function DeleteProductsDialog({
                   Selected products still have stock. Review unused imported stock to check whether
                   it can be safely removed.
                 </p>
-                {!removeUnusedStock && (
+                {!removeUnusedStock && canRemoveUnusedStock && (
                   <button
                     type="button"
                     className={primaryBtn}

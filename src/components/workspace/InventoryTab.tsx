@@ -49,11 +49,12 @@ export function InventoryTab({
   const canCreate = hasPermission(ws, "products.create", null, true);
   const canReceive = hasPermission(ws, "inventory.receive", ws.active_branch_id ?? null, true);
   const canAdjust = hasPermission(ws, "inventory.adjust", ws.active_branch_id ?? null, true);
-  const canDelete = online && hasPermission(ws, "products.delete", null, true);
   const buying = hasPermission(ws, "prices.buying");
   const selling = hasPermission(ws, "prices.selling");
   const { products, batches, branches, branch, setBranch, allowAll, isLoading, error, key } =
     useInventoryScope(ws);
+  const canDelete = online && hasPermission(ws, "products.delete", branch || null, true);
+  const canRemoveUnusedStock = hasPermission(ws, "inventory.adjust", branch || null, true);
   const { data: entryProducts = [] } = useQuery({
     queryKey: key("entry-products"),
     queryFn: () => EntryService.list(pid, "products"),
@@ -483,6 +484,7 @@ export function InventoryTab({
             key={pendingDelete.products.map((p) => p.id).join()}
             products={pendingDelete.products}
             busy={busy}
+            canRemoveUnusedStock={canRemoveUnusedStock}
             onCancel={() => setPendingDelete(null)}
             onConfirm={(removeUnusedStock) => void confirmDelete(removeUnusedStock)}
             onPreview={(removeUnusedStock) =>
