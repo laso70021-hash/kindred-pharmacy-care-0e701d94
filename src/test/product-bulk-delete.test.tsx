@@ -97,9 +97,9 @@ describe("product deletion confirmation", () => {
       />,
     );
     await screen.findByText("Review timed out");
-    expect(screen.getByRole("button", { name: "Permanently delete 1 product" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove 1 product" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Retry eligibility check" }));
-    await screen.findByText("1 eligible for deletion; 0 protected.");
+    await screen.findByText("1 will be deleted; 0 will be archived; 0 outside this branch or access.");
     expect(screen.getByText(/Type DELETE in the confirmation field/)).toBeInTheDocument();
     expect(preview).toHaveBeenCalledTimes(2);
     expect(confirm).not.toHaveBeenCalled();
@@ -108,8 +108,8 @@ describe("product deletion confirmation", () => {
     const confirm = vi.fn();
     const preview = vi.fn(async (remove: boolean) =>
       remove
-        ? { deleted: 1, kept: 1, reasons: { history: 1 } }
-        : { deleted: 0, kept: 2, reasons: { stock: 2 } },
+        ? { deleted: 1, archived: 1, kept: 0, reasons: { history: 1, stock: 1 } }
+        : { deleted: 0, archived: 2, kept: 0, reasons: { stock: 2 } },
     );
     render(
       <DeleteProductsDialog
@@ -120,14 +120,14 @@ describe("product deletion confirmation", () => {
         onPreview={preview}
       />,
     );
-    await screen.findByText("0 eligible for deletion; 2 protected.");
+    await screen.findByText("0 will be deleted; 2 will be archived; 0 outside this branch or access.");
     const input = screen.getByLabelText("Type DELETE to confirm product deletion");
-    const button = screen.getByRole("button", { name: "Permanently delete 2 products" });
+    const button = screen.getByRole("button", { name: "Remove 2 products" });
     fireEvent.change(input, { target: { value: "DELETE" } });
-    expect(button).toBeDisabled();
-    expect(screen.getByText(/Stock is still attached/)).toBeInTheDocument();
+    expect(button).toBeEnabled();
+    expect(screen.getByText(/remaining stock will be archived/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review unused imported stock" }));
-    await screen.findByText("1 eligible for deletion; 1 protected.");
+    await screen.findByText("1 will be deleted; 1 will be archived; 0 outside this branch or access.");
     expect(input).toHaveValue("");
     expect(button).toBeDisabled();
     fireEvent.change(input, { target: { value: " DELETE " } });
@@ -147,8 +147,8 @@ describe("product deletion confirmation", () => {
         onCancel={cancel}
       />,
     );
-    expect(screen.getByText(/business catalogue across all branches/)).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: "Permanently delete 2 products" });
+    expect(screen.getByText(/Clean products are permanently deleted/)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Remove 2 products" });
     expect(button).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Type DELETE to confirm product deletion"), {
       target: { value: "delete" },

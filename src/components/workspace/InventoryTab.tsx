@@ -67,6 +67,7 @@ export function InventoryTab({
   });
   const [view, setView] = useState<"table" | "grid" | "batches">(initialView);
   const [q, setQ] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Partial<WsProduct> | null>(null);
   const [receiving, setReceiving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,7 +130,7 @@ export function InventoryTab({
       });
       if (deleteRequest.current?.payload !== payload)
         deleteRequest.current = { payload, id: crypto.randomUUID() };
-      const { deleted, kept, reasons } = await WorkspaceService.deleteProducts(
+      const { deleted, archived = 0, kept, reasons } = await WorkspaceService.deleteProducts(
         pid,
         pendingDelete.products.map((p) => p.id),
         { branch: branch || null, removeUnusedStock, request: deleteRequest.current.id },
@@ -144,14 +145,12 @@ export function InventoryTab({
       ]
         .filter(Boolean)
         .join("; ");
-      if (deleted)
+      if (deleted || archived)
         toast.success(
-          `Deleted ${deleted} product(s)${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
+          `Removed ${deleted + archived} product(s): ${deleted} deleted, ${archived} archived${kept ? ` · ${kept} kept${detail ? `: ${detail}` : ""}` : ""}`,
         );
       else
-        toast.info(
-          `${kept} product(s) kept${detail ? `: ${detail}` : " because of protected history"}.`,
-        );
+        toast.info(`${kept} product(s) could not be removed${detail ? `: ${detail}` : "."}`);
       setPendingDelete(null);
       setSelectionRevision((v) => v + 1);
     } catch (error) {
@@ -183,12 +182,14 @@ export function InventoryTab({
     };
   };
   const qty = (p: WsProduct) => (branch ? p.stock_by_branch[branch] || 0 : p.stock);
-  const shown = products.filter((p) =>
+  const archivedCount = products.filter((p) => !p.is_active).length;
+  const catalogueProducts = products.filter((p) => showArchived || p.is_active);
+  const shown = catalogueProducts.filter((p) =>
     `${p.name} ${p.generic_name} ${p.sku}`.toLowerCase().includes(q.toLowerCase()),
   );
   const gridSelection = useProductSelection(
     shown,
-    JSON.stringify([pid, branch, q, view, canDelete, selectionRevision]),
+    JSON.stringify([pid, branch, q, view, showArchived, canDelete, selectionRevision]),
   );
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? "—";
 
@@ -247,6 +248,19 @@ export function InventoryTab({
           </button>
         ))}
       </div>
+      {archivedCount > 0 && view !== "batches" && (
+        <button
+          type="button"
+          className={ghostBtn}
+          aria-pressed={showArchived}
+          onClick={() => {
+            setShowArchived((value) => !value);
+            setQ("");
+          }}
+        >
+          {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
+        </button>
+      )}
       {view !== "table" && (
         <div className="flex flex-wrap gap-2 items-center">
           <div className="relative">
@@ -277,9 +291,9 @@ export function InventoryTab({
         <Empty>Loading…</Empty>
       ) : view === "table" ? (
         <ProductsCanvas
-          key={`${pid}:${branch}`}
+          key={`${pid}:${branch}:${showArchived}`}
           clinical={ws.business_type === "pharmacy"}
-          products={products}
+          products={catalogueProducts}
           batches={batches}
           branches={branches}
           branch={branch}
@@ -333,6 +347,11 @@ export function InventoryTab({
                     <div className="font-black text-slate-900 text-sm leading-tight">
                       {p.name} <ProductNewBadge product={p} />
                     </div>
+                    {!p.is_active && (
+                      <span className="self-start text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-700">
+                        Archived · edit to restore
+                      </span>
+                    )}
                     <div className="text-[11px] text-slate-400">
                       {[p.strength, p.dosage_form].filter(Boolean).join(" ") || p.generic_name}
                     </div>

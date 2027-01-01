@@ -103,9 +103,9 @@ it("bulk deletes from the inventory grid only after confirmation, reports kept p
     target: { value: "DELETE" },
   });
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Permanently delete 2 products" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Remove 2 products" })).toBeEnabled(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Permanently delete 2 products" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove 2 products" }));
   await waitFor(() =>
     expect(services.remove).toHaveBeenCalledWith(
       "business",

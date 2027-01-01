@@ -17,12 +17,13 @@ export function DeleteProductsDialog({
   onConfirm: (removeUnusedStock: boolean) => void;
   onPreview?: (
     removeUnusedStock: boolean,
-  ) => Promise<{ deleted: number; kept: number; reasons?: Record<string, number> }>;
+  ) => Promise<{ deleted: number; archived?: number; kept: number; reasons?: Record<string, number> }>;
 }) {
   const [confirmation, setConfirmation] = useState("");
   const [removeUnusedStock, setRemoveUnusedStock] = useState(false);
   const [preview, setPreview] = useState<{
     deleted: number;
+    archived?: number;
     kept: number;
     reasons?: Record<string, number>;
   } | null>(null);
@@ -65,18 +66,18 @@ export function DeleteProductsDialog({
       ? "Checking eligibility. Deletion becomes available when the review finishes."
       : error
         ? "The review failed. Retry the check before deleting."
-        : onPreview && preview?.deleted === 0
+        : onPreview && (preview?.deleted ?? 0) + (preview?.archived ?? 0) === 0
           ? !removeUnusedStock && preview.reasons?.["stock"]
             ? canRemoveUnusedStock
               ? "Stock is still attached. Use Review unused imported stock to check it for removal."
               : "Stock is still attached. Inventory adjustment permission is required to remove it."
-            : "None of the selected products can be deleted. Their stock, history or branch access is protected."
+            : "None of the selected products can be removed from this branch. They may have stock in another branch or be outside your access."
           : !confirmed
             ? "Type DELETE in the confirmation field to enable the delete button."
-            : "Ready. The delete button will remove only the eligible products shown in the review.";
+            : "Ready. The action will delete clean products and archive products with stock or history.";
   return (
     <Modal
-      title={`Delete ${products.length} selected product${products.length === 1 ? "" : "s"}?`}
+      title={`Remove ${products.length} selected product${products.length === 1 ? "" : "s"}?`}
       contained
       onClose={() => {
         if (!busy) onCancel();
@@ -84,9 +85,9 @@ export function DeleteProductsDialog({
     >
       <div className="overflow-y-auto px-4 sm:px-5 py-4 space-y-4 text-sm">
         <p>
-          This permanently removes the selected products from the business catalogue across all
-          branches. It cannot be undone. By default, products with remaining stock or protected
-          sales/purchase history will be kept.
+          Clean products are permanently deleted. Products with stock, a photo or sales/purchase
+          history are archived so their records stay intact. Archived products leave the active
+          catalogue and can be restored by editing them and turning Active back on.
         </p>
         {canRemoveUnusedStock && (
           <label className="flex items-start gap-2">
@@ -100,9 +101,9 @@ export function DeleteProductsDialog({
               }}
             />
             <span>
-              Also remove unused opening stock from reviewed imports. Sold, transferred, reserved or
-              otherwise used products remain protected. Removed import records are archived for
-              audit.
+              Also remove unused opening stock from reviewed imports. Used, transferred or reserved
+              stock is preserved when its product is archived. Removed import records are archived
+              for audit.
             </span>
           </label>
         )}
@@ -123,7 +124,7 @@ export function DeleteProductsDialog({
         {preview && (
           <div role="status" className="rounded-lg border p-3">
             <p>
-              {preview.deleted} eligible for deletion; {preview.kept} protected.
+              {preview.deleted} will be deleted; {preview.archived ?? 0} will be archived; {preview.kept} outside this branch or access.
             </p>
             {!!preview.reasons?.["stock"] && (
               <div className="mt-2 space-y-2">
@@ -148,9 +149,12 @@ export function DeleteProductsDialog({
             )}
             {!!preview.reasons?.["history"] && (
               <p>
-                Products with used stock, operational history or other protected records will be
-                kept.
+                Products with used stock, a photo or operational history will be archived to keep
+                their records intact.
               </p>
+            )}
+            {!!preview.reasons?.["stock"] && (
+              <p>Products with remaining stock will be archived; their stock records stay intact.</p>
             )}
             {!!preview.reasons?.["other_branch"] && (
               <p>Some products have stock in another branch and will be kept.</p>
@@ -194,7 +198,7 @@ export function DeleteProductsDialog({
               busy ||
               checking ||
               !!error ||
-              (onPreview && (!preview || preview.deleted === 0)) ||
+              (onPreview && (!preview || preview.deleted + (preview.archived ?? 0) === 0)) ||
               !confirmed ||
               !products.length
             }
@@ -205,7 +209,7 @@ export function DeleteProductsDialog({
               ? "Deleting…"
               : checking
                 ? "Checking eligibility…"
-                : `Permanently delete ${products.length} product${products.length === 1 ? "" : "s"}`}
+                : `Remove ${products.length} product${products.length === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>

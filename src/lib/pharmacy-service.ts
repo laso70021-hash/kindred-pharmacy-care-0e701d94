@@ -2146,23 +2146,23 @@ export class WorkspaceService {
   /** Server-validated deletion; unused imported opening stock requires explicit confirmation. */
   static async previewProductDeletion(
     pharmacyId: string, ids: string[], branch: string | null, removeUnusedStock: boolean,
-  ): Promise<{ deleted: number; kept: number; reasons?: Record<string, number> }> {
+  ): Promise<{ deleted: number; archived: number; kept: number; reasons?: Record<string, number> }> {
     const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('delete_inventory_products', {
       _business: pharmacyId, _branch: branch, _ids: [...new Set(ids)],
       _remove_unused_stock: removeUnusedStock, _confirmation: 'PREVIEW', _request: crypto.randomUUID(),
     });
     fail(error);
-    return data as { deleted: number; kept: number; reasons?: Record<string, number> };
+    return data as { deleted: number; archived: number; kept: number; reasons?: Record<string, number> };
   }
   static async deleteProducts(
     pharmacyId: string, ids: string[], options: { branch: string | null; removeUnusedStock: boolean; request: string },
-  ): Promise<{ deleted: number; kept: number; reasons?: Record<string, number>; job: string }> {
+  ): Promise<{ deleted: number; archived: number; kept: number; reasons?: Record<string, number>; job: string }> {
     const { data, error } = await (typedCloudHike as CloudHikeClient).rpc('delete_inventory_products', {
       _business: pharmacyId, _branch: options.branch, _ids: [...new Set(ids)],
       _remove_unused_stock: options.removeUnusedStock, _confirmation: 'DELETE', _request: options.request,
     });
     fail(error);
-    return data as { deleted: number; kept: number; reasons?: Record<string, number>; job: string };
+    return data as { deleted: number; archived: number; kept: number; reasons?: Record<string, number>; job: string };
   }
 
   static async deleteExpense(id: string): Promise<void> {

@@ -115,14 +115,37 @@ try {
         await t.unsafe(
           "CREATE TABLE afyadawa_private.delete_history_reference(product_id uuid REFERENCES public.products(id))",
         );
-        await t`insert into afyadawa_private.delete_history_reference values(${product.id})`;
+        const [historicalProduct] =
+          await t`insert into products(pharmacy_id,name,sku,cost_price,selling_price)
+          values(${business},${"Historical " + code},${"HISTORY-" + code},0,0) returning id`;
+        await t`insert into afyadawa_private.delete_history_reference values(${historicalProduct.id})`;
         const protectedResult = await rpc(source.owner_id, "delete_inventory_products", {
           ...del,
+          _ids: [historicalProduct.id],
           _remove_unused_stock: true,
         });
         assert.equal(protectedResult.deleted, 0);
+        assert.equal(protectedResult.archived, 1);
+        assert.equal(protectedResult.kept, 0);
         assert.equal(protectedResult.reasons.history, 1);
-        checks += 2;
+        const historyDelete = {
+          ...del,
+          _ids: [historicalProduct.id],
+          _confirmation: "DELETE",
+          _request: randomUUID(),
+        };
+        const archivedResult = await rpc(source.owner_id, "delete_inventory_products", historyDelete);
+        assert.equal(archivedResult.deleted, 0);
+        assert.equal(archivedResult.archived, 1);
+        assert.equal(
+          (await t`select is_active from products where id=${historicalProduct.id}`)[0].is_active,
+          false,
+        );
+        assert.equal(
+          Number((await t`select count(*) n from afyadawa_private.delete_history_reference where product_id=${historicalProduct.id}`)[0].n),
+          1,
+        );
+        checks += 6;
         await t.unsafe("DROP TABLE afyadawa_private.delete_history_reference");
         let preview = await rpc(source.owner_id, "delete_inventory_products", del);
         assert.equal(preview.deleted, 0);
@@ -142,7 +165,7 @@ try {
               await t`select count(*) n from afyadawa_private.inventory_cleanup_jobs where business_id=${business}`
             )[0].n,
           ),
-          1,
+          2,
         );
         assert.equal(
           Number(
@@ -248,6 +271,7 @@ try {
         await t.unsafe(`DROP TRIGGER "${trigger}" ON products`);
         const removed = await rpc(source.owner_id, "delete_inventory_products", command);
         assert.equal(removed.deleted, 1);
+        assert.equal(removed.archived, 0);
         assert.equal(removed.kept, 0);
         checks += 2;
         assert.deepEqual(await rpc(source.owner_id, "delete_inventory_products", command), removed);
@@ -255,7 +279,11 @@ try {
         await t`select set_config('afyadawa.rpc_definer','on',true)`;
         assert.equal(
           Number((await t`select count(*) n from products where pharmacy_id=${business}`)[0].n),
-          0,
+          1,
+        );
+        assert.equal(
+          (await t`select is_active from products where id=${historicalProduct.id}`)[0].is_active,
+          false,
         );
         assert.equal(
           Number(
@@ -276,11 +304,11 @@ try {
         assert.equal(job.snapshot.products.length, 1);
         assert.equal(job.snapshot.batches.length, 1);
         assert.equal(job.snapshot.movements.length, 1);
-        checks += 6;
+        checks += 7;
         await save();
         checks++;
         await t`select set_config('afyadawa.rpc_definer','on',true)`;
-        [product] = await t`select id from products where pharmacy_id=${business}`;
+        [product] = await t`select id from products where pharmacy_id=${business} and source_catalogue_code=${code}`;
         await t`update inventory_batches set quantity=4 where pharmacy_id=${business}`;
         const kept = await rpc(source.owner_id, "delete_inventory_products", {
           ...del,
